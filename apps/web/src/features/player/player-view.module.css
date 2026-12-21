@@ -1,13 +1,49 @@
-.page { padding-top: 28px; }
-.back { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 13px; }
-.back:hover { color: var(--foreground); }
-.page h1 { font-size: clamp(25px, 4vw, 40px); letter-spacing: -1.4px; font-weight: 650; margin: 20px 0; }
-.player { position: relative; overflow: hidden; border-radius: 12px; background: #080908; width: 100%; aspect-ratio: 16 / 9; border: 1px solid var(--line); display: grid; place-items: center; }
-.player img { object-fit: cover; }
-.shade { position: absolute; inset: 0; background: #10110ed4; }
-.message { position: relative; display: flex; align-items: center; flex-direction: column; padding: 20px; text-align: center; }
-.message h2 { font-size: clamp(16px, 2vw, 25px); letter-spacing: -.5px; margin: 0 0 8px; }
-.message p { color: var(--muted); font-size: 13px; margin: 0 0 24px; }
-.player video { width: 100%; height: 100%; object-fit: contain; }
-.caption { color: var(--muted); font-size: 12px; }
-@media (max-width: 500px) { .player { min-height: 235px; } }
+.preview {
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  background: #08090b;
+  padding: 104px var(--gutter) 20px;
+}
+
+.toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.close {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: #ffffff0e;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--foreground);
+  padding: 9px 12px;
+  font-size: 12px;
+}
+
+.close:hover { background: #ffffff22; }
+.caption { font-size: 12px; color: var(--muted); }
+
+.video {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  flex: 1;
+}
+
+.video video {
+  display: block;
+  width: 100%;
+  max-height: calc(100svh - 180px);
+  object-fit: contain;
+}
+
+@media (max-width: 800px) {
+  .preview { padding-top: 84px; padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+  .video video { max-height: calc(100svh - 230px); }
+}

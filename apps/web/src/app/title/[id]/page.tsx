@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { catalog, getTitle } from "@/features/catalog/catalog";
+import { catalog, getRelatedTitles, getTitle } from "@/features/catalog/catalog";
 import { TitleDetail } from "@/features/catalog/components/title-detail";
 
 interface TitlePageProps {
@@ -19,6 +19,6 @@ export async function generateMetadata({ params }: TitlePageProps): Promise<Meta
 export default async function TitlePage({ params }: TitlePageProps) {
   const title = getTitle((await params).id);
   if (!title) notFound();
-  const related = catalog.filter((item) => item.id !== title.id).slice(0, 4);
+  const related = getRelatedTitles(title.id);
   return <TitleDetail title={title} related={related} />;
 }

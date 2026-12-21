@@ -83,3 +83,7 @@ export function getTitle(id: string) {
 export function getTitlesByKind(kind: MediaKind) {
   return catalog.filter((title) => title.kind === kind);
 }
+
+export function getRelatedTitles(id: string) {
+  return catalog.filter((title) => title.id !== id).slice(0, 4);
+}
