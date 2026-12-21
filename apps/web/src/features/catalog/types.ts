@@ -11,5 +11,8 @@ export interface MediaTitle {
   genres: string[];
   synopsis: string;
   artwork: string;
+  backdrop?: string;
+  poster?: string;
+  logo?: { src: string; width: number; height: number };
   artworkPosition?: string;
 }

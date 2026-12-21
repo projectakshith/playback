@@ -12,6 +12,8 @@ export const catalog: MediaTitle[] = [
     genres: ["Sci-fi", "Adventure"],
     synopsis: "Paul Atreides unites with Chani and the Fremen, facing a choice between love and the fate of an entire universe.",
     artwork: "/artwork/dune.jpg",
+    poster: "/artwork/dune-poster.jpg",
+    logo: { src: "/artwork/dune-logo.png", width: 1200, height: 361 },
     artworkPosition: "50% 62%",
   },
   {
@@ -24,6 +26,9 @@ export const catalog: MediaTitle[] = [
     genres: ["Action", "Adventure"],
     synopsis: "Peter Parker starts a new chapter in New York City as Spider-Man, carrying the weight of a life the world has forgotten.",
     artwork: "/artwork/spider-man.jpg",
+    poster: "/artwork/spider-man-poster.jpg",
+    logo: { src: "/artwork/spider-man-logo.png", width: 1200, height: 372 },
+    backdrop: "/artwork/spider-man-backdrop.jpg",
     artworkPosition: "54% 50%",
   },
   {
@@ -35,6 +40,8 @@ export const catalog: MediaTitle[] = [
     genres: ["Crime", "Thriller"],
     synopsis: "A young Batman investigates a series of murders that reveal a deeper corruption in the heart of Gotham City.",
     artwork: "/artwork/batman.jpg",
+    poster: "/artwork/batman-poster.jpg",
+    logo: { src: "/artwork/batman-logo.png", width: 1200, height: 490 },
   },
   {
     id: "interstellar",
@@ -45,6 +52,8 @@ export const catalog: MediaTitle[] = [
     genres: ["Sci-fi", "Adventure"],
     synopsis: "With Earth becoming uninhabitable, a former pilot joins a mission through a wormhole in search of a future for humanity.",
     artwork: "/artwork/interstellar.jpg",
+    poster: "/artwork/interstellar-poster.jpg",
+    logo: { src: "/artwork/interstellar-logo.png", width: 1200, height: 340 },
   },
   {
     id: "severance",
@@ -66,7 +75,7 @@ export const catalog: MediaTitle[] = [
   },
 ];
 
-export const featuredTitles = catalog.slice(0, 3);
+export const featuredTitles = [catalog[1], catalog[0], catalog[2], catalog[3]];
 
 export function getTitle(id: string) {
   return catalog.find((title) => title.id === id);

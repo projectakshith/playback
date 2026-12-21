@@ -22,3 +22,9 @@ Publicly available promotional images are used for the initial local design prot
 - Interstellar — [Production Service Network](https://www.productionservicenetwork.com/interstellar/)
 - Severance — [Journal du Geek](https://www.journaldugeek.com/dossier/severance-pourquoi-faut-il-vous-replonger-dans-ce-thriller-dystopique/)
 - The Bear — [Le Monde](https://www.lemonde.fr/culture/article/2023/08/15/the-bear-saison-2-sur-disney-ascese-et-sensualite-en-cuisine_6185451_3246.html)
+
+### Title treatments and poster artwork
+
+Title logos for Dune: Part Two, Spider-Man: Brand New Day, The Batman, and Interstellar are sourced from the [TMDB image library](https://www.themoviedb.org). The demo uses locally stored artwork; a future TMDB integration can fetch localized logos, posters and backdrops using the [movie images endpoint](https://developer.themoviedb.org/reference/movie-images).
+
+Poster sources: [Dune](https://posteritati.com/poster/58766/dune-part-two-original-2024-us-one-sheet-movie-poster), [Spider-Man](https://spidermanbrandnewday.co.nz/), [The Batman](https://www.syfy.com/syfy-wire/the-biggest-news-from-dc-fandome-2021-the-batman-the-flash-first-looks-surprise-renewals), [Interstellar](https://www.gadgets360.com/entertainment/interstellar-movie-116771). Spider-Man featured backdrop: [Bright](https://www.bright.nl/nieuws/2068052/eerste-trailer-spider-man-brand-new-day-toont-hoe-vergeten-peter-de-draad-oppakt.html).
