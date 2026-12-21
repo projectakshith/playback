@@ -28,10 +28,10 @@ export function TitleDetail({ title, related }: { title: MediaTitle; related: Me
         <div className={styles.wrapper}>
           <Link className={styles.back} href={title.kind === "movie" ? "/movies" : "/shows"}><ArrowLeft size={17} aria-hidden /> Browse</Link>
           <div className={styles.body}>
+            <TitleLogo title={title} className={styles.logo} />
             <div className={styles.content}>
               <p className={styles.genres}>{title.genres.join(" / ")}</p>
-              <TitleLogo title={title} className={styles.logo} />
-              <TitleMeta title={title} showGenres={false} />
+              <div className={styles.metadata}><TitleMeta title={title} showGenres={false} /></div>
               <p className={styles.synopsis}>{title.synopsis}</p>
               <div className={styles.actions}>
                 <Link href={`/watch/${title.id}`} className={`${action.button} ${action.primary}`}><Play size={17} fill="currentColor" aria-hidden /> Watch now</Link>

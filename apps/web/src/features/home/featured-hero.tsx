@@ -30,12 +30,12 @@ export function FeaturedHero({ titles }: { titles: MediaTitle[] }) {
       </div>
       <div className={styles.shade} aria-hidden="true" />
       <div className={styles.stage}>
+        <TitleLogo key={`logo-${title.id}`} title={title} className={styles.logo} />
         <div className={styles.content} key={`content-${title.id}`}>
           <div className={styles.category}>
             <span className={styles.categoryLine} />
             {title.genres.join("  /  ")}
           </div>
-          <TitleLogo title={title} className={styles.logo} />
           <div className={styles.metadata}>
             <TitleMeta title={title} showGenres={false} />
           </div>
@@ -50,7 +50,9 @@ export function FeaturedHero({ titles }: { titles: MediaTitle[] }) {
             <WatchlistButton titleId={title.id} compact />
           </div>
         </div>
-        <FeaturedPicker titles={titles} activeIndex={activeIndex} onSelect={setActiveIndex} />
+        <div className={styles.selection}>
+          <FeaturedPicker titles={titles} activeIndex={activeIndex} onSelect={setActiveIndex} />
+        </div>
       </div>
       <div className={styles.bottom}>
         <a href="#browse" className={styles.scroll}><ArrowDown size={15} strokeWidth={1.6} aria-hidden /> Explore more</a>
