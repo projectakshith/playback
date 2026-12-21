@@ -1,0 +1,4 @@
+.empty { display: flex; align-items: center; flex-direction: column; justify-content: center; padding: 85px 20px; text-align: center; color: var(--muted); }
+.empty svg { color: var(--accent); }
+.empty h2 { color: var(--foreground); margin: 20px 0 8px; font-size: 22px; letter-spacing: -.5px; }
+.empty p { margin: 0 0 24px; font-size: 14px; }
