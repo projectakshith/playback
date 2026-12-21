@@ -1,0 +1,11 @@
+{
+  "name": "playback",
+  "private": true,
+  "packageManager": "pnpm@11.25.0",
+  "scripts": {
+    "dev": "pnpm --filter @playback/web dev",
+    "build": "pnpm --filter @playback/web build",
+    "lint": "pnpm --filter @playback/web lint",
+    "typecheck": "pnpm --filter @playback/web typecheck"
+  }
+}

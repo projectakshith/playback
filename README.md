@@ -6,7 +6,7 @@ A cross-platform streaming application that brings multiple media sources into a
 
 | Directory | Planned stack |
 | --- | --- |
-| `apps/web` | React, TypeScript, Vite, TanStack Router and HLS.js |
+| `apps/web` | Next.js, React and TypeScript |
 | `apps/macos` | SwiftUI and AVPlayer |
 | `apps/desktop` | Rust, GPUI and libmpv for Windows |
 | `apps/android-tv` | Kotlin, Compose for TV and Media3 |

@@ -29,3 +29,9 @@ xcuserdata/
 .gradle/
 build/
 local.properties
+
+# Next.js and TypeScript
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
