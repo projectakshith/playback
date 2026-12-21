@@ -40,7 +40,7 @@ export function CatalogView({ heading, titles, search = false }: CatalogViewProp
           </div>
         )}
       </div>
-      <div className={styles.filters} aria-label="Filter by genre">
+      <div className={styles.filters} aria-label="Filter by genre" data-lenis-prevent-horizontal>
         {genres.map((item) => (
           <button key={item} type="button" aria-pressed={genre === item} onClick={() => setGenre(item)}>{item}</button>
         ))}

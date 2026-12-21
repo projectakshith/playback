@@ -10,7 +10,7 @@
   font-size: 13px;
   font-weight: 650;
   white-space: nowrap;
-  transition: background .2s, border-color .2s, color .2s, transform .2s;
+  transition: background .2s var(--motion-ease), border-color .2s var(--motion-ease), color .2s var(--motion-ease), transform .2s var(--motion-ease);
 }
 
 .button:active { transform: scale(.98); }

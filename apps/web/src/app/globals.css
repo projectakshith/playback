@@ -11,7 +11,6 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
 body { margin: 0; min-width: 320px; background: var(--background); color: var(--foreground); font-family: var(--font-ui); }
 button, input { font: inherit; }
 button { cursor: pointer; }
@@ -22,7 +21,7 @@ button, a, input { -webkit-tap-highlight-color: transparent; }
 
 .page-shell { max-width: 1680px; min-height: calc(100dvh - 77px); margin: 0 auto; padding: 0 var(--gutter) 40px; }
 @media (max-width: 800px) { .page-shell { padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px)); } }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, *::after { animation: none !important; transition: none !important; } }
 
 .browse-shell { max-width: 1680px; margin: 0 auto; padding: 10px var(--gutter) 44px; scroll-margin-top: 20px; }
 @media (max-width: 800px) { .browse-shell { padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px)); } }
