@@ -80,7 +80,7 @@
   color: #fff;
   box-shadow: 0 8px 45px #0003;
   backdrop-filter: blur(14px);
-  transition: transform .2s, background .2s, border-color .2s;
+  transition: transform .24s var(--motion-ease), background .24s var(--motion-ease), border-color .24s var(--motion-ease);
 }
 
 .playButton svg { margin-left: 4px; }

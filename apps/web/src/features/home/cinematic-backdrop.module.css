@@ -1,0 +1,49 @@
+.backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -3;
+  overflow: hidden;
+  isolation: isolate;
+  contain: paint;
+  pointer-events: none;
+}
+
+.layer {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  opacity: 0;
+}
+
+.layer[data-active="true"] {
+  visibility: visible;
+  opacity: 1;
+}
+
+.layer img {
+  object-fit: cover;
+  object-position: var(--desktop-position);
+}
+
+.optical {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  visibility: hidden;
+  opacity: 0;
+  background-image: var(--transition-image);
+  background-size: cover;
+  background-position: var(--desktop-position);
+  background-repeat: no-repeat;
+}
+
+@media (max-width: 700px) {
+  .layer img { object-position: var(--mobile-position); }
+  .optical { background-position: var(--mobile-position); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .layer { visibility: hidden !important; opacity: 0 !important; transform: none !important; }
+  .layer[data-active="true"] { visibility: visible !important; opacity: 1 !important; }
+  .optical { display: none; }
+}

@@ -10,6 +10,7 @@ export interface MediaTitle {
   synopsis: string;
   artwork: string;
   backdrop?: string;
+  transitionArtwork?: string;
   poster?: string;
   logo?: { src: string; width: number; height: number };
   artworkPosition?: string;

@@ -2,13 +2,13 @@
   display: flex;
   justify-content: center;
   align-items: center;
-  gap: 5px;
+  gap: 3px;
 }
 
 .indicator {
   display: grid;
   place-items: center;
-  width: 22px;
+  width: 28px;
   height: 24px;
   border: 0;
   background: transparent;
@@ -18,13 +18,17 @@
 .indicator::after {
   content: "";
   display: block;
-  width: 6px;
-  height: 6px;
+  width: 26px;
+  height: 5px;
   border-radius: 999px;
+  transform: scaleX(0.22);
   background: #ffffff64;
-  transition: width .25s, background .25s;
+  transition: transform .3s var(--motion-ease), background .3s var(--motion-ease);
 }
 
-.indicator[aria-pressed="true"] { width: 34px; }
-.indicator[aria-pressed="true"]::after { width: 27px; height: 4px; background: var(--scene-accent, #eee0d2); }
+.indicator[aria-pressed="true"]::after {
+  transform: scaleX(1);
+  background: var(--scene-accent, #eee0d2);
+}
+
 .indicator:hover::after { background: #fff; }

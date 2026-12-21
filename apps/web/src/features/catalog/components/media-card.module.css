@@ -9,11 +9,11 @@
   isolation: isolate;
 }
 .poster { aspect-ratio: 2 / 3; }
-.artwork img { object-fit: cover; transition: transform .4s ease, filter .3s ease; }
+.artwork img { object-fit: cover; transition: transform .4s var(--motion-ease); }
 .artwork::after { content: ""; position: absolute; inset: 0; background: linear-gradient(0deg, #0009, transparent 48%); pointer-events: none; }
 .poster::after { background: linear-gradient(0deg, #0003, transparent 35%); }
 .imageLabel { margin: 0; position: absolute; z-index: 1; left: 16px; bottom: 14px; right: 16px; color: #fff; font-size: clamp(14px, 2vw, 22px); letter-spacing: -.04em; font-weight: 650; text-shadow: 0 2px 16px #0009; }
-.card:hover .artwork img, .card:focus-visible .artwork img { transform: scale(1.035); filter: brightness(1.12); }
+.card:hover .artwork img, .card:focus-visible .artwork img { transform: scale(1.035); }
 .arrow {
   position: absolute;
   z-index: 2;
@@ -27,7 +27,7 @@
   display: grid;
   opacity: 0;
   transform: translate(-3px, 3px);
-  transition: opacity .2s, transform .2s;
+  transition: opacity .2s var(--motion-ease), transform .2s var(--motion-ease);
   backdrop-filter: blur(12px);
 }
 .card:hover .arrow, .card:focus-visible .arrow { opacity: 1; transform: none; }

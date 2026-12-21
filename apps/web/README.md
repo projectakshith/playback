@@ -29,3 +29,13 @@ Title logos for Dune: Part Two, Spider-Man: Brand New Day, The Batman, and Inter
 
 Poster sources: [Dune](https://posteritati.com/poster/58766/dune-part-two-original-2024-us-one-sheet-movie-poster), [Spider-Man](https://spidermanbrandnewday.co.nz/), [The Batman](https://www.syfy.com/syfy-wire/the-biggest-news-from-dc-fandome-2021-the-batman-the-flash-first-looks-surprise-renewals), [Interstellar](https://www.gadgets360.com/entertainment/interstellar-movie-116771). Spider-Man featured backdrop: [Bright](https://www.bright.nl/nieuws/2068052/eerste-trailer-spider-man-brand-new-day-toont-hoe-vergeten-peter-de-draad-oppakt.html).
 Additional series artwork: [Severance poster](https://www.flicks.co.nz/tv/severance-season-2/) and [The Bear poster](https://www.themoviedb.org/tv/136315-the-bear/images/posters) and [logo](https://www.themoviedb.org/tv/136315-the-bear/images/logos).
+
+## Motion
+
+The shared Apple-inspired easing curve is defined in `src/components/motion/tokens.ts` and used by GSAP, Lenis, and CSS transitions. The featured backdrop transitions use small, preprocessed optical textures so the browser only animates opacity and transforms. Native scrolling and immediate artwork changes remain available under reduced-motion preferences.
+
+The four `*-transition.jpg` assets are derived from the existing demo backdrops with FFmpeg:
+
+```sh
+ffmpeg -i artwork.jpg -vf 'scale=480:-2:flags=lanczos,gblur=sigma=1.8,format=gbrp,rgbashift=rh=4:bh=-4,format=yuvj420p' -frames:v 1 -q:v 5 artwork-transition.jpg
+```

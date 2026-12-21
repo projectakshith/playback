@@ -1,4 +1,6 @@
-import type { ReactNode } from "react";
+"use client";
+
+import { useRef, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
@@ -7,6 +9,7 @@ import { MediaCard } from "./media-card";
 import { TitleLogo } from "./title-logo";
 import { TitleMeta } from "./title-meta";
 import { WatchlistButton } from "@/features/watchlist/watchlist-button";
+import { gsap, motionEase, prefersReducedMotion, useGSAP } from "@/components/motion/gsap";
 import styles from "./title-scene.module.css";
 
 interface TitleSceneProps {
@@ -20,8 +23,25 @@ interface TitleSceneProps {
 }
 
 export function TitleScene({ title, related, backHref, backLabel, playControl, playLabel, status }: TitleSceneProps) {
+  const scene = useRef<HTMLElement>(null);
+
+  useGSAP(() => {
+    if (prefersReducedMotion()) return;
+    const elements = scene.current?.querySelectorAll("[data-scene-reveal]");
+    if (!elements?.length) return;
+
+    gsap.fromTo(elements, { opacity: 0, y: 10 }, {
+      opacity: 1,
+      y: 0,
+      duration: 0.66,
+      stagger: 0.09,
+      ease: motionEase,
+      clearProps: "opacity,transform",
+    });
+  }, { scope: scene, dependencies: [title.id], revertOnUpdate: true });
+
   return (
-    <main className={styles.scene}>
+    <main className={styles.scene} ref={scene}>
       <div className={styles.backdrop}>
         <Image
           src={title.artwork}
@@ -42,28 +62,28 @@ export function TitleScene({ title, related, backHref, backLabel, playControl, p
           </Link>
         </div>
         <div className={styles.controls}>
-          <div className={styles.playArea}>
+          <div className={styles.playArea} data-scene-reveal>
             {playControl}
             <span className={styles.playLabel}>{playLabel}</span>
             {status && <span className={styles.status}>{status}</span>}
           </div>
-          <div className={styles.watchlist}>
+          <div className={styles.watchlist} data-scene-reveal>
             <WatchlistButton titleId={title.id} />
           </div>
         </div>
         <div className={styles.lower}>
-          <div className={styles.content}>
+          <div className={styles.content} data-scene-reveal>
             <p className={styles.genres}>{title.genres.join(" / ")}</p>
             <TitleLogo title={title} className={styles.logo} />
             <TitleMeta title={title} showGenres={false} />
             <p className={styles.synopsis}>{title.synopsis}</p>
           </div>
-          <section className={styles.related} aria-label="More to explore">
+          <section className={styles.related} aria-label="More to explore" data-scene-reveal>
             <div className={styles.relatedHeading}>
               <h2>More to explore</h2>
               <span aria-hidden="true" />
             </div>
-            <div className={styles.cards}>
+            <div className={styles.cards} data-lenis-prevent-horizontal>
               {related.map((item) => <MediaCard key={item.id} title={item} variant="poster" />)}
             </div>
           </section>
