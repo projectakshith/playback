@@ -2,12 +2,10 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowDown, Info, Play } from "lucide-react";
+import { ChevronDown, Info, Play } from "lucide-react";
 import { useState, type CSSProperties } from "react";
 import type { MediaTitle } from "@/features/catalog/types";
-import { TitleMeta } from "@/features/catalog/components/title-meta";
 import { TitleLogo } from "@/features/catalog/components/title-logo";
-import { WatchlistButton } from "@/features/watchlist/watchlist-button";
 import { FeaturedPicker } from "./featured-picker";
 import action from "@/components/ui/action.module.css";
 import styles from "./featured-hero.module.css";
@@ -30,34 +28,32 @@ export function FeaturedHero({ titles }: { titles: MediaTitle[] }) {
       </div>
       <div className={styles.shade} aria-hidden="true" />
       <div className={styles.stage}>
-        <TitleLogo key={`logo-${title.id}`} title={title} className={styles.logo} />
-        <div className={styles.content} key={`content-${title.id}`}>
-          <div className={styles.category}>
-            <span className={styles.categoryLine} />
-            {title.genres.join("  /  ")}
-          </div>
+        <div className={styles.titleGroup} key={title.id}>
+          <TitleLogo title={title} className={styles.logo} />
           <div className={styles.metadata}>
-            <TitleMeta title={title} showGenres={false} />
+            <span>{title.year}</span>
+            <span aria-hidden="true">·</span>
+            <span>{title.genres.join(" / ")}</span>
           </div>
-          <p className={styles.synopsis}>{title.synopsis}</p>
           <div className={styles.actions}>
             <Link href={`/watch/${title.id}`} className={`${action.button} ${action.primary} ${styles.play}`}>
-              <Play size={17} fill="currentColor" strokeWidth={1.4} aria-hidden /> Watch now
+              <Play size={16} fill="currentColor" strokeWidth={1.4} aria-hidden /> Watch now
             </Link>
-            <Link href={`/title/${title.id}`} className={`${action.button} ${action.secondary}`}>
-              <Info size={17} strokeWidth={1.7} aria-hidden /> Details
+            <Link
+              href={`/title/${title.id}`}
+              className={`${action.button} ${action.secondary} ${action.icon}`}
+              aria-label="Details"
+              title="Details"
+            >
+              <Info size={19} strokeWidth={1.7} aria-hidden />
             </Link>
-            <WatchlistButton titleId={title.id} compact />
           </div>
         </div>
-        <div className={styles.selection}>
-          <FeaturedPicker titles={titles} activeIndex={activeIndex} onSelect={setActiveIndex} />
-        </div>
+        <FeaturedPicker titles={titles} activeIndex={activeIndex} onSelect={setActiveIndex} />
       </div>
-      <div className={styles.bottom}>
-        <a href="#browse" className={styles.scroll}><ArrowDown size={15} strokeWidth={1.6} aria-hidden /> Explore more</a>
-        <span className={styles.bottomLine} aria-hidden="true" />
-      </div>
+      <a href="#browse" className={styles.scroll} aria-label="Explore more" title="Explore more">
+        <ChevronDown size={21} strokeWidth={1.5} aria-hidden />
+      </a>
     </section>
   );
 }
