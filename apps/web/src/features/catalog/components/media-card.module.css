@@ -1,0 +1,44 @@
+.card { min-width: 0; display: block; }
+.artwork {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border-radius: 9px;
+  background: var(--panel);
+  overflow: hidden;
+  border: 1px solid #ffffff13;
+  isolation: isolate;
+}
+
+.artwork img { object-fit: cover; transition: transform .4s ease, filter .3s ease; }
+.artwork::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(0deg, #0005, transparent 45%);
+  pointer-events: none;
+}
+
+.card:hover .artwork img, .card:focus-visible .artwork img { transform: scale(1.035); filter: brightness(1.13); }
+.arrow {
+  position: absolute;
+  z-index: 2;
+  right: 10px;
+  top: 10px;
+  background: #141612bf;
+  border: 1px solid #ffffff35;
+  color: var(--foreground);
+  border-radius: 6px;
+  padding: 7px;
+  display: grid;
+  opacity: 0;
+  transform: translate(-3px, 3px);
+  transition: opacity .2s, transform .2s;
+  backdrop-filter: blur(12px);
+}
+.card:hover .arrow, .card:focus-visible .arrow { opacity: 1; transform: none; }
+.info { padding: 11px 1px 0; }
+.info h3 { font-size: 13px; line-height: 1.5; font-weight: 650; margin: 0 0 4px; }
+.info > span { color: var(--muted); font-size: 12px; }
+.dot { margin: 0 7px; color: #656961; }
+
+@media (hover: none) { .arrow { display: none; } }

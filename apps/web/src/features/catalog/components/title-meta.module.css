@@ -1,0 +1,17 @@
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  color: #deded7;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.meta > span + span::before {
+  content: "·";
+  margin-right: 12px;
+  color: #ffffff70;
+}
+
+.genres { color: #bfc0b8; }

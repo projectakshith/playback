@@ -1,0 +1,30 @@
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 24px;
+  font-weight: 750;
+  letter-spacing: -1.8px;
+  white-space: nowrap;
+}
+
+.mark {
+  width: 27px;
+  height: 27px;
+  border: 1.5px solid #e7f46b;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  transform: rotate(-8deg);
+}
+
+.mark span {
+  width: 0;
+  height: 0;
+  margin-left: 2px;
+  border-top: 6px solid transparent;
+  border-bottom: 6px solid transparent;
+  border-left: 9px solid var(--accent);
+}
+
+.period { color: var(--accent); }
