@@ -50,7 +50,7 @@ export function CatalogView({ heading, titles, search = false }: CatalogViewProp
       </div>
       {results.length > 0 ? (
         <div className={styles.grid}>
-          {results.map((title) => <MediaCard key={title.id} title={title} />)}
+          {results.map((title) => <MediaCard key={title.id} title={title} variant="poster" />)}
         </div>
       ) : <p className={styles.empty}>No titles match your search.</p>}
     </main>

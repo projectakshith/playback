@@ -17,7 +17,7 @@ export function Header() {
   const pathname = usePathname();
 
   return (
-    <header className={styles.header}>
+    <header className={`${styles.header} ${(pathname === "/" || pathname.startsWith("/title/")) ? styles.overlay : ""}`}>
       <div className={styles.inner}>
         <Brand />
         <nav className={styles.navigation} aria-label="Main navigation">

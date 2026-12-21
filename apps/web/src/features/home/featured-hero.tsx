@@ -2,11 +2,13 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, Info, Play } from "lucide-react";
-import { useState } from "react";
+import { ArrowDown, Info, Play } from "lucide-react";
+import { useState, type CSSProperties } from "react";
 import type { MediaTitle } from "@/features/catalog/types";
 import { TitleMeta } from "@/features/catalog/components/title-meta";
+import { TitleLogo } from "@/features/catalog/components/title-logo";
 import { WatchlistButton } from "@/features/watchlist/watchlist-button";
+import { FeaturedPicker } from "./featured-picker";
 import action from "@/components/ui/action.module.css";
 import styles from "./featured-hero.module.css";
 
@@ -14,50 +16,45 @@ export function FeaturedHero({ titles }: { titles: MediaTitle[] }) {
   const [activeIndex, setActiveIndex] = useState(0);
   const title = titles[activeIndex];
 
-  function move(direction: number) {
-    setActiveIndex((index) => (index + direction + titles.length) % titles.length);
-  }
-
   return (
-    <section className={styles.hero} aria-label="Featured titles" aria-roledescription="carousel">
-      <div className={styles.backdrop} key={title.id}>
-        <Image src={title.artwork} alt="" fill priority unoptimized sizes="100vw" style={{ objectPosition: title.artworkPosition }} />
+    <section className={styles.hero} data-film={title.id} aria-label="Featured titles" aria-roledescription="carousel">
+      <div className={styles.backdrop} key={title.id} style={{ "--desktop-position": title.artworkPosition ?? "center" } as CSSProperties}>
+        <Image
+          src={title.backdrop ?? title.artwork}
+          alt=""
+          fill
+          priority
+          unoptimized
+          sizes="100vw"
+        />
       </div>
       <div className={styles.shade} aria-hidden="true" />
-      <div className={styles.content} key={`content-${title.id}`}>
-        <p className={styles.eyebrow}><span /> Featured</p>
-        <h1 className={styles.title}>
-          {title.displayTitle ?? title.title}
-          {title.subtitle && <span>{title.subtitle}</span>}
-        </h1>
-        <TitleMeta title={title} />
-        <p className={styles.synopsis}>{title.synopsis}</p>
-        <div className={styles.actions}>
-          <Link href={`/watch/${title.id}`} className={`${action.button} ${action.primary}`}>
-            <Play size={17} fill="currentColor" aria-hidden /> Watch now
-          </Link>
-          <Link href={`/title/${title.id}`} className={`${action.button} ${action.secondary}`}>
-            <Info size={17} aria-hidden /> Details
-          </Link>
-          <WatchlistButton titleId={title.id} compact />
+      <div className={styles.stage}>
+        <div className={styles.content} key={`content-${title.id}`}>
+          <div className={styles.category}>
+            <span className={styles.categoryLine} />
+            {title.genres.join("  /  ")}
+          </div>
+          <TitleLogo title={title} className={styles.logo} />
+          <div className={styles.metadata}>
+            <TitleMeta title={title} showGenres={false} />
+          </div>
+          <p className={styles.synopsis}>{title.synopsis}</p>
+          <div className={styles.actions}>
+            <Link href={`/watch/${title.id}`} className={`${action.button} ${action.primary} ${styles.play}`}>
+              <Play size={17} fill="currentColor" strokeWidth={1.4} aria-hidden /> Watch now
+            </Link>
+            <Link href={`/title/${title.id}`} className={`${action.button} ${action.secondary}`}>
+              <Info size={17} strokeWidth={1.7} aria-hidden /> Details
+            </Link>
+            <WatchlistButton titleId={title.id} compact />
+          </div>
         </div>
+        <FeaturedPicker titles={titles} activeIndex={activeIndex} onSelect={setActiveIndex} />
       </div>
-      <div className={styles.controls}>
-        <div className={styles.dots} aria-label="Select featured title">
-          {titles.map((item, index) => (
-            <button
-              key={item.id}
-              className={styles.dot}
-              aria-label={`Show ${item.title}`}
-              aria-pressed={index === activeIndex}
-              onClick={() => setActiveIndex(index)}
-            />
-          ))}
-        </div>
-        <div className={styles.arrows}>
-          <button onClick={() => move(-1)} aria-label="Previous featured title"><ChevronLeft size={20} aria-hidden /></button>
-          <button onClick={() => move(1)} aria-label="Next featured title"><ChevronRight size={20} aria-hidden /></button>
-        </div>
+      <div className={styles.bottom}>
+        <a href="#browse" className={styles.scroll}><ArrowDown size={15} strokeWidth={1.6} aria-hidden /> Explore more</a>
+        <span className={styles.bottomLine} aria-hidden="true" />
       </div>
     </section>
   );

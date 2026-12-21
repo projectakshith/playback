@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
 import "@fontsource-variable/inter";
-import "@fontsource/barlow-condensed/600.css";
-import "@fontsource/barlow-condensed/700.css";
 import { Header } from "@/components/layout/header";
 import "./globals.css";
 

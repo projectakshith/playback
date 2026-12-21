@@ -4,10 +4,12 @@ import { FeaturedHero } from "@/features/home/featured-hero";
 
 export default function HomePage() {
   return (
-    <main className="page-shell">
-        <FeaturedHero titles={featuredTitles} />
+    <main>
+      <FeaturedHero titles={featuredTitles} />
+      <div id="browse" className="browse-shell">
+        <MediaShelf heading="Discover TV shows" titles={getTitlesByKind("series")} href="/shows" />
         <MediaShelf heading="Explore movies" titles={getTitlesByKind("movie")} href="/movies" />
-        <MediaShelf heading="TV shows" titles={getTitlesByKind("series")} href="/shows" />
+      </div>
     </main>
   );
 }

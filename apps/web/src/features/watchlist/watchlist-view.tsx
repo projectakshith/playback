@@ -21,7 +21,7 @@ export function WatchlistView() {
       <div className={styles.top}><h1>My list</h1></div>
       {titles.length ? (
         <div className={styles.grid}>
-          {titles.map((title) => <MediaCard title={title} key={title.id} />)}
+          {titles.map((title) => <MediaCard title={title} key={title.id} variant="poster" />)}
         </div>
       ) : (
         <div className={ownStyles.empty}>

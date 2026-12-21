@@ -1,0 +1,22 @@
+.title {
+  font-family: var(--font-ui);
+  font-size: clamp(48px, 6vw, 88px);
+  font-weight: 700;
+  line-height: .95;
+  letter-spacing: -.065em;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0;
+  color: #f4f1eb;
+}
+
+.logo {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  max-height: 178px;
+  object-fit: contain;
+  object-position: left center;
+  filter: drop-shadow(0 6px 20px #0007);
+}

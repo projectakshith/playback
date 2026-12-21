@@ -4,8 +4,6 @@ export const catalog: MediaTitle[] = [
   {
     id: "dune-part-two",
     title: "Dune: Part Two",
-    displayTitle: "Dune",
-    subtitle: "Part Two",
     kind: "movie",
     year: 2024,
     duration: "2h 46m",
@@ -19,8 +17,6 @@ export const catalog: MediaTitle[] = [
   {
     id: "spider-man-brand-new-day",
     title: "Spider-Man: Brand New Day",
-    displayTitle: "Spider-Man",
-    subtitle: "Brand New Day",
     kind: "movie",
     year: 2026,
     genres: ["Action", "Adventure"],
@@ -63,6 +59,7 @@ export const catalog: MediaTitle[] = [
     genres: ["Thriller", "Sci-fi"],
     synopsis: "Employees at a mysterious company undergo a procedure that separates their work memories from their lives outside the office.",
     artwork: "/artwork/severance.jpg",
+    poster: "/artwork/severance-poster.jpg",
   },
   {
     id: "the-bear",
@@ -72,6 +69,8 @@ export const catalog: MediaTitle[] = [
     genres: ["Drama", "Comedy"],
     synopsis: "A talented chef returns to Chicago to run his family's restaurant, bringing an ambitious vision to a chaotic kitchen.",
     artwork: "/artwork/the-bear.jpg",
+    poster: "/artwork/the-bear-poster.jpg",
+    logo: { src: "/artwork/the-bear-logo.png", width: 1200, height: 275 },
   },
 ];
 
