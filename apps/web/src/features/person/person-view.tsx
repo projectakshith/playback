@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useScrollFade } from "@/components/motion/use-scroll-fade";
 import type { PersonCredit, PersonDetail } from "@/features/catalog/types";
 import styles from "./person-view.module.css";
 
@@ -42,6 +43,7 @@ export function PersonView({ person }: { person: PersonDetail }) {
   const [expanded, setExpanded] = useState(false);
   const [filter, setFilter] = useState<CreditFilter>("all");
   const timelineRef = useRef<HTMLDivElement>(null);
+  const { canLeft, canRight, maskStyle } = useScrollFade(timelineRef, filter);
 
   const scrollTimeline = (direction: number) => {
     if (!timelineRef.current) return;
@@ -215,16 +217,18 @@ export function PersonView({ person }: { person: PersonDetail }) {
               </div>
 
               <div className={styles.timelineWrap}>
-                <button
-                  type="button"
-                  className={`${styles.railNav} ${styles.railPrev}`}
-                  aria-label="Scroll timeline left"
-                  onClick={() => scrollTimeline(-1)}
-                >
-                  <ChevronLeft size={20} strokeWidth={1.8} aria-hidden />
-                </button>
+                {canLeft && (
+                  <button
+                    type="button"
+                    className={`${styles.railNav} ${styles.railPrev}`}
+                    aria-label="Scroll timeline left"
+                    onClick={() => scrollTimeline(-1)}
+                  >
+                    <ChevronLeft size={20} strokeWidth={1.8} aria-hidden />
+                  </button>
+                )}
 
-                <div className={styles.timeline} ref={timelineRef} data-lenis-prevent-horizontal>
+                <div className={styles.timeline} style={maskStyle} ref={timelineRef} data-lenis-prevent-horizontal>
                   {groupedCredits.map((group) => (
                     <div key={group.label} className={styles.yearColumn}>
                       <div className={styles.yearNode}>
@@ -261,14 +265,16 @@ export function PersonView({ person }: { person: PersonDetail }) {
                   ))}
                 </div>
 
-                <button
-                  type="button"
-                  className={`${styles.railNav} ${styles.railNext}`}
-                  aria-label="Scroll timeline right"
-                  onClick={() => scrollTimeline(1)}
-                >
-                  <ChevronRight size={20} strokeWidth={1.8} aria-hidden />
-                </button>
+                {canRight && (
+                  <button
+                    type="button"
+                    className={`${styles.railNav} ${styles.railNext}`}
+                    aria-label="Scroll timeline right"
+                    onClick={() => scrollTimeline(1)}
+                  >
+                    <ChevronRight size={20} strokeWidth={1.8} aria-hidden />
+                  </button>
+                )}
               </div>
             </section>
           )}

@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Image from "next/image";
+import { useScrollFade } from "@/components/motion/use-scroll-fade";
 import type { MediaTitle } from "@/features/catalog/types";
 import { MediaCard } from "@/features/catalog/components/media-card";
 import styles from "./tabbed-shelf.module.css";
@@ -22,6 +23,9 @@ interface TabbedShelfProps {
 
 export function TabbedShelf({ id, heading, tabs, variant = "poster" }: TabbedShelfProps) {
   const [activeId, setActiveId] = useState(tabs[0]?.id ?? "");
+  const trackRef = useRef<HTMLDivElement>(null);
+  const { maskStyle } = useScrollFade(trackRef, activeId);
+
   if (!tabs.length) return null;
 
   const activeTab = tabs.find((tab) => tab.id === activeId) ?? tabs[0];
@@ -57,7 +61,9 @@ export function TabbedShelf({ id, heading, tabs, variant = "poster" }: TabbedShe
 
       <div
         key={activeTab.id}
+        ref={trackRef}
         className={`${styles.track} ${variant === "landscape" ? styles.landscape : styles.poster}`}
+        style={maskStyle}
         data-lenis-prevent-horizontal
       >
         {activeTab.titles.map((title) => (

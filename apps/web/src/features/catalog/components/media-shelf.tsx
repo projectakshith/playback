@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRef } from "react";
 import { ArrowUpRight, ChevronLeft, ChevronRight } from "lucide-react";
 import { gsap, motionEase, prefersReducedMotion, useGSAP } from "@/components/motion/gsap";
+import { useScrollFade } from "@/components/motion/use-scroll-fade";
 import type { MediaTitle } from "../types";
 import { MediaCard } from "./media-card";
 import styles from "./media-shelf.module.css";
@@ -19,6 +20,7 @@ interface MediaShelfProps {
 export function MediaShelf({ id, heading, titles, href, variant = "landscape" }: MediaShelfProps) {
   const shelf = useRef<HTMLElement>(null);
   const track = useRef<HTMLDivElement>(null);
+  const { canLeft, canRight, maskStyle } = useScrollFade(track);
 
   useGSAP(() => {
     if (!shelf.current || !track.current || prefersReducedMotion()) return;
@@ -63,17 +65,20 @@ export function MediaShelf({ id, heading, titles, href, variant = "landscape" }:
       </div>
 
       <div className={styles.railWrap}>
-        <button
-          type="button"
-          className={`${styles.navButton} ${styles.prev}`}
-          aria-label={`Scroll ${heading} left`}
-          onClick={() => scrollTrack(-1)}
-        >
-          <ChevronLeft size={20} strokeWidth={1.8} aria-hidden />
-        </button>
+        {canLeft && (
+          <button
+            type="button"
+            className={`${styles.navButton} ${styles.prev}`}
+            aria-label={`Scroll ${heading} left`}
+            onClick={() => scrollTrack(-1)}
+          >
+            <ChevronLeft size={20} strokeWidth={1.8} aria-hidden />
+          </button>
+        )}
 
         <div
           className={`${styles.track} ${styles[variant]}`}
+          style={maskStyle}
           data-lenis-prevent-horizontal
           ref={track}
         >
@@ -87,14 +92,16 @@ export function MediaShelf({ id, heading, titles, href, variant = "landscape" }:
           ))}
         </div>
 
-        <button
-          type="button"
-          className={`${styles.navButton} ${styles.next}`}
-          aria-label={`Scroll ${heading} right`}
-          onClick={() => scrollTrack(1)}
-        >
-          <ChevronRight size={20} strokeWidth={1.8} aria-hidden />
-        </button>
+        {canRight && (
+          <button
+            type="button"
+            className={`${styles.navButton} ${styles.next}`}
+            aria-label={`Scroll ${heading} right`}
+            onClick={() => scrollTrack(1)}
+          >
+            <ChevronRight size={20} strokeWidth={1.8} aria-hidden />
+          </button>
+        )}
       </div>
     </section>
   );
