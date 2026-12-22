@@ -1,7 +1,8 @@
 "use client";
 
 import { Search, X } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { gsap, prefersReducedMotion, useGSAP } from "@/components/motion/gsap";
 import type { MediaTitle } from "../types";
 import { MediaCard } from "./media-card";
 import styles from "./catalog-view.module.css";
@@ -15,6 +16,7 @@ interface CatalogViewProps {
 export function CatalogView({ heading, titles, search = false }: CatalogViewProps) {
   const [query, setQuery] = useState("");
   const [genre, setGenre] = useState("All");
+  const pageRef = useRef<HTMLElement>(null);
   const genres = ["All", ...new Set(titles.flatMap((title) => title.genres))];
   const normalized = query.trim().toLowerCase();
   const results = titles.filter((title) => {
@@ -22,9 +24,33 @@ export function CatalogView({ heading, titles, search = false }: CatalogViewProp
     return (genre === "All" || title.genres.includes(genre)) && searchable.includes(normalized);
   });
 
+  useGSAP(() => {
+    if (!pageRef.current || prefersReducedMotion()) return;
+    const head = pageRef.current.querySelectorAll("[data-catalog-head]");
+    const cards = Array.from(pageRef.current.querySelectorAll("[data-catalog-grid] > *")).slice(0, 18);
+    const tl = gsap.timeline({ defaults: { ease: "power3.out" } });
+
+    if (head.length) {
+      tl.fromTo(
+        head,
+        { opacity: 0, y: 16 },
+        { opacity: 1, y: 0, duration: 0.7, stagger: 0.06, clearProps: "opacity,transform" },
+        0,
+      );
+    }
+    if (cards.length) {
+      tl.fromTo(
+        cards,
+        { opacity: 0, y: 20 },
+        { opacity: 1, y: 0, duration: 0.72, stagger: 0.028, clearProps: "opacity,transform" },
+        0.1,
+      );
+    }
+  }, { scope: pageRef });
+
   return (
-    <main className={`page-shell ${styles.page}`}>
-      <div className={styles.top}>
+    <main className={`page-shell ${styles.page}`} ref={pageRef}>
+      <div className={styles.top} data-catalog-head>
         <h1>{heading}</h1>
         {search && (
           <div className={styles.searchField}>
@@ -40,16 +66,16 @@ export function CatalogView({ heading, titles, search = false }: CatalogViewProp
           </div>
         )}
       </div>
-      <div className={styles.filters} aria-label="Filter by genre" data-lenis-prevent-horizontal>
+      <div className={styles.filters} aria-label="Filter by genre" data-lenis-prevent-horizontal data-catalog-head>
         {genres.map((item) => (
           <button key={item} type="button" aria-pressed={genre === item} onClick={() => setGenre(item)}>{item}</button>
         ))}
       </div>
-      <div className={styles.resultCount} aria-live="polite">
+      <div className={styles.resultCount} aria-live="polite" data-catalog-head>
         {results.length} {results.length === 1 ? "title" : "titles"}
       </div>
       {results.length > 0 ? (
-        <div className={styles.grid}>
+        <div className={styles.grid} data-catalog-grid>
           {results.map((title) => <MediaCard key={title.id} title={title} variant="poster" />)}
         </div>
       ) : <p className={styles.empty}>No titles match your search.</p>}

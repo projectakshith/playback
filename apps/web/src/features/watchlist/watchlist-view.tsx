@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Bookmark } from "lucide-react";
 import Link from "next/link";
+import { gsap, prefersReducedMotion, useGSAP } from "@/components/motion/gsap";
 import { MediaCard } from "@/features/catalog/components/media-card";
 import type { MediaTitle } from "@/features/catalog/types";
 import { useWatchlist } from "./watchlist-store";
@@ -15,6 +16,16 @@ const API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080").re
 export function WatchlistView() {
   const saved = useWatchlist();
   const [loaded, setLoaded] = useState<Record<string, MediaTitle>>({});
+  const pageRef = useRef<HTMLElement>(null);
+
+  useGSAP(() => {
+    if (!pageRef.current || prefersReducedMotion()) return;
+    gsap.fromTo(
+      pageRef.current.children,
+      { opacity: 0, y: 16 },
+      { opacity: 1, y: 0, duration: 0.72, stagger: 0.08, ease: "power3.out", clearProps: "opacity,transform" },
+    );
+  }, { scope: pageRef });
 
   useEffect(() => {
     const missing = saved.filter((id) => !(id in loaded));
@@ -50,7 +61,7 @@ export function WatchlistView() {
   const loading = saved.length > 0 && titles.length === 0;
 
   return (
-    <main className={`page-shell ${styles.page}`}>
+    <main className={`page-shell ${styles.page}`} ref={pageRef}>
       <div className={styles.top}><h1>My list</h1></div>
       {titles.length ? (
         <div className={styles.grid}>

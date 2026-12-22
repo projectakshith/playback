@@ -50,6 +50,50 @@ export function FeaturedHero({ titles }: { titles: MediaTitle[] }) {
     }
   };
 
+  // Cinema opening intro on initial mount (uses wrapper nodes so slide/parallax timelines stay isolated).
+  useGSAP(() => {
+    if (!hero.current || prefersReducedMotion()) return;
+
+    const backdrop = hero.current.querySelector("[data-backdrop-parallax]");
+    const logoGroup = hero.current.querySelector("[data-logo-cursor]");
+    const picker = hero.current.querySelector("[data-hero-picker]");
+    const scrollHint = hero.current.querySelector("[data-hero-scroll]");
+
+    const intro = gsap.timeline({ defaults: { ease: "power3.out" } });
+    if (backdrop) {
+      intro.fromTo(
+        backdrop,
+        { opacity: 0.25, scale: 1.075 },
+        { opacity: 1, scale: 1, duration: 1.35, ease: "power2.out", clearProps: "opacity,transform" },
+        0,
+      );
+    }
+    if (logoGroup) {
+      intro.fromTo(
+        logoGroup,
+        { opacity: 0, y: 28, scale: 0.96 },
+        { opacity: 1, y: 0, scale: 1, duration: 0.95, clearProps: "opacity,transform" },
+        0.16,
+      );
+    }
+    if (picker) {
+      intro.fromTo(
+        picker,
+        { opacity: 0, y: 18 },
+        { opacity: 1, y: 0, duration: 0.8, clearProps: "opacity,transform" },
+        0.34,
+      );
+    }
+    if (scrollHint) {
+      intro.fromTo(
+        scrollHint,
+        { opacity: 0 },
+        { opacity: 1, duration: 0.7, clearProps: "opacity" },
+        0.52,
+      );
+    }
+  }, { scope: hero });
+
   // Gentle scroll-linked parallax depth between the backdrop, title stage, and chevron.
   useGSAP(() => {
     if (!hero.current || prefersReducedMotion()) return;

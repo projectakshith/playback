@@ -25,22 +25,36 @@ export function MediaShelf({ id, heading, titles, href, variant = "landscape" }:
   useGSAP(() => {
     if (!shelf.current || !track.current || prefersReducedMotion()) return;
 
-    gsap.fromTo(
-      Array.from(track.current.children).slice(0, 8),
-      { opacity: 0.15, y: 20 },
+    const head = shelf.current.querySelector("[data-shelf-head]");
+    const cards = Array.from(track.current.children).slice(0, 8);
+    const tl = gsap.timeline({
+      scrollTrigger: {
+        trigger: shelf.current,
+        start: "top 92%",
+        once: true,
+      },
+    });
+
+    if (head) {
+      tl.fromTo(
+        head,
+        { opacity: 0, y: 14 },
+        { opacity: 1, y: 0, duration: 0.72, ease: motionEase, clearProps: "transform,opacity" },
+        0,
+      );
+    }
+    tl.fromTo(
+      cards,
+      { opacity: 0, y: 24 },
       {
         opacity: 1,
         y: 0,
-        duration: 0.85,
-        stagger: 0.06,
-        ease: motionEase,
+        duration: 0.82,
+        stagger: 0.05,
+        ease: "power3.out",
         clearProps: "transform,opacity",
-        scrollTrigger: {
-          trigger: shelf.current,
-          start: "top 92%",
-          once: true,
-        },
       },
+      0.08,
     );
   }, { scope: shelf });
 
@@ -52,7 +66,7 @@ export function MediaShelf({ id, heading, titles, href, variant = "landscape" }:
 
   return (
     <section id={id} className={styles.shelf} aria-label={heading} ref={shelf}>
-      <div className={styles.heading}>
+      <div className={styles.heading} data-shelf-head>
         <div className={styles.titleRow}>
           <h2>{heading}</h2>
           <span className={styles.rule} aria-hidden="true" />

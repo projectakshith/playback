@@ -103,17 +103,35 @@ export function TitleScene({
 
   useGSAP(() => {
     if (prefersReducedMotion() || isOpeningFilm()) return;
+    const backdrop = scene.current?.querySelector("[data-scene-backdrop]");
+    const logo = scene.current?.querySelector("[data-scene-logo]");
     const elements = scene.current?.querySelectorAll("[data-scene-reveal]");
-    if (!elements?.length) return;
+    const tl = gsap.timeline({ defaults: { ease: "power3.out" } });
 
-    gsap.fromTo(elements, { opacity: 0, y: 14 }, {
-      opacity: 1,
-      y: 0,
-      duration: 0.78,
-      stagger: 0.08,
-      ease: motionEase,
-      clearProps: "opacity,transform",
-    });
+    if (backdrop) {
+      tl.fromTo(
+        backdrop,
+        { opacity: 0.25, scale: 1.06 },
+        { opacity: 1, scale: 1, duration: 1.2, ease: "power2.out", clearProps: "opacity,transform" },
+        0,
+      );
+    }
+    if (logo) {
+      tl.fromTo(
+        logo,
+        { opacity: 0, y: 20, scale: 0.97 },
+        { opacity: 1, y: 0, scale: 1, duration: 0.86, clearProps: "opacity,transform" },
+        0.1,
+      );
+    }
+    if (elements?.length) {
+      tl.fromTo(
+        elements,
+        { opacity: 0, y: 16 },
+        { opacity: 1, y: 0, duration: 0.78, stagger: 0.065, ease: motionEase, clearProps: "opacity,transform" },
+        0.18,
+      );
+    }
   }, { scope: scene, dependencies: [title.id], revertOnUpdate: true });
 
   const trailerSrc = trailerKey
@@ -130,7 +148,7 @@ export function TitleScene({
   return (
     <div ref={scene}>
       <section className={styles.hero}>
-        <div className={styles.backdrop}>
+        <div className={styles.backdrop} data-scene-backdrop>
           <div className={styles.backdropCursor} data-scene-cursor>
             <Image
               src={title.images?.heroOriginal ?? title.artwork}
@@ -169,7 +187,9 @@ export function TitleScene({
 
           <div className={styles.heroRow}>
             <div className={styles.content}>
-              <TitleLogo title={title} className={styles.logo} />
+              <div data-scene-logo>
+                <TitleLogo title={title} className={styles.logo} />
+              </div>
 
               <div className={styles.meta} data-scene-reveal data-film-reveal="genres">
                 {rating && (

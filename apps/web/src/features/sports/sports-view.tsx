@@ -1,4 +1,8 @@
+"use client";
+
+import { useRef } from "react";
 import { Flag, Radio, Trophy } from "lucide-react";
+import { gsap, prefersReducedMotion, useGSAP } from "@/components/motion/gsap";
 import styles from "./sports-view.module.css";
 
 const categories = [
@@ -11,16 +15,31 @@ const categories = [
 ];
 
 export function SportsView() {
+  const pageRef = useRef<HTMLElement>(null);
+
+  useGSAP(() => {
+    if (!pageRef.current || prefersReducedMotion()) return;
+    const header = pageRef.current.querySelector("[data-sports-head]");
+    const cards = pageRef.current.querySelectorAll("[data-sports-card]");
+    const tl = gsap.timeline({ defaults: { ease: "power3.out" } });
+    if (header) {
+      tl.fromTo(header, { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.7, clearProps: "opacity,transform" }, 0);
+    }
+    if (cards.length) {
+      tl.fromTo(cards, { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.72, stagger: 0.055, clearProps: "opacity,transform" }, 0.1);
+    }
+  }, { scope: pageRef });
+
   return (
-    <main className={`page-shell ${styles.page}`}>
-      <div className={styles.header}>
+    <main className={`page-shell ${styles.page}`} ref={pageRef}>
+      <div className={styles.header} data-sports-head>
         <h1>Sports</h1>
         <p>Live matches and race weekends will appear here once a sports feed is connected.</p>
       </div>
 
       <div className={styles.grid}>
         {categories.map((item) => (
-          <article key={item.id} className={styles.card}>
+          <article key={item.id} className={styles.card} data-sports-card>
             <div className={styles.top}>
               <span className={styles.icon}>
                 {item.id === "f1" ? <Flag size={18} strokeWidth={1.7} aria-hidden /> : <Trophy size={18} strokeWidth={1.7} aria-hidden />}

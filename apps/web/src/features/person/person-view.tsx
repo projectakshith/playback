@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Film, Tv } from "lucide-react";
+import { gsap, prefersReducedMotion, useGSAP } from "@/components/motion/gsap";
 import { useScrollFade } from "@/components/motion/use-scroll-fade";
 import type { PersonCredit, PersonDetail } from "@/features/catalog/types";
 import styles from "./person-view.module.css";
@@ -42,8 +43,50 @@ function computeAge(birthday?: string, deathday?: string): number | null {
 export function PersonView({ person }: { person: PersonDetail }) {
   const [expanded, setExpanded] = useState(false);
   const [filter, setFilter] = useState<CreditFilter>("all");
+  const pageRef = useRef<HTMLElement>(null);
   const timelineRef = useRef<HTMLDivElement>(null);
   const { canLeft, canRight, maskStyle } = useScrollFade(timelineRef, filter);
+
+  useGSAP(() => {
+    if (!pageRef.current || prefersReducedMotion()) return;
+
+    const intro = gsap.timeline({ defaults: { ease: "power3.out" } });
+    const sidebar = pageRef.current.querySelector("[data-person-sidebar]");
+    const mainItems = pageRef.current.querySelectorAll("[data-person-reveal]");
+
+    if (sidebar) {
+      intro.fromTo(
+        sidebar,
+        { opacity: 0, y: 24, scale: 0.98 },
+        { opacity: 1, y: 0, scale: 1, duration: 0.85, clearProps: "opacity,transform" },
+        0,
+      );
+    }
+    if (mainItems.length) {
+      intro.fromTo(
+        mainItems,
+        { opacity: 0, y: 20 },
+        { opacity: 1, y: 0, duration: 0.78, stagger: 0.08, clearProps: "opacity,transform" },
+        0.08,
+      );
+    }
+
+    const timelineSection = pageRef.current.querySelector("[data-person-timeline]");
+    if (timelineSection) {
+      gsap.fromTo(
+        timelineSection,
+        { opacity: 0, y: 26 },
+        {
+          opacity: 1,
+          y: 0,
+          duration: 0.85,
+          ease: "power3.out",
+          clearProps: "opacity,transform",
+          scrollTrigger: { trigger: timelineSection, start: "top 92%", once: true },
+        },
+      );
+    }
+  }, { scope: pageRef, dependencies: [person.id] });
 
   const scrollTimeline = (direction: number) => {
     if (!timelineRef.current) return;
@@ -99,9 +142,9 @@ export function PersonView({ person }: { person: PersonDetail }) {
   }, [person.credits, filter]);
 
   return (
-    <main className={`page-shell ${styles.page}`}>
+    <main className={`page-shell ${styles.page}`} ref={pageRef}>
       <div className={styles.layout}>
-        <aside className={styles.sidebar}>
+        <aside className={styles.sidebar} data-person-sidebar>
           <div className={styles.portrait}>
             {person.profile ? (
               <Image src={person.profile} alt={person.name} fill priority unoptimized sizes="340px" />
@@ -166,13 +209,13 @@ export function PersonView({ person }: { person: PersonDetail }) {
         </aside>
 
         <div className={styles.main}>
-          <header className={styles.heading}>
+          <header className={styles.heading} data-person-reveal>
             {person.knownForDepartment && <span className={styles.eyebrow}>{person.knownForDepartment}</span>}
             <h1>{person.name}</h1>
           </header>
 
           {bio && (
-            <section className={styles.bioSection}>
+            <section className={styles.bioSection} data-person-reveal>
               <h2>Biography</h2>
               <p className={styles.bio}>{shownBio}</p>
               {isLongBio && (
@@ -184,7 +227,7 @@ export function PersonView({ person }: { person: PersonDetail }) {
           )}
 
           {person.knownFor.length > 0 && (
-            <section className={styles.section}>
+            <section className={styles.section} data-person-reveal>
               <div className={styles.sectionHead}>
                 <h2>Known for</h2>
                 <span aria-hidden="true" />
@@ -205,7 +248,7 @@ export function PersonView({ person }: { person: PersonDetail }) {
       </div>
 
       {person.credits.length > 0 && (
-        <section className={styles.fullTimeline}>
+        <section className={styles.fullTimeline} data-person-timeline>
           <div className={styles.timelineHeader}>
             <div className={styles.sectionHead}>
               <h2>Filmography</h2>

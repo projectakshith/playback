@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, type CSSProperties } from "react";
+import { useRef, useState, type CSSProperties } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { Play, User, X } from "lucide-react";
+import { gsap, prefersReducedMotion, useGSAP } from "@/components/motion/gsap";
 import type { MediaTitle, TitleDetails, VideoItem } from "../types";
 import styles from "./title-details-sections.module.css";
 
@@ -38,6 +39,45 @@ export function TitleDetailsSections({ title, details }: TitleDetailsSectionsPro
   );
   const [playingVideo, setPlayingVideo] = useState<VideoItem | null>(null);
   const [showAllCast, setShowAllCast] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+
+  useGSAP(() => {
+    if (!wrapRef.current || prefersReducedMotion()) return;
+
+    const overview = wrapRef.current.querySelector("[data-detail-overview]");
+    if (overview) {
+      gsap.fromTo(
+        overview.children,
+        { opacity: 0, y: 20 },
+        {
+          opacity: 1,
+          y: 0,
+          duration: 0.8,
+          stagger: 0.1,
+          ease: "power3.out",
+          clearProps: "opacity,transform",
+          scrollTrigger: { trigger: overview, start: "top 90%", once: true },
+        },
+      );
+    }
+
+    const castCards = wrapRef.current.querySelectorAll("[data-cast-card]");
+    if (castCards.length) {
+      gsap.fromTo(
+        Array.from(castCards).slice(0, 12),
+        { opacity: 0, y: 22 },
+        {
+          opacity: 1,
+          y: 0,
+          duration: 0.72,
+          stagger: 0.04,
+          ease: "power3.out",
+          clearProps: "opacity,transform",
+          scrollTrigger: { trigger: castCards[0], start: "top 92%", once: true },
+        },
+      );
+    }
+  }, { scope: wrapRef, dependencies: [title.id] });
 
   const scorePercent = title.voteAverage && title.voteAverage > 0 ? Math.round(title.voteAverage * 10) : null;
   const trailer = details.media.videos.find((v) => v.type === "Trailer") ?? details.media.videos[0];
@@ -60,9 +100,9 @@ export function TitleDetailsSections({ title, details }: TitleDetailsSectionsPro
   );
 
   return (
-    <div className={styles.wrap}>
+    <div className={styles.wrap} ref={wrapRef}>
       {/* Balanced two-column editorial overview */}
-      <section className={styles.overview} aria-label="Details">
+      <section className={styles.overview} aria-label="Details" data-detail-overview>
         <div className={styles.overviewMain}>
           {details.tagline && <p className={styles.tagline}>{details.tagline}</p>}
 
@@ -160,7 +200,7 @@ export function TitleDetailsSections({ title, details }: TitleDetailsSectionsPro
 
           <div className={styles.castGrid}>
             {visibleCast.map((member) => (
-              <Link key={member.id} href={`/person/${member.id}`} className={styles.castCard}>
+              <Link key={member.id} href={`/person/${member.id}`} className={styles.castCard} data-cast-card>
                 {member.profile ? (
                   <Image src={member.profile} alt="" fill unoptimized sizes="(max-width: 700px) 44vw, 220px" />
                 ) : (
