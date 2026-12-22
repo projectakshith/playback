@@ -7,6 +7,7 @@ import { SmoothScroll } from "@/components/motion/smooth-scroll";
 import { RouteMotion } from "@/components/motion/route-motion";
 import { motionCssEase } from "@/components/motion/tokens";
 import "./globals.css";
+import "@/components/motion/film-open.css";
 
 export const metadata: Metadata = {
   title: "Playback",

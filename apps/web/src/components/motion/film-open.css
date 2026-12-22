@@ -1,0 +1,36 @@
+/* Native view-transition snapshots keep the film logo attached to the same title
+   as it moves from the centered home position into the details layout. */
+:root:active-view-transition-type(film-open)::view-transition {
+  pointer-events: none;
+}
+
+:root:active-view-transition-type(film-open)::view-transition-group(root),
+:root:active-view-transition-type(film-open)::view-transition-old(root),
+:root:active-view-transition-type(film-open)::view-transition-new(root),
+::view-transition-group(.film-logo),
+::view-transition-old(.film-logo),
+::view-transition-new(.film-logo) {
+  animation-duration: 860ms;
+  animation-timing-function: var(--motion-ease);
+}
+
+::view-transition-group(.film-logo) { z-index: 1; }
+
+::view-transition-image-pair(.film-logo) {
+  animation: logo-focus 860ms var(--motion-ease) both;
+}
+
+@keyframes logo-focus {
+  0%, 100% { filter: blur(0); }
+  48% { filter: blur(3px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-image-pair(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+  }
+}

@@ -9,7 +9,7 @@ import { MediaCard } from "./media-card";
 import { TitleLogo } from "./title-logo";
 import { TitleMeta } from "./title-meta";
 import { WatchlistButton } from "@/features/watchlist/watchlist-button";
-import { gsap, motionEase, prefersReducedMotion, useGSAP } from "@/components/motion/gsap";
+import { gsap, isOpeningFilm, motionEase, prefersReducedMotion, useGSAP } from "@/components/motion/gsap";
 import styles from "./title-scene.module.css";
 
 interface TitleSceneProps {
@@ -26,7 +26,7 @@ export function TitleScene({ title, related, backHref, backLabel, playControl, p
   const scene = useRef<HTMLElement>(null);
 
   useGSAP(() => {
-    if (prefersReducedMotion()) return;
+    if (prefersReducedMotion() || isOpeningFilm()) return;
     const elements = scene.current?.querySelectorAll("[data-scene-reveal]");
     if (!elements?.length) return;
 

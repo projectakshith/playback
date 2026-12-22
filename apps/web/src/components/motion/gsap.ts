@@ -4,7 +4,7 @@ import { gsap } from "gsap";
 import { CustomEase } from "gsap/CustomEase";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useGSAP } from "@gsap/react";
-import { motionCurve, motionEase } from "./tokens";
+import { filmOpenTransition, motionCurve, motionEase } from "./tokens";
 
 gsap.registerPlugin(useGSAP);
 
@@ -16,6 +16,12 @@ if (typeof window !== "undefined") {
 
 export function prefersReducedMotion() {
   return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+export function isOpeningFilm() {
+  if (typeof document === "undefined") return false;
+  const selector = `:active-view-transition-type(${filmOpenTransition})`;
+  return CSS.supports(`selector(${selector})`) && document.documentElement.matches(selector);
 }
 
 export { gsap, ScrollTrigger, useGSAP, motionEase };

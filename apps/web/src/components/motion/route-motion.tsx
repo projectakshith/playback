@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { useRef } from "react";
 import { usePathname } from "next/navigation";
-import { gsap, motionEase, prefersReducedMotion, useGSAP } from "./gsap";
+import { gsap, isOpeningFilm, motionEase, prefersReducedMotion, useGSAP } from "./gsap";
 import styles from "./route-motion.module.css";
 
 export function RouteMotion({ children }: { children: ReactNode }) {
@@ -16,7 +16,7 @@ export function RouteMotion({ children }: { children: ReactNode }) {
     const previous = previousPath.current;
     previousPath.current = pathname;
 
-    if (!previous || previous === pathname || prefersReducedMotion()) return;
+    if (!previous || previous === pathname || prefersReducedMotion() || isOpeningFilm()) return;
 
     gsap.timeline({ defaults: { ease: motionEase } })
       .fromTo(region.current, { opacity: 0.9 }, { opacity: 1, duration: 0.6, clearProps: "opacity" }, 0)

@@ -6,7 +6,7 @@ import { useRef, useState } from "react";
 import type { MediaTitle } from "@/features/catalog/types";
 import { TitleLogo } from "@/features/catalog/components/title-logo";
 import { gsap, motionEase, prefersReducedMotion, useGSAP } from "@/components/motion/gsap";
-import { sceneDuration } from "@/components/motion/tokens";
+import { filmOpenTransition, sceneDuration } from "@/components/motion/tokens";
 import { FeaturedPicker } from "./featured-picker";
 import { CinematicBackdrop } from "./cinematic-backdrop";
 import styles from "./featured-hero.module.css";
@@ -58,6 +58,7 @@ export function FeaturedHero({ titles }: { titles: MediaTitle[] }) {
             <Link
               key={title.id}
               href={`/title/${title.id}`}
+              transitionTypes={[filmOpenTransition]}
               className={styles.titleLink}
               aria-label={`Details for ${title.title}`}
               aria-hidden={index !== activeIndex}
