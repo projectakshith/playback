@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { Play, X } from "lucide-react";
@@ -16,7 +16,20 @@ type MediaTab = "videos" | "backdrops" | "posters";
 
 function formatMoney(amount?: number) {
   if (!amount || amount <= 0) return "";
+  if (amount >= 1_000_000_000) return `$${(amount / 1_000_000_000).toFixed(2)}B`;
+  if (amount >= 1_000_000) return `$${Math.round(amount / 1_000_000)}M`;
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(amount);
+}
+
+function formatDate(raw?: string) {
+  if (!raw) return "";
+  const parts = raw.split("-").map(Number);
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return raw;
+  return new Date(parts[0], parts[1] - 1, parts[2]).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
 }
 
 export function TitleDetailsSections({ title, details }: TitleDetailsSectionsProps) {
@@ -24,71 +37,88 @@ export function TitleDetailsSections({ title, details }: TitleDetailsSectionsPro
     details.media.videos.length > 0 ? "videos" : details.media.backdrops.length > 0 ? "backdrops" : "posters",
   );
   const [playingVideo, setPlayingVideo] = useState<VideoItem | null>(null);
+  const [showAllCast, setShowAllCast] = useState(false);
 
   const scorePercent = title.voteAverage && title.voteAverage > 0 ? Math.round(title.voteAverage * 10) : null;
   const trailer = details.media.videos.find((v) => v.type === "Trailer") ?? details.media.videos[0];
   const hasMedia = details.media.videos.length > 0 || details.media.backdrops.length > 0 || details.media.posters.length > 0;
+  const castList = details.cast ?? [];
+  const visibleCast = showAllCast ? castList : castList.slice(0, 12);
 
   return (
     <div className={styles.wrap}>
-      {/* Overview strip: tagline, score ring, certification, trailer, facts */}
-      <section className={styles.overview} aria-label="Details">
-        <div className={styles.overviewLead}>
-          <div className={styles.badges}>
+      {/* Bento glass overview */}
+      <section className={styles.bento} aria-label="Details">
+        <div className={styles.leadCard}>
+          <div className={styles.badgeBar}>
             {scorePercent !== null && (
               <div className={styles.scoreBadge} title="TMDB user score">
-                <span className={styles.scoreRing} style={{ "--score": `${scorePercent}%` } as React.CSSProperties}>
+                <span className={styles.scoreRing} style={{ "--score": `${scorePercent}%` } as CSSProperties}>
                   <strong>{scorePercent}</strong>
                 </span>
-                <span className={styles.scoreLabel}>User score</span>
+                <span className={styles.scoreLabel}>Score</span>
               </div>
             )}
             {details.certification && <span className={styles.cert}>{details.certification}</span>}
             {details.status && <span className={styles.pill}>{details.status}</span>}
-            {title.duration && <span className={styles.pill}>{title.duration}</span>}
             {trailer && (
               <button type="button" className={styles.trailerBtn} onClick={() => setPlayingVideo(trailer)}>
-                <Play size={14} fill="currentColor" aria-hidden />
-                <span>Play trailer</span>
+                <Play size={13} fill="currentColor" aria-hidden />
+                <span>Trailer</span>
               </button>
             )}
           </div>
+
           {details.tagline && <p className={styles.tagline}>{details.tagline}</p>}
-          {title.synopsis && <p className={styles.overviewText}>{title.synopsis}</p>}
 
           {details.crew && details.crew.length > 0 && (
-            <div className={styles.crewGrid}>
+            <div className={styles.crewChips}>
               {details.crew.map((member) => (
-                <Link key={`${member.id}-${member.job}`} href={`/person/${member.id}`} className={styles.crewItem}>
-                  <span className={styles.crewName}>{member.name}</span>
-                  <span className={styles.crewJob}>{member.job}</span>
+                <Link key={`${member.id}-${member.job}`} href={`/person/${member.id}`} className={styles.crewChip}>
+                  <span className={styles.crewAvatar}>
+                    {member.profile ? (
+                      <Image src={member.profile} alt="" fill unoptimized sizes="40px" />
+                    ) : (
+                      member.name.slice(0, 1)
+                    )}
+                  </span>
+                  <span className={styles.crewText}>
+                    <strong>{member.name}</strong>
+                    <em>{member.job}</em>
+                  </span>
                 </Link>
               ))}
             </div>
           )}
         </div>
 
-        <aside className={styles.facts}>
-          {title.releaseDate && (
-            <div className={styles.fact}><span>Release</span><strong>{title.releaseDate}</strong></div>
-          )}
-          {details.originalLanguage && (
-            <div className={styles.fact}><span>Language</span><strong>{details.originalLanguage}</strong></div>
-          )}
-          {details.seasons ? (
-            <div className={styles.fact}><span>Seasons</span><strong>{details.seasons} ({details.episodes} eps)</strong></div>
-          ) : null}
-          {formatMoney(details.budget) && (
-            <div className={styles.fact}><span>Budget</span><strong>{formatMoney(details.budget)}</strong></div>
-          )}
-          {formatMoney(details.revenue) && (
-            <div className={styles.fact}><span>Revenue</span><strong>{formatMoney(details.revenue)}</strong></div>
-          )}
-          {details.studios && details.studios.length > 0 && (
-            <div className={styles.fact}><span>Studios</span><strong>{details.studios.slice(0, 2).join(", ")}</strong></div>
-          )}
+        <aside className={styles.statsCard}>
+          <div className={styles.statGrid}>
+            {title.releaseDate && (
+              <div className={styles.statTile}><span>Release</span><strong>{formatDate(title.releaseDate)}</strong></div>
+            )}
+            {details.originalLanguage && (
+              <div className={styles.statTile}><span>Language</span><strong>{details.originalLanguage}</strong></div>
+            )}
+            {details.seasons ? (
+              <div className={styles.statTile}><span>Seasons</span><strong>{details.seasons} ({details.episodes} eps)</strong></div>
+            ) : null}
+            {formatMoney(details.budget) && (
+              <div className={styles.statTile}><span>Budget</span><strong>{formatMoney(details.budget)}</strong></div>
+            )}
+            {formatMoney(details.revenue) && (
+              <div className={styles.statTile}><span>Revenue</span><strong>{formatMoney(details.revenue)}</strong></div>
+            )}
+            {details.studios && details.studios.length > 0 && (
+              <div className={`${styles.statTile} ${styles.spanFull}`}>
+                <span>Studios</span>
+                <strong>{details.studios.slice(0, 3).join(" · ")}</strong>
+              </div>
+            )}
+          </div>
+
           {details.providers && details.providers.length > 0 && (
-            <div className={styles.fact}>
+            <div className={styles.providerBlock}>
               <span>Streaming on</span>
               <div className={styles.providers}>
                 {details.providers.map((p) => (
@@ -103,25 +133,35 @@ export function TitleDetailsSections({ title, details }: TitleDetailsSectionsPro
         </aside>
       </section>
 
-      {/* Top billed cast */}
-      {details.cast && details.cast.length > 0 && (
+      {/* Spotlight vertical cast grid */}
+      {castList.length > 0 && (
         <section className={styles.section} aria-label="Cast">
           <div className={styles.sectionHead}>
             <h2>Cast</h2>
             <span aria-hidden="true" />
+            {castList.length > 12 && (
+              <button
+                type="button"
+                className={styles.expandBtn}
+                onClick={() => setShowAllCast((v) => !v)}
+              >
+                {showAllCast ? "Show less" : `All ${castList.length}`}
+              </button>
+            )}
           </div>
-          <div className={styles.castRow} data-lenis-prevent-horizontal>
-            {details.cast.map((member) => (
+
+          <div className={styles.castGrid}>
+            {visibleCast.map((member) => (
               <Link key={member.id} href={`/person/${member.id}`} className={styles.castCard}>
-                <div className={styles.castPhoto}>
-                  {member.profile ? (
-                    <Image src={member.profile} alt="" fill unoptimized sizes="160px" />
-                  ) : (
-                    <span className={styles.initials}>{member.name.slice(0, 1)}</span>
-                  )}
+                {member.profile ? (
+                  <Image src={member.profile} alt="" fill unoptimized sizes="(max-width: 700px) 44vw, 220px" />
+                ) : (
+                  <span className={styles.initials}>{member.name.slice(0, 1)}</span>
+                )}
+                <div className={styles.castOverlay}>
+                  <strong>{member.name}</strong>
+                  {member.character && <span>{member.character}</span>}
                 </div>
-                <span className={styles.castName}>{member.name}</span>
-                {member.character && <span className={styles.castRole}>{member.character}</span>}
               </Link>
             ))}
           </div>

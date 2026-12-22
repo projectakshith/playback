@@ -8,6 +8,10 @@ import styles from "./person-view.module.css";
 
 type CreditFilter = "all" | "movie" | "tv";
 
+interface MergedCredit extends PersonCredit {
+  roles: string[];
+}
+
 function parseDate(raw?: string): Date | null {
   if (!raw) return null;
   const parts = raw.split("-").map(Number);
@@ -43,20 +47,34 @@ export function PersonView({ person }: { person: PersonDetail }) {
 
   const age = computeAge(person.birthday, person.deathday);
 
+  // Deduplicate titles with multiple credits (e.g. Director + Producer) into crisp year-grouped poster grids.
   const groupedCredits = useMemo(() => {
     const filtered = person.credits.filter((c) => filter === "all" || c.kind === filter);
-    const groups: { label: string; items: PersonCredit[] }[] = [];
-    const byLabel = new Map<string, PersonCredit[]>();
+    const groups: { label: string; items: MergedCredit[] }[] = [];
+    const byLabel = new Map<string, Map<string, MergedCredit>>();
 
     for (const credit of filtered) {
       const label = credit.year && credit.year > 0 ? String(credit.year) : "Upcoming";
-      let list = byLabel.get(label);
-      if (!list) {
-        list = [];
-        byLabel.set(label, list);
-        groups.push({ label, items: list });
+      let yearMap = byLabel.get(label);
+      if (!yearMap) {
+        yearMap = new Map();
+        byLabel.set(label, yearMap);
+        groups.push({ label, items: [] });
       }
-      list.push(credit);
+      const role = credit.character || credit.job || "";
+      const existing = yearMap.get(credit.id);
+      if (existing) {
+        if (role && !existing.roles.includes(role)) {
+          existing.roles.push(role);
+        }
+      } else {
+        const merged: MergedCredit = {
+          ...credit,
+          roles: role ? [role] : [],
+        };
+        yearMap.set(credit.id, merged);
+        groups[groups.length - 1].items.push(merged);
+      }
     }
 
     return groups;
@@ -195,32 +213,29 @@ export function PersonView({ person }: { person: PersonDetail }) {
                       <span className={styles.yearLabel}>{group.label}</span>
                       <span className={styles.dot} aria-hidden="true" />
                     </div>
-                    <div className={styles.yearItems}>
-                      {group.items.map((credit, index) => (
+                    <div className={styles.posterGrid}>
+                      {group.items.map((credit) => (
                         <Link
-                          key={`${credit.id}-${credit.job ?? credit.character ?? index}`}
+                          key={credit.id}
                           href={`/title/${credit.id}`}
-                          className={styles.creditCard}
+                          className={styles.creditTile}
                         >
-                          <div className={styles.miniPoster}>
+                          <div className={styles.tilePoster}>
                             {credit.poster ? (
-                              <Image src={credit.poster} alt="" fill unoptimized sizes="48px" />
+                              <Image src={credit.poster} alt="" fill unoptimized sizes="180px" />
                             ) : (
-                              <span>{credit.title.slice(0, 1)}</span>
+                              <span className={styles.fallbackTitle}>{credit.title}</span>
                             )}
+                            <span className={styles.kindBadge}>
+                              {credit.kind === "tv" ? "Series" : "Movie"}
+                            </span>
                           </div>
-                          <div className={styles.creditText}>
+                          <div className={styles.tileInfo}>
                             <strong>{credit.title}</strong>
-                            {(credit.character || credit.job) && (
-                              <span>
-                                {credit.episodeCount ? `${credit.episodeCount} ep · ` : ""}
-                                {credit.character ? `as ${credit.character}` : credit.job}
-                              </span>
+                            {credit.roles.length > 0 && (
+                              <span>{credit.roles.slice(0, 2).join(" · ")}</span>
                             )}
                           </div>
-                          <span className={styles.kindTag}>
-                            {credit.kind === "tv" ? "Series" : "Movie"}
-                          </span>
                         </Link>
                       ))}
                     </div>
