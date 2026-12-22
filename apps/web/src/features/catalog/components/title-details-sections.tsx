@@ -230,7 +230,7 @@ export function TitleDetailsSections({ title, details }: TitleDetailsSectionsPro
             {visibleCast.map((member) => (
               <Link key={member.id} href={`/person/${member.id}`} className={styles.castCard} data-cast-card>
                 {member.profile ? (
-                  <Image src={member.profile} alt="" fill unoptimized sizes="(max-width: 700px) 44vw, 220px" />
+                  <Image src={member.profile} alt="" fill unoptimized loading="lazy" decoding="async" sizes="(max-width: 700px) 44vw, 220px" />
                 ) : (
                   <div className={styles.castFallback} aria-hidden="true">
                     <span className={styles.castAvatarRing}>
@@ -282,6 +282,8 @@ export function TitleDetailsSections({ title, details }: TitleDetailsSectionsPro
                     alt=""
                     fill
                     unoptimized
+                    loading="lazy"
+                    decoding="async"
                     sizes="360px"
                   />
                   <span className={styles.videoPlay}><Play size={22} fill="currentColor" aria-hidden /></span>
@@ -298,7 +300,7 @@ export function TitleDetailsSections({ title, details }: TitleDetailsSectionsPro
             <div className={styles.mediaRow} data-lenis-prevent-horizontal>
               {details.media.backdrops.map((src, idx) => (
                 <div key={src} className={styles.backdropItem}>
-                  <Image src={src} alt={`${title.title} backdrop ${idx + 1}`} fill unoptimized sizes="480px" />
+                  <Image src={src} alt={`${title.title} backdrop ${idx + 1}`} fill unoptimized loading="lazy" decoding="async" sizes="480px" />
                 </div>
               ))}
             </div>
@@ -308,7 +310,7 @@ export function TitleDetailsSections({ title, details }: TitleDetailsSectionsPro
             <div className={styles.posterRow} data-lenis-prevent-horizontal>
               {details.media.posters.map((src, idx) => (
                 <div key={src} className={styles.posterItem}>
-                  <Image src={src} alt={`${title.title} poster ${idx + 1}`} fill unoptimized sizes="220px" />
+                  <Image src={src} alt={`${title.title} poster ${idx + 1}`} fill unoptimized loading="lazy" decoding="async" sizes="220px" />
                 </div>
               ))}
             </div>

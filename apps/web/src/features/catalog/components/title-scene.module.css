@@ -48,6 +48,18 @@
   will-change: transform;
 }
 
+.heroImg {
+  transition: opacity .65s var(--motion-ease);
+}
+
+.heroImgPending {
+  opacity: 0;
+}
+
+.heroImgReady {
+  opacity: 1;
+}
+
 .trailerLayer {
   position: absolute;
   inset: 0;

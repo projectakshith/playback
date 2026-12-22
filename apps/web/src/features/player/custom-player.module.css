@@ -738,13 +738,13 @@
   transition: width .45s var(--motion-ease);
 }
 
-/* Symmetrical 5x2 grid: zero orphans, zero pill borders, pure monochrome + ruby. */
+/* Symmetrical 3x3 grid for the 9 live providers (zero orphans, zero pills). */
 .sourceGrid {
-  width: 100%;
+  width: min(440px, 100%);
   margin-top: 16px;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 16px 14px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px 18px;
 }
 
 .sourceGridCompact {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -39,14 +39,36 @@ export function TitleScene({
   const router = useRouter();
   const scene = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const [logoReady, setLogoReady] = useState(!title.logo?.src);
+  const [backdropReady, setBackdropReady] = useState(false);
+  const [belowFoldReady, setBelowFoldReady] = useState(false);
   const [showTrailer, setShowTrailer] = useState(false);
   const [trailerReady, setTrailerReady] = useState(false);
   const [trailerPaused, setTrailerPaused] = useState(false);
   const [muted, setMuted] = useState(true);
 
   const isSeries = title.kind === "series" || title.id.startsWith("tv-");
+  const handleLogoReady = useCallback(() => setLogoReady(true), []);
 
-  // Speculatively warm the /watch route, stream plan, and first HLS manifest after hero paint.
+  // Phase 1 -> 2 safety valve: always unlock backdrop within 450ms even on slow logo CDN.
+  useEffect(() => {
+    if (logoReady) return;
+    const timer = window.setTimeout(() => setLogoReady(true), 450);
+    return () => window.clearTimeout(timer);
+  }, [logoReady]);
+
+  // Phase 2 -> 3: unlock below-the-fold media right after backdrop loads (max 1400ms safety valve).
+  useEffect(() => {
+    if (belowFoldReady) return;
+    if (backdropReady) {
+      const raf = window.requestAnimationFrame(() => setBelowFoldReady(true));
+      return () => window.cancelAnimationFrame(raf);
+    }
+    const timer = window.setTimeout(() => setBelowFoldReady(true), 1400);
+    return () => window.clearTimeout(timer);
+  }, [backdropReady, belowFoldReady]);
+
+  // Parallel background stream resolve + initial video segment warmup (starts 180ms after logo kick-off).
   useEffect(() => {
     router.prefetch(`/watch/${title.id}`);
     const timer = window.setTimeout(() => {
@@ -58,7 +80,7 @@ export function TitleScene({
         season: 1,
         episode: 1,
       });
-    }, 800);
+    }, 180);
     return () => window.clearTimeout(timer);
   }, [router, title.id, title.title, title.year, isSeries]);
 
@@ -141,7 +163,7 @@ export function TitleScene({
         document.removeEventListener("pointerleave", onLeave);
       };
     }
-  }, { scope: scene, dependencies: [title.id] });
+  }, { scope: scene, dependencies: [title.id, logoReady] });
 
   useGSAP(() => {
     if (prefersReducedMotion() || isOpeningFilm()) return;
@@ -194,8 +216,8 @@ export function TitleScene({
   ].filter(Boolean);
 
   const heroSrc =
-    title.images?.heroOriginal ||
     title.images?.hero ||
+    title.images?.heroOriginal ||
     title.backdrop ||
     title.artwork ||
     title.images?.poster ||
@@ -209,17 +231,26 @@ export function TitleScene({
         onClick={handleHeroClick}
       >
         <div className={styles.backdrop} data-scene-backdrop>
-          {heroSrc && (
+          {heroSrc && logoReady && (
             <div className={styles.backdropCursor} data-scene-cursor>
               <Image
                 src={heroSrc}
                 alt=""
                 fill
                 priority
+                fetchPriority="high"
+                decoding="async"
                 unoptimized
                 sizes="100vw"
                 style={{ objectPosition: title.artworkPosition }}
+                className={`${styles.heroImg} ${backdropReady ? styles.heroImgReady : styles.heroImgPending}`}
                 data-scene-img
+                onLoad={() => setBackdropReady(true)}
+                ref={(el) => {
+                  if (el?.complete && el.naturalWidth > 0 && !backdropReady) {
+                    window.requestAnimationFrame(() => setBackdropReady(true));
+                  }
+                }}
               />
             </div>
           )}
@@ -250,7 +281,7 @@ export function TitleScene({
           <div className={styles.heroRow}>
             <div className={styles.content}>
               <div className={styles.logoWrap} data-scene-logo>
-                <TitleLogo title={title} className={styles.logo} />
+                <TitleLogo title={title} className={styles.logo} priority onReady={handleLogoReady} />
               </div>
 
               <div className={styles.meta} data-scene-reveal data-film-reveal="genres">
@@ -323,13 +354,13 @@ export function TitleScene({
         </div>
       </section>
 
-      {afterHero && (
+      {belowFoldReady && afterHero && (
         <div className={styles.afterHeroSlot} data-scene-reveal>
           {afterHero}
         </div>
       )}
 
-      {related.length > 0 && (
+      {belowFoldReady && related.length > 0 && (
         <section className={styles.related} aria-label="More to explore" data-scene-reveal>
           <div className={styles.relatedHeading} data-film-reveal="related">
             <h2>More to explore</h2>
