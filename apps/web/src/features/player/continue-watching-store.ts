@@ -10,6 +10,10 @@ export interface ContinueWatchingItem {
   currentTime: number;
   duration: number;
   subtitle?: string;
+  /** Distinguishes episodes of the same series (e.g. "s1e2"). */
+  episodeKey?: string;
+  season?: number;
+  episode?: number;
   updatedAt: number;
 }
 
@@ -73,12 +77,23 @@ export function useContinueWatching(): ContinueWatchingItem[] {
   return parseItems(useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot));
 }
 
+function sameEntry(item: ContinueWatchingItem, entry: { id: string; episodeKey?: string }) {
+  return item.id === entry.id && (item.episodeKey ?? "") === (entry.episodeKey ?? "");
+}
+
+/** Returns the saved resume position (seconds) for a title/episode, or null. */
+export function getWatchProgress(id: string, episodeKey = ""): ContinueWatchingItem | null {
+  if (typeof window === "undefined") return null;
+  const match = parseItems(getSnapshot()).find((item) => sameEntry(item, { id, episodeKey }));
+  return match ?? null;
+}
+
 export function saveWatchProgress(entry: Omit<ContinueWatchingItem, "updatedAt">) {
   if (!Number.isFinite(entry.duration) || entry.duration <= 0) return;
   if (entry.currentTime < 10) return;
 
   const progress = entry.currentTime / entry.duration;
-  const current = parseItems(getSnapshot()).filter((item) => item.id !== entry.id);
+  const current = parseItems(getSnapshot()).filter((item) => !sameEntry(item, entry));
 
   // Drop finished titles (>95% watched) from the Continue watching shelf.
   if (progress >= 0.95) {
