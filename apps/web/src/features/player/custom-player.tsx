@@ -220,6 +220,7 @@ export function CustomPlayer({
   const [torrentd, setTorrentd] = useState<TorrentdHealth | null>(null);
   const [torrentdChecked, setTorrentdChecked] = useState(false);
   const [torrentReleases, setTorrentReleases] = useState<TorrentRelease[]>([]);
+  const [torrentProvider, setTorrentProvider] = useState<"all" | "Torrentio" | "Comet">("all");
   const [torrentSearchState, setTorrentSearchState] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [torrentSearchError, setTorrentSearchError] = useState<string | null>(null);
   const [torrentRefreshKey, setTorrentRefreshKey] = useState(0);
@@ -304,7 +305,7 @@ export function CustomPlayer({
         const result = await searchTorrentReleases(title.id, {
           season: isSeries ? season : undefined,
           episode: isSeries ? episode : undefined,
-          limit: 16,
+          limit: 40,
           signal: controller.signal,
         });
         if (cancelled) return;
@@ -1258,22 +1259,47 @@ export function CustomPlayer({
                           <p className={styles.torrentError}>{torrentSearchError || "Torrent search failed"}</p>
                         )}
                         {torrentSearchState === "ready" && torrentReleases.length === 0 && (
-                          <p className={styles.torrentHint}>No cached/torrent releases found for this title.</p>
+                          <p className={styles.torrentHint}>No torrent releases found for this title.</p>
                         )}
-                        {torrentReleases.slice(0, 12).map((release) => (
-                          <button
-                            key={`${release.infoHash}-${release.fileIdx}`}
-                            type="button"
-                            className={`${styles.optionRow} ${styles.torrentRelease}`}
-                            disabled={torrentBusy}
-                            onClick={() => void playTorrentRelease(release)}
-                          >
-                            <span className={styles.torrentReleaseTitle}>{torrentReleaseTitle(release)}</span>
-                            <span className={styles.torrentReleaseMeta}>
-                              {torrentReleaseSummary(release)} · {release.indexer}
-                            </span>
-                          </button>
-                        ))}
+                        {torrentSearchState === "ready" && torrentReleases.length > 0 && (
+                          <>
+                            <div className={styles.torrentFilters} role="tablist" aria-label="Torrent indexer">
+                              {(["all", "Torrentio", "Comet"] as const).map((provider) => (
+                                <button
+                                  key={provider}
+                                  type="button"
+                                  role="tab"
+                                  aria-selected={torrentProvider === provider}
+                                  className={`${styles.torrentFilter} ${torrentProvider === provider ? styles.torrentFilterActive : ""}`}
+                                  onClick={() => setTorrentProvider(provider)}
+                                >
+                                  {provider === "all" ? "All" : provider}
+                                </button>
+                              ))}
+                            </div>
+                            <div className={styles.torrentList}>
+                              {torrentReleases
+                                .filter((release) => torrentProvider === "all" || release.indexer === torrentProvider)
+                                .map((release) => (
+                                  <button
+                                    key={`${release.infoHash}-${release.fileIdx}`}
+                                    type="button"
+                                    className={`${styles.optionRow} ${styles.torrentRelease}`}
+                                    disabled={torrentBusy}
+                                    onClick={() => void playTorrentRelease(release)}
+                                  >
+                                    <span className={styles.torrentReleaseTitle}>{torrentReleaseTitle(release)}</span>
+                                    <span className={styles.torrentReleaseMeta}>
+                                      {torrentReleaseSummary(release)} · {release.indexer}
+                                    </span>
+                                  </button>
+                                ))}
+                            </div>
+                            <p className={styles.torrentHint}>
+                              Metadata can take ~5–15s. If a release times out, try another or the Torrentio tab.
+                            </p>
+                          </>
+                        )}
                         <button
                           type="button"
                           className={styles.optionRow}

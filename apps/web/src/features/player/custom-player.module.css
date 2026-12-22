@@ -952,3 +952,53 @@
   color: #9da0a7;
   line-height: 1.4;
 }
+
+.torrentFilters {
+  display: flex;
+  gap: 5px;
+}
+
+.torrentFilter {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid #ffffff14;
+  background: transparent;
+  color: #d4d4d8;
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background .18s var(--motion-ease), color .18s var(--motion-ease), border-color .18s var(--motion-ease);
+}
+
+.torrentFilter:hover {
+  background: #ffffff10;
+}
+
+.torrentFilterActive {
+  background: #f5f3ef;
+  border-color: #f5f3ef;
+  color: #0c0d11;
+}
+
+.torrentList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: min(46vh, 360px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  padding-right: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: #ffffff30 transparent;
+}
+
+.torrentList::-webkit-scrollbar {
+  width: 5px;
+}
+
+.torrentList::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: #ffffff30;
+}
