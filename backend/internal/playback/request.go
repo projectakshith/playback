@@ -28,8 +28,8 @@ func (r ResolveRequest) Resolvable() bool {
 
 // CacheKey uniquely identifies a playback lookup for plan caching.
 func (r ResolveRequest) CacheKey() string {
-	if r.Kind == "tv" {
-		return "tv:" + strconv.Itoa(r.ID) + ":" + strconv.Itoa(r.Season) + ":" + strconv.Itoa(r.Episode)
+	if r.Kind == "tv" || r.Kind == "anime" {
+		return r.Kind + ":" + strconv.Itoa(r.ID) + ":" + strconv.Itoa(r.Season) + ":" + strconv.Itoa(r.Episode)
 	}
 	return r.Kind + ":" + strconv.Itoa(r.ID)
 }
