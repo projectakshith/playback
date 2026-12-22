@@ -1,0 +1,25 @@
+.spotlight {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 720px;
+  height: 720px;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: -1;
+  background: radial-gradient(
+    circle,
+    #e8c56b12 0%,
+    #35426614 38%,
+    transparent 70%
+  );
+  filter: blur(28px);
+  will-change: transform;
+  transform: translate3d(50vw, 25vh, 0) translate(-50%, -50%);
+}
+
+@media (hover: none), (prefers-reduced-motion: reduce) {
+  .spotlight {
+    display: none;
+  }
+}

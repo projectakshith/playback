@@ -1,11 +1,13 @@
 :root {
   color-scheme: dark;
-  --background: #0c0d11;
-  --foreground: #f3f2f0;
-  --muted: #9da0a7;
-  --accent: #e4e0d7;
-  --panel: #181a20;
-  --line: #ffffff1a;
+  --background: #08090d;
+  --foreground: #f5f2eb;
+  --muted: #989ca8;
+  --accent: #e8c56b;
+  --accent-soft: #e8c56b22;
+  --surface: #12151e;
+  --panel: #151822;
+  --line: #ffffff14;
   --gutter: clamp(20px, 4vw, 64px);
   --font-ui: var(--font-montserrat), "Montserrat", Arial, sans-serif;
 }
@@ -14,9 +16,11 @@
 body {
   margin: 0;
   min-width: 320px;
+  min-height: 100svh;
   background:
-    radial-gradient(ellipse 90% 55% at 50% -10%, #1c223355 0%, transparent 65%),
-    radial-gradient(ellipse 65% 45% at 92% 18%, #261b2a33 0%, transparent 70%),
+    radial-gradient(ellipse 80% 50% at 50% -12%, #242d474d 0%, transparent 65%),
+    radial-gradient(ellipse 55% 40% at 88% 12%, #e8c56b12 0%, transparent 68%),
+    radial-gradient(ellipse 50% 45% at 10% 70%, #1d253838 0%, transparent 72%),
     var(--background);
   background-attachment: fixed;
   color: var(--foreground);
@@ -27,11 +31,11 @@ button { cursor: pointer; }
 a { color: inherit; text-decoration: none; }
 button, a, input { -webkit-tap-highlight-color: transparent; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
-::selection { background: var(--accent); color: #0c0d11; }
+::selection { background: var(--accent); color: #08090d; }
 
-.page-shell { max-width: 1680px; min-height: calc(100dvh - 77px); margin: 0 auto; padding: 0 var(--gutter) 40px; }
+.page-shell { max-width: 1680px; min-height: calc(100dvh - 77px); margin: 0 auto; padding: 0 var(--gutter) 64px; }
 @media (max-width: 800px) { .page-shell { padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px)); } }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, *::after { animation: none !important; transition: none !important; } }
 
-.browse-shell { max-width: 1680px; margin: 0 auto; padding: 10px var(--gutter) 44px; scroll-margin-top: 20px; }
+.browse-shell { max-width: 1680px; margin: 0 auto; padding: 10px var(--gutter) 64px; scroll-margin-top: 20px; }
 @media (max-width: 800px) { .browse-shell { padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px)); } }
