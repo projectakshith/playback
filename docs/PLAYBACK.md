@@ -456,7 +456,15 @@ subtitles 200 `text/vtt` with CORS.
   self-hosted aggregator requiring a Turnstile solver for DaddyLive. Nuvio Live Sports is
   kept as the playable live-event source (Kaizu/Vavoo/DaddyLive/StreamFree/etc. mirrors);
   per-mirror probe on 49 streams found 28 playable and 19/25 events with at least one
-  working mirror in the first two sources.
+  working mirror in the first two sources. Live-event resolution now probes the top 4
+  mirrors (manifest → variant → first live segment) during the background warm/refresh
+  and only publishes events with verified streams (cold cache serves immediately and
+  warms verified results in the background). Channels resolve lazily without probes so
+  opening a network stays responsive; the player fails over across its labelled mirrors.
+  DamiTV (`damitv.st/papi/api/streams`) exposes an excellent public event/poster API with
+  channel feeds, but its token-authenticated `messi.damitv.st` edge returned 403 from this
+  network, so it is not used as a stream source; TimStreams embeds are XOR-obfuscated and
+  Streamic/PPV.st were intermittent.
 - **Sports page** (`apps/web/src/features/sports`): redesigned like the home page —
   a cinematic hero carousel of live events (auto-advancing, arrows/dots, Watch live),
   then shelves: **Live now** (playable events with artwork), **Top sports** channels
