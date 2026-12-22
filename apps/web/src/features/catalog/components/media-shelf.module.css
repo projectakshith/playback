@@ -60,8 +60,9 @@
   overflow-x: auto;
   scrollbar-width: none;
   scroll-snap-type: x proximity;
-  padding: 8px 2px 14px 10px;
-  margin: -8px -2px -14px -10px;
+  padding: 8px 2px 14px;
+  margin: -8px -2px -14px;
+  scroll-padding-left: 2px;
   gap: 18px;
 }
 
@@ -84,6 +85,9 @@
 .ranked {
   grid-auto-columns: 248px;
   gap: 26px;
+  padding-left: 10px;
+  margin-left: -10px;
+  scroll-padding-left: 10px;
 }
 
 .navButton {
@@ -134,6 +138,7 @@
   .track {
     padding: 6px var(--gutter) 12px;
     margin: -6px calc(-1 * var(--gutter)) -12px;
+    scroll-padding-left: var(--gutter);
   }
 
   .landscape {
