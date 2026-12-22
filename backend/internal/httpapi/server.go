@@ -13,30 +13,54 @@ import (
 	"github.com/playback/backend/internal/images"
 	"github.com/playback/backend/internal/model"
 	"github.com/playback/backend/internal/playback"
+	"github.com/playback/backend/internal/providers"
+	"github.com/playback/backend/internal/streamproxy"
 	"github.com/playback/backend/internal/tmdb"
 )
 
+// streamProxyPath is intentionally excluded from the API timeout/compression
+// middleware because media playlists and segments can be large and long-lived.
+const streamProxyPath = "/api/playback/proxy"
+
 // Server bundles HTTP handlers for Playback's images, feed, and playback plan API.
 type Server struct {
-	cfg      config.Config
-	resolver *images.Resolver
-	tmdb     *tmdb.Client
-	anilist  *anilist.Client
-	playback *playback.Service
-	seed     []model.MediaTitle
+	cfg         config.Config
+	resolver    *images.Resolver
+	tmdb        *tmdb.Client
+	anilist     *anilist.Client
+	playback    *playback.Service
+	streamProxy *streamproxy.Proxy
+	seed        []model.MediaTitle
 }
 
 func NewServer(cfg config.Config) *Server {
 	resolver := images.NewResolver(cfg.ProxyImages, cfg.PublicBaseURL)
 	tmdbClient := tmdb.NewClient(cfg.TMDBReadToken, cfg.TMDBAPIKey, resolver, cfg.CacheTTL)
 	anilistClient := anilist.NewClient(resolver, cfg.CacheTTL)
+
+	// Provider priority: verified multi-source/4K providers first, then
+	// single-source providers, then session-gated ones that fail gracefully.
+	playbackService := playback.NewService(
+		providers.NewCyneva(),
+		providers.NewPunkflix(),
+		providers.NewPlayAPI(),
+		providers.NewMovenerds(),
+		providers.NewNovaHD(),
+		providers.NewVuflix(),
+		providers.NewMovix(),
+		providers.NewRivo(),
+		providers.NewYenime(),
+		providers.NewFlikhub(),
+	)
+
 	return &Server{
-		cfg:      cfg,
-		resolver: resolver,
-		tmdb:     tmdbClient,
-		anilist:  anilistClient,
-		playback: playback.NewService(),
-		seed:     catalog.Seed(resolver),
+		cfg:         cfg,
+		resolver:    resolver,
+		tmdb:        tmdbClient,
+		anilist:     anilistClient,
+		playback:    playbackService,
+		streamProxy: streamproxy.New(cfg.PublicBaseURL),
+		seed:        catalog.Seed(resolver),
 	}
 }
 
@@ -53,6 +77,10 @@ func (s *Server) Router() http.Handler {
 		api.Get("/titles", s.handleTitles)
 		api.Get("/titles/{id}", s.handleTitleDetail)
 		api.Get("/people/{id}", s.handlePersonDetail)
+		api.Get("/playback/providers", s.handlePlaybackProviders)
+		api.Get("/playback/events/{id}", s.handlePlaybackEvents)
+		api.Get("/playback/proxy", s.handleStreamProxy)
+		api.Head("/playback/proxy", s.handleStreamProxy)
 		api.Get("/playback/{id}", s.handlePlaybackPlan)
 		api.Get("/search", s.handleSearch)
 
