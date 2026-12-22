@@ -420,6 +420,8 @@ subtitles 200 `text/vtt` with CORS.
   exactly the class of mislabeled content the runtime guard is meant to prevent.
 - CDNLiveTV fixture endpoint occasionally resets connections; the sports client retries three
   times and serves the last successful schedule from cache when possible.
+- Remux/torrent streaming research (TorBox/Real-Debrid, Stremio addons, local
+  libtorrent servers, ffmpeg remux, HDR/DV) is in [`REMUX_STREAMING.md`](REMUX_STREAMING.md).
 - Catflix (`catflix.mov`) was researched (SvelteKit; Cap proof-of-work gated
   `edge.catflix.mov` API; Remux/HEVC Main 10 quality UI) but is not wired in
   because its source API requires solving Cap verification. Research notes are
