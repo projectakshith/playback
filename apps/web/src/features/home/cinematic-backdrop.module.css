@@ -13,6 +13,7 @@
   inset: 0;
   visibility: hidden;
   opacity: 0;
+  mix-blend-mode: plus-lighter;
 }
 
 .layer[data-active="true"] {
@@ -27,7 +28,6 @@
 
 .optical {
   position: absolute;
-  z-index: 4;
   inset: 0;
   visibility: hidden;
   opacity: 0;
@@ -43,7 +43,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .layer { visibility: hidden !important; opacity: 0 !important; transform: none !important; }
+  .layer { visibility: hidden !important; opacity: 0 !important; }
   .layer[data-active="true"] { visibility: visible !important; opacity: 1 !important; }
   .optical { display: none; }
 }

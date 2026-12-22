@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useRef, type CSSProperties } from "react";
 import type { MediaTitle } from "@/features/catalog/types";
 import { gsap, motionEase, prefersReducedMotion, useGSAP } from "@/components/motion/gsap";
+import { sceneDuration } from "@/components/motion/tokens";
 import styles from "./cinematic-backdrop.module.css";
 
 interface CinematicBackdropProps {
@@ -21,63 +22,33 @@ function artworkStyle(title: MediaTitle): CSSProperties {
 
 export function CinematicBackdrop({ titles, activeIndex }: CinematicBackdropProps) {
   const root = useRef<HTMLDivElement>(null);
-  const previous = useRef<number | null>(null);
+  const previousIndex = useRef<number | null>(null);
   const transition = useRef<gsap.core.Timeline | null>(null);
 
   useGSAP(() => {
-    const container = root.current;
-    if (!container) return;
+    if (!root.current) return;
 
-    const layers = Array.from(container.querySelectorAll<HTMLElement>("[data-backdrop-layer]"));
-    const incoming = layers[activeIndex];
-    const optical = container.querySelector<HTMLElement>("[data-optical-layer]");
-    const lastIndex = previous.current;
-    previous.current = activeIndex;
+    const layers = Array.from(root.current.querySelectorAll<HTMLElement>("[data-backdrop-layer]"));
+    const opticalLayers = Array.from(root.current.querySelectorAll<HTMLElement>("[data-optical-layer]"));
+    const targetOpacity = (index: number) => index === activeIndex ? 1 : 0;
     transition.current?.kill();
+    const previous = previousIndex.current;
+    previousIndex.current = activeIndex;
 
-    if (!incoming || !optical) return;
-
-    if (prefersReducedMotion()) {
-      gsap.set([...layers, optical], { clearProps: "opacity,visibility,zIndex,transform,willChange" });
+    if (previous === null || previous === activeIndex || prefersReducedMotion()) {
+      gsap.set(layers, { autoAlpha: targetOpacity });
+      gsap.set(opticalLayers, { autoAlpha: 0 });
       return;
     }
 
-    if (lastIndex === null || lastIndex === activeIndex) {
-      gsap.set(layers, { autoAlpha: 0, zIndex: 0, clearProps: "transform,willChange" });
-      gsap.set(incoming, { autoAlpha: 1, zIndex: 2 });
-      gsap.set(optical, { autoAlpha: 0, clearProps: "transform,willChange" });
-      return;
-    }
-
-    const outgoing = layers.filter((layer) => layer !== incoming && Number(gsap.getProperty(layer, "opacity")) > 0);
-    const hidden = layers.filter((layer) => layer !== incoming && !outgoing.includes(layer));
-    gsap.set(hidden, { autoAlpha: 0, zIndex: 0, clearProps: "transform,willChange" });
-    gsap.set(outgoing, { zIndex: 1, willChange: "opacity" });
-
-    if (Number(gsap.getProperty(incoming, "opacity")) < 0.01) {
-      gsap.set(incoming, { opacity: 0, scale: 1.025 });
-    }
-
-    gsap.set(incoming, { zIndex: 2, visibility: "visible", willChange: "opacity,transform" });
-    gsap.set(optical, { autoAlpha: 0, scale: 1.025, willChange: "opacity,transform" });
-
-    const timeline = gsap.timeline({
-      defaults: { ease: motionEase },
-      onComplete: () => {
-        gsap.set(outgoing, { autoAlpha: 0, zIndex: 0, clearProps: "transform,willChange" });
-        gsap.set(incoming, { autoAlpha: 1, clearProps: "transform,willChange" });
-        gsap.set(optical, { autoAlpha: 0, clearProps: "transform,willChange" });
-      },
-    });
-    transition.current = timeline;
-
-    // The optical texture contains the blur and chromatic shift already.
-    // Only opacity and transform change at runtime.
-    timeline
-      .to(optical, { autoAlpha: 0.9, duration: 0.19 }, 0)
-      .to(incoming, { autoAlpha: 1, scale: 1, duration: 0.74 }, 0.1)
-      .to(outgoing, { autoAlpha: 0, duration: 0.55 }, 0.18)
-      .to(optical, { autoAlpha: 0, scale: 1, duration: 0.58 }, 0.21);
+    // Keep the weights of the composited artwork layers summing to one.
+    // Retargeting starts from the current blend, even during rapid selection.
+    const visibleOptics = opticalLayers.filter((_, index) => index === activeIndex || Number(gsap.getProperty(layers[index], "opacity")) > 0);
+    const half = sceneDuration / 2;
+    transition.current = gsap.timeline({ defaults: { ease: motionEase } })
+      .to(layers, { autoAlpha: targetOpacity, duration: sceneDuration }, 0)
+      .to(visibleOptics, { autoAlpha: 0.46, duration: half }, 0)
+      .to(opticalLayers, { autoAlpha: 0, duration: half }, half);
   }, { scope: root, dependencies: [activeIndex] });
 
   return (
@@ -99,9 +70,9 @@ export function CinematicBackdrop({ titles, activeIndex }: CinematicBackdropProp
             unoptimized
             sizes="100vw"
           />
+          <div className={styles.optical} data-optical-layer />
         </div>
       ))}
-      <div className={styles.optical} data-optical-layer style={artworkStyle(titles[activeIndex])} />
     </div>
   );
 }

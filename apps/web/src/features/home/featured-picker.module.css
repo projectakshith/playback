@@ -2,33 +2,44 @@
   display: flex;
   justify-content: center;
   align-items: center;
-  gap: 3px;
+  gap: 2px;
 }
 
 .indicator {
+  position: relative;
   display: grid;
   place-items: center;
-  width: 28px;
+  width: 30px;
   height: 24px;
   border: 0;
+  border-radius: 999px;
   background: transparent;
   padding: 0;
 }
 
+.indicator::before,
 .indicator::after {
   content: "";
-  display: block;
-  width: 26px;
-  height: 5px;
+  grid-area: 1 / 1;
   border-radius: 999px;
-  transform: scaleX(0.22);
-  background: #ffffff64;
-  transition: transform .3s var(--motion-ease), background .3s var(--motion-ease);
+  transition: opacity .45s var(--motion-ease), transform .45s var(--motion-ease);
 }
 
-.indicator[aria-pressed="true"]::after {
-  transform: scaleX(1);
-  background: var(--scene-accent, #eee0d2);
+.indicator::before {
+  width: 5px;
+  height: 5px;
+  background: #ffffff70;
 }
 
-.indicator:hover::after { background: #fff; }
+.indicator::after {
+  width: 22px;
+  height: 4px;
+  background: #fff;
+  opacity: 0;
+  transform: scaleX(.25);
+}
+
+.indicator[aria-pressed="true"]::before { opacity: 0; }
+.indicator[aria-pressed="true"]::after { opacity: 1; transform: scaleX(1); }
+.indicator:hover::before { background: #fff; }
+.indicator:focus-visible { outline-offset: 1px; }

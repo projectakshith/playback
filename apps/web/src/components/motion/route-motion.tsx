@@ -19,8 +19,9 @@ export function RouteMotion({ children }: { children: ReactNode }) {
     if (!previous || previous === pathname || prefersReducedMotion()) return;
 
     gsap.timeline({ defaults: { ease: motionEase } })
-      .fromTo(region.current, { opacity: 0.76 }, { opacity: 1, duration: 0.42, clearProps: "opacity" }, 0)
-      .fromTo(glass.current, { autoAlpha: 0.75 }, { autoAlpha: 0, duration: 0.52, clearProps: "opacity,visibility" }, 0);
+      .fromTo(region.current, { opacity: 0.9 }, { opacity: 1, duration: 0.6, clearProps: "opacity" }, 0)
+      .fromTo(glass.current, { autoAlpha: 0 }, { autoAlpha: 0.32, duration: 0.3 }, 0)
+      .to(glass.current, { autoAlpha: 0, duration: 0.38, clearProps: "opacity,visibility" }, 0.3);
   }, { dependencies: [pathname], revertOnUpdate: true });
 
   return (

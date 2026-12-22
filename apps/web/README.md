@@ -32,7 +32,7 @@ Additional series artwork: [Severance poster](https://www.flicks.co.nz/tv/severa
 
 ## Motion
 
-The shared Apple-inspired easing curve is defined in `src/components/motion/tokens.ts` and used by GSAP, Lenis, and CSS transitions. The featured backdrop transitions use small, preprocessed optical textures so the browser only animates opacity and transforms. Native scrolling and immediate artwork changes remain available under reduced-motion preferences.
+The shared symmetric ease-in-out curve is defined in `src/components/motion/tokens.ts` and used by GSAP, Lenis, and CSS transitions. The featured backdrop transitions use small, preprocessed optical textures so the browser crossfades persistent artwork and logo layers using opacity. Native scrolling and immediate artwork changes remain available under reduced-motion preferences.
 
 The four `*-transition.jpg` assets are derived from the existing demo backdrops with FFmpeg:
 
