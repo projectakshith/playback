@@ -76,6 +76,10 @@ backend/
     │   ├── torbox.go                     # checkcached, createtorrent, mylist, requestdl, createstream
     │   ├── realdebrid.go                 # instantAvailability, addMagnet, selectFiles, unrestrict
     │   └── indexer_test.go
+    ├── torrentd/                          # local BitTorrent streaming daemon (127.0.0.1:9091)
+    │   ├── manager.go/session.go/reader.go # anacrolix/torrent piece windows + Range readers
+    │   ├── http.go/range.go/types.go       # API + byte ranges + CORS/token
+    │   └── remux.go                        # ffmpeg HLS fMP4 remux sessions
     ├── sports/
     │   └── client.go                     # CDNLiveTV fixtures + Famelack sports channels (retry/stale cache)
     ├── httpapi/
@@ -336,6 +340,10 @@ Data saver, Subtitles, Exposure.
   URLs), `ALLOWED_ORIGINS` (CORS), `TMDB_READ_TOKEN`/`TMDB_API_KEY`,
   `PROXY_IMAGES`. `PORT`/`PUBLIC_BASE_URL` default `8080`/`http://localhost:<port>`.
   Proxy signing secret is generated per process (not persisted).
+- Free local torrent path: run `go run ./cmd/torrentd` on the user's machine;
+  player Settings → Torrent auto-detects `http://127.0.0.1:9091/health`. Free
+  search endpoint `GET /api/torrents/search?id=movie-<tmdb>|tv-<tmdb>` returns
+  Torrentio/Comet releases; daemon handles streaming + local ffmpeg HLS remux.
 - Optional debrid: `TORBOX_API_KEY`, `REALDEBRID_TOKEN`,
   `DEBRID_TARGET_QUALITY` (default 2160), `DEBRID_PREFER_REMUX` (default true),
   `DEBRID_INDEXERS` (`Name=URLPrefix,...`; defaults Torrentio + Comet). With no
