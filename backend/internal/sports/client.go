@@ -100,6 +100,7 @@ type StreamChoice struct {
 type cachedStreams struct {
 	choices   []StreamChoice
 	expiresAt time.Time
+	verified  bool
 }
 
 func NewClient() *Client {
@@ -128,9 +129,18 @@ func (c *Client) Snapshot(ctx context.Context, bypassCache bool) (Snapshot, erro
 		return cached, nil
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
+	// Cold request: build quickly without stream probes, then warm the cache in
+	// the background with verified streams.
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	quickCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
-	return c.fetchSnapshot(ctx)
+	snap, err := c.fetchSnapshot(quickCtx, false)
+	if err == nil {
+		c.refreshAsync()
+	}
+	return snap, err
 }
 
 // Warm starts a background snapshot build (used on server startup so the
@@ -153,13 +163,13 @@ func (c *Client) refreshAsync() {
 			c.refreshing = false
 			c.mu.Unlock()
 		}()
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		defer cancel()
-		_, _ = c.fetchSnapshot(ctx)
+		_, _ = c.fetchSnapshot(ctx, true)
 	}()
 }
 
-func (c *Client) fetchSnapshot(ctx context.Context) (Snapshot, error) {
+func (c *Client) fetchSnapshot(ctx context.Context, verifyStreams bool) (Snapshot, error) {
 
 	var (
 		famelackCh, iptvCh, nuvioCh      []Channel
@@ -187,7 +197,7 @@ func (c *Client) fetchSnapshot(ctx context.Context) (Snapshot, error) {
 	}()
 	go func() {
 		defer wg.Done()
-		nuvioEvents, nuvioErr = c.fetchNuvioEvents(ctx)
+		nuvioEvents, nuvioErr = c.fetchNuvioEvents(ctx, verifyStreams)
 	}()
 	go func() {
 		defer wg.Done()

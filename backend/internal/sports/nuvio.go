@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -179,7 +180,7 @@ func (c *Client) fetchNuvioNetworks(ctx context.Context) ([]Channel, error) {
 
 // fetchNuvioEvents returns live sports events from Nuvio Live Sports. Each
 // event's streams are resolved on demand via ResolveStreams.
-func (c *Client) fetchNuvioEvents(ctx context.Context) ([]Event, error) {
+func (c *Client) fetchNuvioEvents(ctx context.Context, verifyStreams bool) ([]Event, error) {
 	body, err := c.get(ctx, nuvioLiveCatalogURL, nil)
 	if err != nil {
 		return nil, err
@@ -248,19 +249,26 @@ func (c *Client) fetchNuvioEvents(ctx context.Context) ([]Event, error) {
 			defer wg.Done()
 			defer func() { <-sem }()
 			choices, err := c.resolveStreamsForEvent(ctx, out[index].ID, out[index].Category)
-			if err == nil && len(choices) > 0 {
-				urls := make([]string, 0, len(choices))
-				labels := make([]string, 0, len(choices))
-				headers := make([]map[string]string, 0, len(choices))
-				for _, choice := range choices {
-					urls = append(urls, choice.URL)
-					labels = append(labels, choice.Label)
-					headers = append(headers, copyStreamHeaders(choice.Headers))
-				}
-				out[index].Streams = urls
-				out[index].StreamLabels = labels
-				out[index].StreamHeaders = headers
+			if err != nil || len(choices) == 0 {
+				return
 			}
+			if verifyStreams {
+				choices = c.probeChoices(ctx, choices, 4)
+			}
+			if len(choices) == 0 {
+				return
+			}
+			urls := make([]string, 0, len(choices))
+			labels := make([]string, 0, len(choices))
+			headers := make([]map[string]string, 0, len(choices))
+			for _, choice := range choices {
+				urls = append(urls, choice.URL)
+				labels = append(labels, choice.Label)
+				headers = append(headers, copyStreamHeaders(choice.Headers))
+			}
+			out[index].Streams = urls
+			out[index].StreamLabels = labels
+			out[index].StreamHeaders = headers
 		}(i)
 	}
 	wg.Wait()
@@ -487,6 +495,212 @@ func copyStreamHeaders(in map[string]string) map[string]string {
 		out[key] = value
 	}
 	return out
+}
+
+// ResolveWorkingStreams resolves a Nuvio channel and keeps only mirrors that
+// answer with a playable HLS manifest and media segment. Used by the on-demand
+// channel endpoint so opening a network lands on a working feed first.
+func (c *Client) ResolveWorkingStreams(ctx context.Context, id string) ([]StreamChoice, error) {
+	id = strings.TrimSpace(id)
+	c.streamMu.Lock()
+	if hit, ok := c.streamCache[id]; ok && hit.verified && time.Now().Before(hit.expiresAt) {
+		out := make([]StreamChoice, len(hit.choices))
+		for i, choice := range hit.choices {
+			choice.Headers = copyStreamHeaders(choice.Headers)
+			out[i] = choice
+		}
+		c.streamMu.Unlock()
+		return out, nil
+	}
+	c.streamMu.Unlock()
+
+	choices, err := c.ResolveStreams(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if len(choices) == 0 {
+		return nil, nil
+	}
+	working := c.probeChoices(ctx, choices, 8)
+	if len(working) > 0 {
+		c.streamMu.Lock()
+		cached := make([]StreamChoice, len(working))
+		for i, choice := range working {
+			choice.Headers = copyStreamHeaders(choice.Headers)
+			cached[i] = choice
+		}
+		c.streamCache[id] = cachedStreams{choices: cached, expiresAt: time.Now().Add(nuvioStreamsTTL), verified: true}
+		c.streamMu.Unlock()
+		return working, nil
+	}
+	// Keep the first few raw candidates as a fallback in case the probe was
+	// just too slow; the browser player can still fail over across them.
+	if len(choices) > 4 {
+		choices = choices[:4]
+	}
+	return choices, nil
+}
+
+// probeChoices verifies candidates concurrently and returns the ones whose
+// manifest + first media segment actually load, preserving candidate order.
+func (c *Client) probeChoices(ctx context.Context, choices []StreamChoice, maxProbe int) []StreamChoice {
+	if len(choices) == 0 || maxProbe <= 0 {
+		return nil
+	}
+	if maxProbe < len(choices) {
+		choices = choices[:maxProbe]
+	}
+	probeCtx, cancel := context.WithTimeout(ctx, 9*time.Second)
+	defer cancel()
+	ok := make([]bool, len(choices))
+	var wg sync.WaitGroup
+	for i, choice := range choices {
+		wg.Add(1)
+		go func(index int, choice StreamChoice) {
+			defer wg.Done()
+			ok[index] = probeStreamChoice(probeCtx, choice)
+		}(i, choice)
+	}
+	wg.Wait()
+	working := make([]StreamChoice, 0, len(choices))
+	for i, passed := range ok {
+		if passed {
+			working = append(working, choices[i])
+		}
+	}
+	return working
+}
+
+var probeHTTPClient = &http.Client{
+	Timeout: 8 * time.Second,
+	Transport: &http.Transport{
+		Proxy:                 http.ProxyFromEnvironment,
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          64,
+		MaxIdleConnsPerHost:   16,
+		IdleConnTimeout:       45 * time.Second,
+		TLSHandshakeTimeout:   6 * time.Second,
+		ResponseHeaderTimeout: 7 * time.Second,
+	},
+}
+
+func probeStreamChoice(ctx context.Context, choice StreamChoice) bool {
+	baseHeaders := make(map[string]string, len(choice.Headers)+2)
+	for key, value := range choice.Headers {
+		baseHeaders[key] = value
+	}
+	if baseHeaders["User-Agent"] == "" {
+		baseHeaders["User-Agent"] = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+	}
+	baseHeaders["Accept"] = "*/*"
+
+	fetch := func(rawURL string, limit int64, rangeHeader string) ([]byte, *url.URL, bool) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+		if err != nil {
+			return nil, nil, false
+		}
+		for key, value := range baseHeaders {
+			req.Header.Set(key, value)
+		}
+		if rangeHeader != "" {
+			req.Header.Set("Range", rangeHeader)
+		}
+		resp, err := probeHTTPClient.Do(req)
+		if err != nil {
+			return nil, nil, false
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			return nil, nil, false
+		}
+		body, err := io.ReadAll(io.LimitReader(resp.Body, limit))
+		if err != nil || len(body) == 0 {
+			return nil, nil, false
+		}
+		return body, resp.Request.URL, true
+	}
+
+	body, currentURL, ok := fetch(choice.URL, 512<<10, "")
+	if !ok || currentURL == nil {
+		return false
+	}
+	text := string(body)
+	if !strings.Contains(text, "#EXTM3U") {
+		return false
+	}
+	// Master playlist: probe the first variant playlist.
+	if strings.Contains(text, "#EXT-X-STREAM-INF") {
+		variant := firstPlaylistURL(text, currentURL)
+		if variant == "" {
+			return false
+		}
+		body, currentURL, ok = fetch(variant, 1<<20, "")
+		if !ok || currentURL == nil {
+			return false
+		}
+		text = string(body)
+		if !strings.Contains(text, "#EXTM3U") {
+			return false
+		}
+	}
+	segment := lastPlaylistURL(text, currentURL)
+	if segment == "" {
+		return false
+	}
+	// Pull the first bytes of one live segment to catch manifest-only mirrors
+	// whose CDN segments 403/502.
+	segBody, _, ok := fetch(segment, 128<<10, "bytes=0-131071")
+	if !ok || len(segBody) < 256 {
+		return false
+	}
+	trimmed := strings.TrimSpace(string(segBody[:minInt(len(segBody), 256)]))
+	if strings.HasPrefix(strings.ToLower(trimmed), "<!doctype") || strings.HasPrefix(strings.ToLower(trimmed), "<html") {
+		return false
+	}
+	return true
+}
+
+func playlistLines(text string) []string {
+	lines := make([]string, 0)
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		lines = append(lines, line)
+	}
+	return lines
+}
+
+func firstPlaylistURL(text string, base *url.URL) string {
+	lines := playlistLines(text)
+	if len(lines) == 0 {
+		return ""
+	}
+	ref, err := url.Parse(lines[0])
+	if err != nil {
+		return ""
+	}
+	return base.ResolveReference(ref).String()
+}
+
+func lastPlaylistURL(text string, base *url.URL) string {
+	lines := playlistLines(text)
+	if len(lines) == 0 {
+		return ""
+	}
+	ref, err := url.Parse(lines[len(lines)-1])
+	if err != nil {
+		return ""
+	}
+	return base.ResolveReference(ref).String()
+}
+
+func minInt(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
 }
 
 func nuvioStreamLanguage(title string) string {
