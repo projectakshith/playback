@@ -424,6 +424,22 @@ Implemented in `backend/internal/debrid`:
    the local daemon is detected (`http://127.0.0.1:<port>/health`); never route
    through the cloud backend.
 
+### Local daemon cache and full timeline
+
+The local daemon shares a 1 GiB default disk budget between verified torrent
+pieces (LRU eviction) and HLS remux output. `TORRENTD_CACHE_BYTES` sets the total;
+`TORRENTD_REMUX_CACHE_BYTES` reserves space for HLS, defaulting to one third of
+the total up to 384 MiB. `TORRENTD_REMUX_RETENTION_SECONDS` defaults to 90 and
+`TORRENTD_READAHEAD_MB` defaults to 24. Remux output is paced at playback speed,
+retains a bounded suffix, and may briefly exceed its cap during segment writes.
+
+The browser uses the title runtime for the seekbar. `POST /remux` accepts
+`startSeconds` and returns a session with local timestamps; `GET
+/remux/{session}/status` reports `retainedStart`, `generatedEnd`, `finished`,
+and `bytes`. Logical title time is `startSeconds + video.currentTime`. Seeking
+outside the retained/generated interval restarts FFmpeg at the target and
+replaces the HLS source. Video stream copy limits seek accuracy to keyframes.
+
 ### Phase 3 — ffmpeg remux service
 
 1. `internal/remux` manager: per-session work dir under temp, input from local

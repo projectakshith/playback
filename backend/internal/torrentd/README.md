@@ -11,7 +11,7 @@ cd backend
 go run ./cmd/torrentd
 # optional
 go run ./cmd/torrentd -addr 127.0.0.1:9091 -data-dir ~/.cache/playback-torrentd \
-  -readahead-mb 64 -cache-bytes 4294967296 -max-connections 80
+  -readahead-mb 24 -cache-bytes 1073741824 -max-connections 80
 ```
 
 The Playback web player detects `/health` automatically and shows a **Torrent**
@@ -25,13 +25,35 @@ entry in Settings for movies/TV.
 - `POST /torrents/{id}/select` `{fileIdx}`
 - `DELETE /torrents/{id}`
 - `GET /stream/{id}/{fileIdx}` HTTP Range (206), `HEAD` supported
-- `POST /remux` `{torrentId, fileIdx?, hevc?}` → `{remux:{id,url}}` (ffmpeg HLS fMP4: video copy, audio AAC; requires ffmpeg on PATH)
+- `POST /remux` `{torrentId, fileIdx?, hevc?, startSeconds?}` → `{remux:{id,url,startSeconds,retainedStart,generatedEnd,finished,bytes}}` (ffmpeg HLS fMP4: video copy, audio AAC; requires ffmpeg on PATH)
+- `GET /remux/{session}/status` → current retained and generated time ranges
 - `GET /remux/{session}/{file}` playlist/segments (`master.m3u8`, `init.mp4`, `seg_*.m4s`)
 - `DELETE /remux/{session}`
 
 Security: HTTP binds loopback only; CORS restricted to configured origins
 (`TORRENTD_ALLOWED_ORIGIN`); optional token (`TORRENTD_TOKEN`, header or query).
 `TORRENTD_SEED=false` stops uploading once the selected file completes.
+
+## Disk cache and seeking
+
+| Setting | Default |
+| --- | --- |
+| `TORRENTD_CACHE_BYTES` | 1 GiB total for the piece and remux caches |
+| `TORRENTD_REMUX_CACHE_BYTES` | One third of the total (maximum 384 MiB) |
+| `TORRENTD_REMUX_RETENTION_SECONDS` | 90 seconds |
+| `TORRENTD_READAHEAD_MB` | 24 MiB |
+
+The piece cache uses LRU eviction during active downloads. Completion reports
+resident verified bytes rather than the cumulative amount downloaded. The
+remux cache retains a suffix of the EVENT playlist, bounded by both age in
+media time and its shared byte budget. Temporary segment writes may briefly
+exceed the byte budget; the cache is checked every 200 ms and the session is
+stopped if even the newest segment cannot fit.
+
+`startSeconds` is title-relative; `retainedStart` and `generatedEnd` are
+session-relative. A seek outside that interval starts a fresh remux with its
+own time zero. Evicted segments return HTTP 404. Idle remux sessions are
+removed after ten minutes without access.
 
 ## VPN note
 

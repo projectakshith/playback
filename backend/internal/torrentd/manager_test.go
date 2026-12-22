@@ -13,6 +13,7 @@ import (
 	"github.com/anacrolix/torrent"
 	"github.com/anacrolix/torrent/bencode"
 	"github.com/anacrolix/torrent/metainfo"
+	"github.com/anacrolix/torrent/storage"
 )
 
 // Exercise the actual library's verified Range reader with fixture data already
@@ -50,11 +51,22 @@ func TestManagerOfflineRange(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer m.Close()
-	cached := filepath.Join(m.cacheDir, spec.InfoHash.HexString())
-	if err := os.MkdirAll(cached, 0700); err != nil {
+	fixture, err := storage.NewClient(m.storage).OpenTorrent(context.Background(), &info, spec.InfoHash)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Rename(source, filepath.Join(cached, "fixture")); err != nil {
+	combined := append(append(append([]byte{}, video...), []byte("not a video")...), []byte("small video fixture")...)
+	for i := 0; i < info.NumPieces(); i++ {
+		p := info.Piece(i)
+		piece := fixture.Piece(p)
+		if _, err := piece.WriteAt(combined[p.Offset():p.Offset()+p.Length()], 0); err != nil {
+			t.Fatal(err)
+		}
+		if err := piece.MarkComplete(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := fixture.Close(); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -170,5 +182,74 @@ func TestManagerCancelMissingPiece(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("canceled reader remained blocked")
+	}
+}
+
+func TestBoundedCacheRangeAndProgress(t *testing.T) {
+	root := t.TempDir()
+	source := filepath.Join(root, "video.mp4")
+	data := make([]byte, 6*MiB)
+	for i := int64(0); i < 6; i++ {
+		copy(data[i*MiB:(i+1)*MiB], bytes.Repeat([]byte{byte(i + 1)}, int(MiB)))
+	}
+	if err := os.WriteFile(source, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	info := metainfo.Info{PieceLength: MiB}
+	if err := info.BuildFromFilePath(source); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := bencode.Marshal(info)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec, err := torrent.TorrentSpecFromMetaInfoErr(&metainfo.MetaInfo{InfoBytes: raw})
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec.DeferStorageOpen = true
+	cfg := Config{Addr: "127.0.0.1:0", DataDir: filepath.Join(root, "cache"), CacheBytes: 5 * MiB, RemuxCacheBytes: MiB, ReadaheadBytes: MiB, MaxConnections: 4, DisableDHT: true}
+	m, err := newManager(cfg, nil, offlineClient)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	fixture, err := storage.NewClient(m.storage).OpenTorrent(context.Background(), &info, spec.InfoHash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < info.NumPieces(); i++ {
+		p := info.Piece(i)
+		piece := fixture.Piece(p)
+		if _, err := piece.WriteAt(data[p.Offset():p.Offset()+p.Length()], 0); err != nil {
+			t.Fatal(err)
+		}
+		if err := piece.MarkComplete(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := fixture.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if m.cache.Info().Filled > cfg.PieceCacheBytes() {
+		t.Fatal("piece cache exceeded its budget")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	opened, err := m.openSpec(ctx, OpenRequest{}, spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if opened.Status.BytesCompleted >= int64(len(data)) || opened.Status.BytesCompleted <= 0 {
+		t.Fatalf("incorrect resident progress %+v", opened.Status)
+	}
+	r, err := m.Reader(ctx, opened.ID, opened.SelectedFile, 5*MiB+7, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := io.ReadAll(r)
+	_ = r.Close()
+	if err != nil || !bytes.Equal(got, data[5*MiB+7:5*MiB+71]) {
+		t.Fatalf("read=%x err=%v", got, err)
 	}
 }

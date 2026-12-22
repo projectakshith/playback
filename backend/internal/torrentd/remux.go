@@ -5,7 +5,9 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"net/url"
 	"os"
@@ -26,18 +28,24 @@ var (
 
 // RemuxInfo describes a running ffmpeg HLS remux session.
 type RemuxInfo struct {
-	ID        string `json:"id"`
-	TorrentID string `json:"torrentId"`
-	FileIdx   int    `json:"fileIdx"`
-	URL       string `json:"url"`
+	ID            string  `json:"id"`
+	TorrentID     string  `json:"torrentId"`
+	FileIdx       int     `json:"fileIdx"`
+	URL           string  `json:"url"`
+	StartSeconds  float64 `json:"startSeconds"`
+	RetainedStart float64 `json:"retainedStart"`
+	GeneratedEnd  float64 `json:"generatedEnd"`
+	Finished      bool    `json:"finished"`
+	Bytes         int64   `json:"bytes"`
 }
 
 type remuxSession struct {
-	info      RemuxInfo
-	dir       string
-	cmd       *exec.Cmd
-	done      chan struct{}
-	startedAt time.Time
+	info       RemuxInfo
+	dir        string
+	cmd        *exec.Cmd
+	done       chan struct{}
+	startedAt  time.Time
+	lastAccess time.Time
 }
 
 type remuxManager struct {
@@ -46,25 +54,40 @@ type remuxManager struct {
 	logger  *slog.Logger
 	baseURL string
 
-	mu       sync.Mutex
-	sessions map[string]*remuxSession
-	closed   bool
+	mu            sync.Mutex
+	sessions      map[string]*remuxSession
+	closed        bool
+	janitorCancel context.CancelFunc
+	janitorDone   chan struct{}
 }
 
 func newRemuxManager(engine Engine, cfg Config, logger *slog.Logger) *remuxManager {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &remuxManager{
+	m := &remuxManager{
 		engine:   engine,
 		cfg:      cfg,
 		logger:   logger,
 		baseURL:  "http://" + cfg.Addr,
 		sessions: make(map[string]*remuxSession),
 	}
+	if cfg.DataDir != "" {
+		m.cleanupOrphans()
+	}
+	return m
 }
 
-func (m *remuxManager) Start(ctx context.Context, torrentID string, fileIdx *int, hevc bool) (RemuxInfo, error) {
+func (m *remuxManager) Start(ctx context.Context, torrentID string, fileIdx *int, hevc bool, startSeconds float64) (RemuxInfo, error) {
+	if startSeconds < 0 || math.IsNaN(startSeconds) || math.IsInf(startSeconds, 0) {
+		return RemuxInfo{}, ErrInvalid
+	}
+	m.mu.Lock()
+	busy := m.closed || len(m.sessions) >= 2
+	m.mu.Unlock()
+	if busy {
+		return RemuxInfo{}, ErrBusy
+	}
 	torrent, err := m.engine.Get(torrentID)
 	if err != nil {
 		return RemuxInfo{}, err
@@ -108,33 +131,33 @@ func (m *remuxManager) Start(ctx context.Context, torrentID string, fileIdx *int
 	args := []string{
 		"-hide_banner", "-loglevel", "error", "-nostdin", "-y",
 		"-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "2",
-		"-i", streamURL,
-		"-map", "0:v:0", "-map", "0:a:0?", "-sn", "-dn",
-		"-c:v", "copy",
+		"-re",
 	}
+	if startSeconds > 0 {
+		args = append(args, "-ss", strconv.FormatFloat(startSeconds, 'f', 3, 64))
+	}
+	args = append(args, "-i", streamURL,
+		"-map", "0:v:0", "-map", "0:a:0?", "-sn", "-dn",
+		"-c:v", "copy", "-avoid_negative_ts", "make_zero",
+	)
 	if hevc {
 		args = append(args, "-tag:v", "hvc1")
 	}
 	args = append(args,
 		"-c:a", "aac", "-b:a", "640k", "-ac", "6",
 		"-f", "hls", "-hls_time", "4", "-hls_playlist_type", "event", "-hls_list_size", "0",
-		"-hls_segment_type", "fmp4", "-hls_flags", "independent_segments+split_by_time",
+		"-hls_segment_type", "fmp4", "-hls_flags", "independent_segments+split_by_time+temp_file",
 		"-hls_fmp4_init_filename", "init.mp4",
 		"-hls_segment_filename", filepath.Join(dir, "seg_%06d.m4s"),
 		playlistPath,
 	)
-	logFile, logErr := os.OpenFile(filepath.Join(dir, "ffmpeg.log"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0600)
-	if logErr != nil {
-		_ = os.RemoveAll(dir)
-		return RemuxInfo{}, ErrUnavailable
-	}
-
+	// The process is paced at playback speed and its diagnostics do not grow a
+	// second, unbounded log file. Session readiness is checked from HLS output.
 	cmd := exec.Command(ffmpegPath, args...)
 	cmd.Dir = dir
-	cmd.Stdout = logFile
-	cmd.Stderr = logFile
+	cmd.Stdout = io.Discard
+	cmd.Stderr = io.Discard
 	if err := cmd.Start(); err != nil {
-		_ = logFile.Close()
 		_ = os.RemoveAll(dir)
 		if errors.Is(err, exec.ErrNotFound) {
 			return RemuxInfo{}, ErrFFmpegMissing
@@ -144,24 +167,25 @@ func (m *remuxManager) Start(ctx context.Context, torrentID string, fileIdx *int
 
 	session := &remuxSession{
 		info: RemuxInfo{
-			ID:        id,
-			TorrentID: torrentID,
-			FileIdx:   file.Index,
-			URL:       m.remuxURL(id, "master.m3u8", m.cfg.Token),
+			ID:           id,
+			TorrentID:    torrentID,
+			FileIdx:      file.Index,
+			URL:          m.remuxURL(id, "master.m3u8", m.cfg.Token),
+			StartSeconds: startSeconds,
 		},
-		dir:       dir,
-		cmd:       cmd,
-		done:      make(chan struct{}),
-		startedAt: time.Now(),
+		dir:        dir,
+		cmd:        cmd,
+		done:       make(chan struct{}),
+		startedAt:  time.Now(),
+		lastAccess: time.Now(),
 	}
 	go func() {
 		_ = cmd.Wait()
-		_ = logFile.Close()
 		close(session.done)
 	}()
 
 	m.mu.Lock()
-	if m.closed {
+	if m.closed || len(m.sessions) >= 2 {
 		m.mu.Unlock()
 		_ = cmd.Process.Kill()
 		<-session.done
@@ -169,6 +193,7 @@ func (m *remuxManager) Start(ctx context.Context, torrentID string, fileIdx *int
 		return RemuxInfo{}, ErrUnavailable
 	}
 	m.sessions[id] = session
+	m.startJanitorLocked()
 	m.mu.Unlock()
 
 	ready, err := m.waitReady(ctx, session, playlistPath)
@@ -177,7 +202,7 @@ func (m *remuxManager) Start(ctx context.Context, torrentID string, fileIdx *int
 		return RemuxInfo{}, err
 	}
 	_ = ready
-	return session.info, nil
+	return m.Status(id)
 }
 
 func (m *remuxManager) remuxURL(id, file, token string) string {
@@ -204,15 +229,7 @@ func (m *remuxManager) waitReady(ctx context.Context, session *remuxSession, pla
 			if ready, _ := remuxReady(session.dir, playlistPath); ready {
 				return true, nil
 			}
-			detail := ""
-			if raw, err := os.ReadFile(filepath.Join(session.dir, "ffmpeg.log")); err == nil {
-				text := strings.TrimSpace(string(raw))
-				if len(text) > 400 {
-					text = text[len(text)-400:]
-				}
-				detail = text
-			}
-			m.logger.Warn("remux ffmpeg exited before producing a playlist", "detail", detail)
+			m.logger.Warn("remux ffmpeg exited before producing a playlist")
 			return false, ErrRemuxTimeout
 		case <-ctx.Done():
 			return false, ctx.Err()
@@ -277,11 +294,18 @@ func (m *remuxManager) StopTorrent(torrentID string) {
 func (m *remuxManager) Close() error {
 	m.mu.Lock()
 	m.closed = true
+	if m.janitorCancel != nil {
+		m.janitorCancel()
+	}
+	done := m.janitorDone
 	ids := make([]string, 0, len(m.sessions))
 	for id := range m.sessions {
 		ids = append(ids, id)
 	}
 	m.mu.Unlock()
+	if done != nil {
+		<-done
+	}
 	for _, id := range ids {
 		m.Stop(id)
 	}
@@ -301,7 +325,12 @@ func (m *remuxManager) ServeFile(w http.ResponseWriter, r *http.Request, session
 		http.NotFound(w, r)
 		return
 	}
-	session := m.Lookup(sessionID)
+	m.mu.Lock()
+	session := m.sessions[sessionID]
+	if session != nil {
+		session.lastAccess = time.Now()
+	}
+	m.mu.Unlock()
 	if session == nil {
 		http.NotFound(w, r)
 		return

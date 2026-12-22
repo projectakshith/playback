@@ -32,7 +32,7 @@ func (m *Manager) Reader(ctx context.Context, id string, index int, start, lengt
 	stop := context.AfterFunc(s.readCtx, cancel)
 	r := s.files[index].NewReader()
 	r.SetContext(readCtx)
-	r.SetReadahead(m.cfg.ReadaheadBytes)
+	r.SetReadahead(min(m.cfg.ReadaheadBytes, max(s.t.Info().PieceLength, m.cfg.PieceCacheBytes()/4)))
 	_, err = r.Seek(start, io.SeekStart)
 	m.mu.Unlock()
 	stream := &streamReader{Reader: io.LimitReader(r, length), ctx: readCtx, onClose: func() error {

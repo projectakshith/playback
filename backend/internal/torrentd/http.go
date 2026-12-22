@@ -57,6 +57,7 @@ func NewHandler(engine Engine, cfg Config, logger *slog.Logger) *Handler {
 	mux.HandleFunc("GET /torrents/{id}/stream", a.stream)
 	mux.HandleFunc("GET /stream/{id}/{fileIdx}", a.stream)
 	mux.HandleFunc("POST /remux", a.remuxCreate)
+	mux.HandleFunc("GET /remux/{session}/status", a.remuxStatus)
 	mux.HandleFunc("GET /remux/{session}/{file...}", a.remuxFile)
 	mux.HandleFunc("DELETE /remux/{session}", a.remuxDelete)
 	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -232,9 +233,10 @@ func (a *api) delete(w http.ResponseWriter, r *http.Request) {
 
 func (a *api) remuxCreate(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		TorrentID string `json:"torrentId"`
-		FileIdx   *int   `json:"fileIdx"`
-		HEVC      bool   `json:"hevc"`
+		TorrentID    string  `json:"torrentId"`
+		FileIdx      *int    `json:"fileIdx"`
+		HEVC         bool    `json:"hevc"`
+		StartSeconds float64 `json:"startSeconds"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return
@@ -243,7 +245,7 @@ func (a *api) remuxCreate(w http.ResponseWriter, r *http.Request) {
 		respondError(w, http.StatusBadRequest, "torrentId is required")
 		return
 	}
-	info, err := a.remux.Start(r.Context(), req.TorrentID, req.FileIdx, req.HEVC)
+	info, err := a.remux.Start(r.Context(), req.TorrentID, req.FileIdx, req.HEVC, req.StartSeconds)
 	if err != nil {
 		switch {
 		case errors.Is(err, ErrFFmpegMissing):
@@ -253,6 +255,15 @@ func (a *api) remuxCreate(w http.ResponseWriter, r *http.Request) {
 		default:
 			a.failure(w, err)
 		}
+		return
+	}
+	respond(w, http.StatusOK, map[string]any{"ok": true, "remux": info})
+}
+
+func (a *api) remuxStatus(w http.ResponseWriter, r *http.Request) {
+	info, err := a.remux.Status(r.PathValue("session"))
+	if err != nil {
+		a.failure(w, err)
 		return
 	}
 	respond(w, http.StatusOK, map[string]any{"ok": true, "remux": info})

@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/anacrolix/torrent"
-	"github.com/anacrolix/torrent/metainfo"
 	"github.com/anacrolix/torrent/storage"
 )
 
@@ -32,6 +31,7 @@ type Manager struct {
 	cacheDir    string
 	client      *torrent.Client
 	storage     storage.ClientImplCloser
+	cache       *pieceCache
 	sessions    map[string]*session
 	byTorrent   map[*torrent.Torrent]*session
 	ctx         context.Context
@@ -59,6 +59,7 @@ type session struct {
 	fileInfo                 []FileInfo
 	selected                 int
 	priorities               map[int]struct{}
+	residentPieces           map[string]int64
 	lastSample               time.Time
 	lastDown, lastUp         int64
 	downloadRate, uploadRate int64
@@ -81,20 +82,12 @@ func newManager(cfg Config, logger *slog.Logger, customize func(*torrent.ClientC
 	if err := os.MkdirAll(cacheDir, 0700); err != nil {
 		return nil, fmt.Errorf("create cache: %w", err)
 	}
-	if err := pruneCache(cacheDir, nil, cfg.CacheBytes); err != nil {
-		logger.Warn("could not prune inactive cache")
+	// All active and inactive torrent pieces share one hard LRU budget.
+	disk, err := newPieceCache(cacheDir, cfg.PieceCacheBytes())
+	if err != nil {
+		return nil, fmt.Errorf("initialize piece cache: %w", err)
 	}
 
-	// Partition the disk cache by infohash. The library's file storage validates
-	// metainfo paths and part-file aliases inside each torrent directory.
-	disk := storage.NewFileOpts(storage.NewFileClientOpts{
-		ClientBaseDir: cacheDir,
-		TorrentDirMaker: func(base string, _ *metainfo.Info, hash metainfo.Hash) string {
-			return filepath.Join(base, hash.HexString())
-		},
-		DisableMmap: true,
-		Logger:      slog.New(slog.NewTextHandler(io.Discard, nil)),
-	})
 	clientCfg := torrent.NewDefaultClientConfig()
 	clientCfg.DataDir = cacheDir
 	clientCfg.DefaultStorage = disk
@@ -105,7 +98,7 @@ func newManager(cfg Config, logger *slog.Logger, customize func(*torrent.ClientC
 	clientCfg.EstablishedConnsPerTorrent = cfg.MaxConnections
 	clientCfg.HalfOpenConnsPerTorrent = min(25, cfg.MaxConnections)
 	clientCfg.TotalHalfOpenConns = cfg.MaxConnections
-	clientCfg.MaxUnverifiedBytes = 32 * MiB
+	clientCfg.MaxUnverifiedBytes = min(32*MiB, cfg.PieceCacheBytes()/4)
 	clientCfg.MaxPendingIncomingHandshakes = cfg.MaxConnections
 	// Keep application logs independent of the contents of magnet/tracker URLs.
 	clientCfg.Slogger = slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -119,7 +112,7 @@ func newManager(cfg Config, logger *slog.Logger, customize func(*torrent.ClientC
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	m := &Manager{
-		cfg: cfg, logger: logger, cacheDir: cacheDir, client: client, storage: disk,
+		cfg: cfg, logger: logger, cacheDir: cacheDir, client: client, storage: disk, cache: disk,
 		sessions: make(map[string]*session), byTorrent: make(map[*torrent.Torrent]*session),
 		ctx: ctx, cancel: cancel, readerSlots: make(chan struct{}, maxReaders),
 	}
@@ -246,6 +239,9 @@ func (m *Manager) loadMetadata(s *session, requested *int) {
 			err = fmt.Errorf("%w: no selected video file", ErrInvalid)
 		}
 	}
+	if err == nil && (s.t.Info().PieceLength <= 0 || s.t.Info().PieceLength > m.cfg.PieceCacheBytes()/2) {
+		err = fmt.Errorf("%w: piece size exceeds the cache capacity", ErrInvalid)
+	}
 	if err == nil {
 		// No piece data is requested before metadata and file selection succeed.
 		if openErr := s.t.OpenStorage(ctx, nil); openErr != nil {
@@ -292,7 +288,7 @@ func (m *Manager) Delete(id string) error {
 		return ErrNotFound
 	}
 	m.dropLocked(s)
-	m.pruneLocked()
+	m.cache.TrimToCapacity()
 	m.logger.Info("torrent session dropped", "id", id)
 	return nil
 }
@@ -303,17 +299,6 @@ func (m *Manager) dropLocked(s *session) {
 	s.cancel()
 	s.t.Drop()
 	m.rebalanceLocked()
-	_ = os.Chtimes(filepath.Join(m.cacheDir, s.t.InfoHash().HexString()), time.Now(), time.Now())
-}
-
-func (m *Manager) pruneLocked() {
-	active := make(map[string]bool, len(m.sessions))
-	for _, other := range m.sessions {
-		active[other.t.InfoHash().HexString()] = true
-	}
-	if err := pruneCache(m.cacheDir, active, m.cfg.CacheBytes); err != nil {
-		m.logger.Warn("could not prune inactive cache")
-	}
 }
 
 func (m *Manager) Close() error {
@@ -326,9 +311,7 @@ func (m *Manager) Close() error {
 		}
 		m.mu.Unlock()
 		m.wg.Wait()
-		m.mu.Lock()
-		m.pruneLocked()
-		m.mu.Unlock()
+		m.cache.TrimToCapacity()
 		m.closeErr = errors.Join(append(m.client.Close(), m.storage.Close())...)
 	})
 	return m.closeErr

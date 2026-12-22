@@ -1,81 +1,71 @@
 package torrentd
 
 import (
-	"encoding/hex"
-	"errors"
-	"io/fs"
 	"os"
-	"path/filepath"
-	"sort"
-	"time"
+	"strings"
+
+	"github.com/anacrolix/missinggo/v2/filecache"
+	"github.com/anacrolix/torrent/metainfo"
+	"github.com/anacrolix/torrent/storage"
 )
 
-type cacheEntry struct {
-	path string
-	size int64
-	used time.Time
+// All torrents use the same resource provider and capacity pointer. The torrent
+// scheduler understands the shared capacity and the disk cache evicts old pieces
+// during writes, even while a movie is actively playing.
+type pieceCache struct {
+	storage.ClientImpl
+	*filecache.Cache
 }
 
-// Evict only inactive infohash directories owned by the daemon. Sparse/partial
-// files are accounted by logical size; this is conservative and best effort.
-func pruneCache(root string, active map[string]bool, budget int64) error {
-	entries, err := os.ReadDir(root)
+func newPieceCache(root string, capacity int64) (*pieceCache, error) {
+	if err := os.MkdirAll(root, 0700); err != nil {
+		return nil, err
+	}
+	cache, err := filecache.NewCache(root)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	var total int64
-	var candidates []cacheEntry
-	var errs []error
-	for _, entry := range entries {
-		if !entry.IsDir() || len(entry.Name()) != 40 {
-			continue
-		}
-		if _, err := hex.DecodeString(entry.Name()); err != nil {
-			continue
-		}
-		path := filepath.Join(root, entry.Name())
-		info, err := entry.Info()
-		if err != nil {
-			errs = append(errs, err)
-			continue
-		}
-		item := cacheEntry{path: path, used: info.ModTime()}
-		err = filepath.WalkDir(path, func(_ string, entry fs.DirEntry, err error) error {
-			if err != nil {
-				return err
-			}
-			if !entry.Type().IsRegular() {
-				return nil
-			}
-			stat, err := entry.Info()
-			if err != nil {
-				return err
-			}
-			item.size += stat.Size()
-			if stat.ModTime().After(item.used) {
-				item.used = stat.ModTime()
-			}
-			return nil
-		})
-		if err != nil {
-			errs = append(errs, err)
-			continue
-		}
-		total += item.size
-		if !active[entry.Name()] {
-			candidates = append(candidates, item)
+	cache.SetCapacity(capacity)
+	cache.TrimToCapacity()
+	capacityFunc := func() (int64, bool) { return capacity, true }
+	return &pieceCache{ClientImpl: storage.NewResourcePiecesOpts(cache.AsResourceProvider(), storage.ResourcePiecesOpts{Capacity: &capacityFunc}), Cache: cache}, nil
+}
+
+func (c *pieceCache) Close() error { c.TrimToCapacity(); return nil }
+
+// A hash can occur in several pieces of the same file. Count the logical
+// bytes covered by each verified hash, including only the file's overlap.
+func residentV1Pieces(info *metainfo.Info, offset, length int64) map[string]int64 {
+	if !info.HasV1() {
+		return nil
+	}
+	pieces := make(map[string]int64)
+	window := PiecesForRange(offset, length, 0, length, info.PieceLength)
+	for i := window.Begin; i < window.End; i++ {
+		piece := info.Piece(i)
+		hash := piece.V1Hash().Unwrap().HexString()
+		begin := max(piece.Offset(), offset)
+		end := min(piece.Offset()+piece.V1Length(), offset+length)
+		if end > begin {
+			pieces[hash] += end - begin
 		}
 	}
-	sort.Slice(candidates, func(i, j int) bool { return candidates[i].used.Before(candidates[j].used) })
-	for _, item := range candidates {
-		if total <= budget {
-			break
-		}
-		if err := os.RemoveAll(item.path); err != nil {
-			errs = append(errs, err)
-			continue
-		}
-		total -= item.size
+	return pieces
+}
+
+func (m *Manager) residentBytesLocked(s *session) int64 {
+	file := s.files[s.selected]
+	if s.residentPieces == nil {
+		// The canonical hashes for pure v2 pieces are managed by the library.
+		// Avoid reporting a full cached file solely on stale completion state.
+		return min(file.Length(), max(0, min(file.BytesCompleted(), m.cache.Info().Filled)))
 	}
-	return errors.Join(errs...)
+	var resident int64
+	m.cache.WalkItems(func(item filecache.ItemInfo) {
+		hash, ok := strings.CutPrefix(string(item.Path), "completed/")
+		if ok && item.Size > 0 {
+			resident += s.residentPieces[hash]
+		}
+	})
+	return min(resident, file.Length())
 }

@@ -26,7 +26,7 @@ func (m *Manager) sampleLoop() {
 					s.uploadRate = int64(float64(max(0, u-s.lastUp)) / seconds)
 				}
 				s.lastSample, s.lastDown, s.lastUp = now, d, u
-				if !m.cfg.Seed && s.selected >= 0 && !s.uploadStopped && s.files[s.selected].BytesCompleted() >= s.files[s.selected].Length() {
+				if !m.cfg.Seed && s.selected >= 0 && !s.uploadStopped && m.residentBytesLocked(s) >= s.files[s.selected].Length() {
 					s.t.DisallowDataUpload()
 					s.uploadStopped = true
 				}
@@ -48,7 +48,7 @@ func (m *Manager) snapshotLocked(s *session) TorrentInfo {
 	if s.selected >= 0 {
 		file := s.files[s.selected]
 		out.Status.TotalBytes = file.Length()
-		out.Status.BytesCompleted = min(file.Length(), max(0, file.BytesCompleted()))
+		out.Status.BytesCompleted = m.residentBytesLocked(s)
 		if file.Length() > 0 {
 			out.Status.Progress = float64(out.Status.BytesCompleted) / float64(file.Length())
 		}
@@ -111,10 +111,12 @@ func (m *Manager) selectLocked(s *session, index int) {
 	clear(s.priorities)
 	s.selected = index
 	file := s.files[index]
+	s.residentPieces = residentV1Pieces(s.t.Info(), file.Offset(), file.Length())
 	pieceLength := s.t.Info().PieceLength
+	header := min(headerBytes, max(pieceLength, m.cfg.PieceCacheBytes()/8))
 	windows := []PieceWindow{
-		PiecesForRange(file.Offset(), file.Length(), 0, headerBytes, pieceLength),
-		PiecesForRange(file.Offset(), file.Length(), max(0, file.Length()-headerBytes), headerBytes, pieceLength),
+		PiecesForRange(file.Offset(), file.Length(), 0, header, pieceLength),
+		PiecesForRange(file.Offset(), file.Length(), max(0, file.Length()-header), header, pieceLength),
 	}
 	for _, window := range windows {
 		for i := window.Begin; i < min(window.End, s.t.NumPieces()); i++ {
