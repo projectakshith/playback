@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowLeft, Play, Star, Volume2, VolumeX } from "lucide-react";
+import { ArrowLeft, Pause, Play, Star, Volume2, VolumeX } from "lucide-react";
 import type { MediaTitle } from "../types";
 import { MediaCard } from "./media-card";
 import { TitleLogo } from "./title-logo";
@@ -253,17 +253,15 @@ export function TitleScene({
 
             {showTrailer && trailerReady && (
               <div className={styles.trailerControls}>
-                {trailerPaused && (
-                  <button
-                    type="button"
-                    className={styles.muteBtn}
-                    onClick={toggleTrailerPlayback}
-                    aria-label="Play trailer preview"
-                    title="Play trailer"
-                  >
-                    <Play size={17} fill="currentColor" aria-hidden />
-                  </button>
-                )}
+                <button
+                  type="button"
+                  className={styles.muteBtn}
+                  onClick={toggleTrailerPlayback}
+                  aria-label={trailerPaused ? "Play trailer preview" : "Pause trailer preview"}
+                  title={trailerPaused ? "Play trailer" : "Pause trailer"}
+                >
+                  {trailerPaused ? <Play size={16} fill="currentColor" aria-hidden /> : <Pause size={16} fill="currentColor" aria-hidden />}
+                </button>
                 <button
                   type="button"
                   className={styles.muteBtn}

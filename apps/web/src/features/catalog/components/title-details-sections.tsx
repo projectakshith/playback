@@ -3,7 +3,7 @@
 import { useRef, useState, type CSSProperties } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Play, User, Volume2, VolumeX, X } from "lucide-react";
+import { Pause, Play, User, Volume2, VolumeX, X } from "lucide-react";
 import { gsap, motionEase, prefersReducedMotion, useGSAP } from "@/components/motion/gsap";
 import type { MediaTitle, TitleDetails, VideoItem } from "../types";
 import styles from "./title-details-sections.module.css";
@@ -337,7 +337,17 @@ export function TitleDetailsSections({ title, details }: TitleDetailsSectionsPro
                 <button
                   type="button"
                   className={styles.modalClose}
+                  aria-label={modalPaused ? "Play trailer" : "Pause trailer"}
+                  title={modalPaused ? "Play trailer" : "Pause trailer"}
+                  onClick={toggleModalPlay}
+                >
+                  {modalPaused ? <Play size={15} fill="currentColor" aria-hidden /> : <Pause size={15} fill="currentColor" aria-hidden />}
+                </button>
+                <button
+                  type="button"
+                  className={styles.modalClose}
                   aria-label={modalMuted ? "Unmute trailer" : "Mute trailer"}
+                  title={modalMuted ? "Unmute trailer" : "Mute trailer"}
                   onClick={toggleModalMute}
                 >
                   {modalMuted ? <VolumeX size={16} aria-hidden /> : <Volume2 size={16} aria-hidden />}
@@ -356,16 +366,10 @@ export function TitleDetailsSections({ title, details }: TitleDetailsSectionsPro
               />
               <button
                 type="button"
-                className={`${styles.videoClickSurface} ${modalPaused ? styles.videoPaused : ""}`}
+                className={styles.videoClickSurface}
                 onClick={toggleModalPlay}
                 aria-label={modalPaused ? "Play trailer" : "Pause trailer"}
-              >
-                {modalPaused && (
-                  <span className={styles.modalPlayPill} aria-hidden="true">
-                    <Play size={26} fill="currentColor" />
-                  </span>
-                )}
-              </button>
+              />
             </div>
           </div>
         </div>
