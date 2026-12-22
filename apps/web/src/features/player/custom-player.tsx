@@ -24,11 +24,25 @@ import {
 } from "lucide-react";
 import { SegmentLoader } from "@/components/ui/segment-loader";
 import type { MediaTitle } from "@/features/catalog/types";
-import type { PlaybackPlan, SubtitleTrack } from "./types";
+import type { PlaybackPlan, StreamSource, SubtitleTrack } from "./types";
 import { srtToVttBlobUrl, useHlsPlayer } from "./use-hls-player";
 import { NETWORK_MODE_OPTIONS, useNetworkMode } from "./bandwidth";
 import { saveWatchProgress, useWatchProgress } from "./continue-watching-store";
 import { PLAYBACK_PROVIDERS, type ProviderProgress } from "./providers";
+import {
+  createRemux,
+  deleteRemux,
+  deleteTorrent,
+  detectTorrentd,
+  fetchTorrent,
+  openTorrent,
+  searchTorrentReleases,
+  torrentStreamUrl,
+  type RemuxInfo,
+  type TorrentdHealth,
+  type TorrentRelease,
+  type TorrentSession,
+} from "./local-torrent";
 import styles from "./custom-player.module.css";
 
 interface CustomPlayerProps {
@@ -42,7 +56,7 @@ interface CustomPlayerProps {
   backHref?: string;
 }
 
-type SettingsPage = "root" | "quality" | "speed" | "sleep" | "audio" | "source" | "network" | "captions";
+type SettingsPage = "root" | "quality" | "speed" | "sleep" | "audio" | "source" | "network" | "captions" | "torrent";
 
 const speeds = [0.5, 0.75, 1, 1.25, 1.5, 2];
 const sleepOptions = [
@@ -90,6 +104,35 @@ function formatTime(seconds: number): string {
   return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
 }
 
+function torrentReleaseSummary(release: TorrentRelease): string {
+  const tags: string[] = [];
+  if (release.resolution > 0) tags.push(`${release.resolution}p`);
+  if (release.remux) tags.push("Remux");
+  else if (release.bluray) tags.push("BluRay");
+  else if (release.webdl) tags.push("WEB-DL");
+  if (release.dv) tags.push("DoVi");
+  else if (release.hdr10Plus) tags.push("HDR10+");
+  else if (release.hdr) tags.push("HDR");
+  if (release.hevc) tags.push("HEVC");
+  else if (release.av1) tags.push("AV1");
+  else if (release.avc) tags.push("AVC");
+  if (release.truehd || release.atmos) tags.push("TrueHD/Atmos");
+  else if (release.dtshd) tags.push("DTS-HD");
+  if (release.sizeGb && release.sizeGb > 0) tags.push(`${release.sizeGb.toFixed(1)} GB`);
+  return tags.join(" · ") || "Torrent";
+}
+
+function torrentReleaseTitle(release: TorrentRelease): string {
+  const name = release.filename || "Torrent release";
+  return name.replace(/\.(mkv|mp4|m4v|avi|ts|mov|webm)$/i, "");
+}
+
+function torrentDirectPlayable(filename: string, release: TorrentRelease): boolean {
+  const lower = filename.toLowerCase();
+  if (!lower.endsWith(".mp4") && !lower.endsWith(".m4v")) return false;
+  return !release.hevc && !release.av1 && !release.dv && !release.truehd && !release.dtshd;
+}
+
 export function CustomPlayer({
   title,
   plan,
@@ -119,7 +162,12 @@ export function CustomPlayer({
 
   const { mode: networkMode, setMode: setNetworkMode, profile } = useNetworkMode();
 
-  const sources = useMemo(() => plan?.sources ?? [], [plan]);
+  const planSources = useMemo(() => plan?.sources ?? [], [plan]);
+  const [torrentSource, setTorrentSource] = useState<StreamSource | null>(null);
+  const sources = useMemo(
+    () => (torrentSource ? [torrentSource, ...planSources] : planSources),
+    [torrentSource, planSources],
+  );
   const skipSegments = useMemo(() => plan?.skipSegments ?? [], [plan]);
   const [sourceIndex, setSourceIndex] = useState(0);
   const activeSource = sources[sourceIndex];
@@ -168,6 +216,17 @@ export function CustomPlayer({
   const [subtitlePref, setSubtitlePref] = useState<{ language?: string; label?: string } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [allFailed, setAllFailed] = useState<string | null>(null);
+  const [torrentd, setTorrentd] = useState<TorrentdHealth | null>(null);
+  const [torrentdChecked, setTorrentdChecked] = useState(false);
+  const [torrentReleases, setTorrentReleases] = useState<TorrentRelease[]>([]);
+  const [torrentSearchState, setTorrentSearchState] = useState<"idle" | "loading" | "ready" | "error">("idle");
+  const [torrentSearchError, setTorrentSearchError] = useState<string | null>(null);
+  const [torrentRefreshKey, setTorrentRefreshKey] = useState(0);
+  const [torrentSession, setTorrentSession] = useState<TorrentSession | null>(null);
+  const [torrentRemux, setTorrentRemux] = useState<RemuxInfo | null>(null);
+  const [torrentBusy, setTorrentBusy] = useState(false);
+  const [torrentError, setTorrentError] = useState<string | null>(null);
+  const torrentCleanupRef = useRef<{ sessionId?: string; remuxId?: string }>({});
 
   const subtitleStillAvailable =
     selectedSubtitleId === "off" ||
@@ -222,6 +281,142 @@ export function CustomPlayer({
   useEffect(() => {
     handleSourceFailedRef.current = handleSourceFailed;
   }, [handleSourceFailed]);
+
+  // Torrentd detection + free release search (movies/TV; anime uses AniLight).
+  useEffect(() => {
+    if (isAnimeTitle) return;
+    let cancelled = false;
+    const controller = new AbortController();
+    const init = async () => {
+      const health = await detectTorrentd();
+      if (cancelled) return;
+      setTorrentd(health);
+      setTorrentdChecked(true);
+      if (!health) {
+        setTorrentReleases([]);
+        setTorrentSearchState("idle");
+        return;
+      }
+      setTorrentSearchState("loading");
+      try {
+        const result = await searchTorrentReleases(title.id, {
+          season: isSeries ? season : undefined,
+          episode: isSeries ? episode : undefined,
+          limit: 16,
+          signal: controller.signal,
+        });
+        if (cancelled) return;
+        setTorrentReleases(result.releases);
+        setTorrentSearchError(null);
+        setTorrentSearchState("ready");
+      } catch (err) {
+        if (cancelled) return;
+        setTorrentSearchState("error");
+        setTorrentSearchError(err instanceof Error ? err.message : "Torrent search failed");
+      }
+    };
+    void init();
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [title.id, isSeries, season, episode, isAnimeTitle, torrentRefreshKey]);
+
+  // Poll the open torrent session for speed/progress/peers.
+  useEffect(() => {
+    const id = torrentSession?.id;
+    if (!id) return;
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const latest = await fetchTorrent(id);
+        if (!cancelled) setTorrentSession(latest);
+      } catch {
+        // Session may have been stopped by another tab or daemon shutdown.
+      }
+    };
+    const timer = window.setInterval(() => void poll(), 1200);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [torrentSession?.id]);
+
+  // Stop local torrent/remux work when leaving the player.
+  useEffect(() => {
+    return () => {
+      const cleanup = torrentCleanupRef.current;
+      if (cleanup.remuxId) void deleteRemux(cleanup.remuxId);
+      if (cleanup.sessionId) void deleteTorrent(cleanup.sessionId);
+    };
+  }, []);
+
+  const playTorrentRelease = useCallback(async (release: TorrentRelease) => {
+    if (torrentBusy) return;
+    setTorrentBusy(true);
+    setTorrentError(null);
+    setTorrentSearchError(null);
+    try {
+      const previous = torrentCleanupRef.current;
+      if (previous.remuxId) void deleteRemux(previous.remuxId);
+      if (previous.sessionId) void deleteTorrent(previous.sessionId);
+      torrentCleanupRef.current = {};
+
+      const session = await openTorrent({
+        infohash: release.infoHash,
+        fileIdx: release.fileIdx,
+        title: release.filename,
+      });
+      setTorrentSession(session);
+      const selected = session.files.find((file) => file.index === session.selectedFile);
+      const filename = selected?.name || release.filename || session.name;
+      const summary = torrentReleaseSummary(release);
+      const quality = release.resolution > 0 ? `${release.resolution}p` : "Torrent";
+
+      if (torrentDirectPlayable(filename, release)) {
+        const url = torrentStreamUrl(session.id, session.selectedFile);
+        torrentCleanupRef.current.sessionId = session.id;
+        setTorrentRemux(null);
+        setTorrentSource({
+          id: `torrent-${session.id}`,
+          label: `Torrent · ${summary} · direct`,
+          type: "mp4",
+          url,
+          quality,
+        });
+      } else {
+        showToast("Preparing browser remux with local ffmpeg…");
+        const remux = await createRemux({
+          torrentId: session.id,
+          fileIdx: session.selectedFile,
+          hevc: release.hevc,
+        });
+        setTorrentRemux(remux);
+        torrentCleanupRef.current = { sessionId: session.id, remuxId: remux.id };
+        setTorrentSource({
+          id: `torrent-${session.id}`,
+          label: `Torrent · ${summary} · remux`,
+          type: "hls",
+          url: remux.url,
+          quality,
+        });
+      }
+      const switchPosition = videoRef.current?.currentTime ?? 0;
+      if (switchPosition > 2) setResumeAt(switchPosition);
+      failedIdsRef.current.clear();
+      setAllFailed(null);
+      setSourceIndex(0);
+      setSettingsOpen(false);
+      setSettingsPage("root");
+      showToast(`Playing local torrent · ${release.filename}`);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Could not open torrent";
+      setTorrentError(message);
+      showToast(`Torrent failed · ${message}`);
+    } finally {
+      setTorrentBusy(false);
+    }
+  }, [torrentBusy, videoRef, showToast]);
 
   const selectSource = useCallback((index: number) => {
     const source = sources[index];
@@ -502,7 +697,7 @@ export function CustomPlayer({
   const eyebrow = `${title.kind === "movie" ? "MOVIE" : "SERIES"}${title.year > 0 ? ` · ${title.year}` : ""}`;
   const bannerError = allFailed ? null : streamError;
   const showBandwidthChip = profile.lowBandwidth || networkMode === "saver";
-  const isResolving = plan === null;
+  const isResolving = plan === null && sources.length === 0;
   const isUnavailable = plan !== null && sources.length === 0;
   const noPlayableSources = allFailed !== null;
   const activeProviders = PLAYBACK_PROVIDERS.filter((provider) => {
@@ -774,7 +969,7 @@ export function CustomPlayer({
       )}
 
       {/* Center play trigger while paused */}
-      {plan && sources.length > 0 && !allFailed && !playing && !buffering && (
+      {sources.length > 0 && !allFailed && !playing && !buffering && (
         <button type="button" className={styles.centerPlay} onClick={togglePlay} aria-label="Play">
           <Play size={30} fill="currentColor" aria-hidden />
         </button>
@@ -828,6 +1023,23 @@ export function CustomPlayer({
                     </span>
                   </button>
                 )}
+                {!isAnimeTitle && (
+                  <button type="button" className={styles.menuRow} onClick={() => setSettingsPage("torrent")}>
+                    <span>Torrent</span>
+                    <span className={styles.menuValue}>
+                      {torrentd
+                        ? torrentSearchState === "loading"
+                          ? "Searching…"
+                          : torrentReleases.length > 0
+                            ? `${torrentReleases.length} releases`
+                            : "Ready"
+                        : torrentdChecked
+                          ? "Not running"
+                          : "Checking…"}
+                      <ChevronRight size={14} aria-hidden />
+                    </span>
+                  </button>
+                )}
                 <button type="button" className={styles.menuRow} onClick={() => setSettingsPage("network")}>
                   <span>Data saver</span>
                   <span className={styles.menuValue}>{profile.label} · ≤{profile.maxHeight}p<ChevronRight size={14} aria-hidden /></span>
@@ -866,7 +1078,8 @@ export function CustomPlayer({
                           : settingsPage === "audio" ? "Audio"
                             : settingsPage === "source" ? "Source"
                               : settingsPage === "network" ? "Data saver"
-                                : "Subtitles"}
+                                : settingsPage === "torrent" ? "Torrent"
+                                  : "Subtitles"}
                   </span>
                 </button>
                 <button type="button" onClick={() => { setSettingsOpen(false); setSettingsPage("root"); }} aria-label="Close settings">
@@ -982,6 +1195,85 @@ export function CustomPlayer({
                     >
                       <span>Load .vtt or .srt file…</span>
                     </button>
+                  </>
+                )}
+
+                {settingsPage === "torrent" && (
+                  <>
+                    {torrentBusy && (
+                      <div className={styles.torrentNotice}>
+                        <SegmentLoader size="sm" label="Preparing torrent" />
+                        <p>Waiting for metadata and the first buffered pieces…</p>
+                      </div>
+                    )}
+                    {torrentError && <p className={styles.torrentError}>{torrentError}</p>}
+                    {!torrentd && torrentdChecked && (
+                      <div className={styles.torrentNotice}>
+                        <p><strong>Local torrent client not detected.</strong></p>
+                        <p>Run <code>cd backend &amp;&amp; go run ./cmd/torrentd</code> and keep it running, then check again.</p>
+                        <button
+                          type="button"
+                          className={styles.optionRow}
+                          onClick={() => setTorrentRefreshKey((key) => key + 1)}
+                        >
+                          <span>Check again</span>
+                        </button>
+                      </div>
+                    )}
+                    {torrentd && (
+                      <>
+                        <div className={styles.torrentStatus}>
+                          <span className={torrentd.vpnBound ? styles.torrentDotGood : styles.torrentDotWarn} aria-hidden />
+                          <span>
+                            torrentd {torrentd.version}
+                            {torrentd.vpnBound
+                              ? ` · VPN ${torrentd.interface || "bound"}`
+                              : " · VPN not bound — your IP is visible to peers"}
+                          </span>
+                        </div>
+                        {torrentSession && (
+                          <div className={styles.torrentSession}>
+                            <strong>{torrentRemux ? "Remuxing" : "Streaming"} local torrent</strong>
+                            <span>
+                              {Math.round((torrentSession.status.progress ?? 0) * 100)}%
+                              {" · "}{(torrentSession.status.downloadRate / 1e6).toFixed(1)} MB/s
+                              {" · "}{torrentSession.status.peers} peers
+                            </span>
+                          </div>
+                        )}
+                        {torrentSearchState === "loading" && (
+                          <p className={styles.torrentHint}>Searching Torrentio + Comet…</p>
+                        )}
+                        {torrentSearchState === "error" && (
+                          <p className={styles.torrentError}>{torrentSearchError || "Torrent search failed"}</p>
+                        )}
+                        {torrentSearchState === "ready" && torrentReleases.length === 0 && (
+                          <p className={styles.torrentHint}>No cached/torrent releases found for this title.</p>
+                        )}
+                        {torrentReleases.slice(0, 12).map((release) => (
+                          <button
+                            key={`${release.infoHash}-${release.fileIdx}`}
+                            type="button"
+                            className={`${styles.optionRow} ${styles.torrentRelease}`}
+                            disabled={torrentBusy}
+                            onClick={() => void playTorrentRelease(release)}
+                          >
+                            <span className={styles.torrentReleaseTitle}>{torrentReleaseTitle(release)}</span>
+                            <span className={styles.torrentReleaseMeta}>
+                              {torrentReleaseSummary(release)} · {release.indexer}
+                            </span>
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          className={styles.optionRow}
+                          disabled={torrentBusy}
+                          onClick={() => setTorrentRefreshKey((key) => key + 1)}
+                        >
+                          <span>Refresh torrent sources</span>
+                        </button>
+                      </>
+                    )}
                   </>
                 )}
               </div>

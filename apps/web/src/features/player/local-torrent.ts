@@ -41,6 +41,13 @@ export interface TorrentSession {
   status: TorrentStatus;
 }
 
+export interface RemuxInfo {
+  id: string;
+  torrentId: string;
+  fileIdx: number;
+  url: string;
+}
+
 export interface OpenTorrentInput {
   magnet?: string;
   infohash?: string;
@@ -184,7 +191,30 @@ export async function deleteTorrent(id: string, baseUrl = getTorrentdUrl()): Pro
 }
 
 export function torrentStreamUrl(id: string, fileIdx: number, baseUrl = getTorrentdUrl()): string {
-  return `${baseUrl}/stream/${encodeURIComponent(id)}/${fileIdx}`;
+  const token = getTorrentdToken();
+  const query = token ? `?token=${encodeURIComponent(token)}` : "";
+  return `${baseUrl}/stream/${encodeURIComponent(id)}/${fileIdx}${query}`;
+}
+
+export async function createRemux(
+  input: { torrentId: string; fileIdx?: number; hevc?: boolean },
+  baseUrl = getTorrentdUrl(),
+): Promise<RemuxInfo> {
+  const res = await fetch(`${baseUrl}/remux`, {
+    method: "POST",
+    headers: torrentdHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify(input),
+  });
+  const data = (await res.json()) as { ok?: boolean; remux?: RemuxInfo; error?: string };
+  if (!res.ok || !data.ok || !data.remux) throw new Error(data.error || `torrentd remux failed (${res.status})`);
+  return data.remux;
+}
+
+export async function deleteRemux(id: string, baseUrl = getTorrentdUrl()): Promise<void> {
+  await fetch(`${baseUrl}/remux/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    headers: torrentdHeaders(),
+  }).catch(() => {});
 }
 
 /**
