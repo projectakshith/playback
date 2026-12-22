@@ -175,7 +175,6 @@ export function TitleScene({
       <section
         className={`${styles.hero} ${showTrailer && trailerReady ? styles.heroInteractive : ""}`}
         onClick={handleHeroClick}
-        title={showTrailer && trailerReady ? (trailerPaused ? "Click to play trailer" : "Click to pause trailer") : undefined}
       >
         <div className={styles.backdrop} data-scene-backdrop>
           <div className={styles.backdropCursor} data-scene-cursor>

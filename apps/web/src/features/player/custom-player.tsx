@@ -27,7 +27,7 @@ import type { PlaybackPlan, SubtitleTrack } from "./types";
 import { srtToVttBlobUrl, useHlsPlayer } from "./use-hls-player";
 import { NETWORK_MODE_OPTIONS, useNetworkMode } from "./bandwidth";
 import { saveWatchProgress, useWatchProgress } from "./continue-watching-store";
-import { PLAYBACK_PROVIDERS, providerStatusText, type ProviderProgress } from "./providers";
+import { PLAYBACK_PROVIDERS, type ProviderProgress } from "./providers";
 import styles from "./custom-player.module.css";
 
 interface CustomPlayerProps {
@@ -442,10 +442,13 @@ export function CustomPlayer({
   const bannerError = allFailed ?? streamError;
   const showBandwidthChip = profile.lowBandwidth || networkMode === "saver";
   const isResolving = plan === null;
-  const queriedCount = Object.values(providerProgress).filter((item) => item.status === "querying").length;
   const answeredCount = Object.values(providerProgress).filter(
     (item) => item.status !== "queued" && item.status !== "querying",
   ).length;
+  const foundSourcesCount = Object.values(providerProgress).reduce(
+    (sum, item) => sum + (item.status === "ok" ? (item.sources ?? 0) : 0),
+    0,
+  );
 
   const subtitleOptions = [
     ...embeddedSubs.map((sub, index) => ({
@@ -534,53 +537,21 @@ export function CustomPlayer({
       {isResolving && (
         <div className={styles.resolvingOverlay}>
           <div className={styles.resolvingCenter} role="status" aria-live="polite">
-            <div className={styles.resolvingRing} aria-hidden />
-            <p className={styles.resolvingTitle}>Finding sources</p>
+            <p className={styles.resolvingTitle}>{title.title}</p>
             <p className={styles.resolvingHint}>
-              {title.title}
-              {title.year > 0 ? ` · ${title.year}` : ""}
-              {isSeries ? ` · S${String(season).padStart(2, "0")}E${String(episode).padStart(2, "0")}` : ""}
-              {" · "}{resolveElapsed}s
+              {[
+                title.year > 0 ? String(title.year) : "",
+                isSeries ? `S${String(season).padStart(2, "0")}E${String(episode).padStart(2, "0")}` : "",
+                savedResume > 5 ? `Resuming at ${formatTime(savedResume)}` : "",
+              ].filter(Boolean).join(" · ") || "Preparing playback"}
             </p>
-            {savedResume > 5 && (
-              <span className={styles.resumeBadge}>Continuing from {formatTime(savedResume)}</span>
-            )}
             <div className={styles.resolvingTrack} aria-hidden>
-              <span style={{ width: `${(answeredCount / PLAYBACK_PROVIDERS.length) * 100}%` }} />
-            </div>
-            <div className={styles.providerPills}>
-              {PLAYBACK_PROVIDERS.map((provider) => {
-                const state = providerProgress[provider.id];
-                const status = state?.status ?? "queued";
-                const detail =
-                  status === "ok"
-                    ? `${state?.sources ?? 0}`
-                    : status === "empty"
-                      ? "0"
-                      : status === "error"
-                        ? "failed"
-                        : status === "skipped"
-                          ? "cooling"
-                          : "";
-                return (
-                  <div
-                    key={provider.id}
-                    className={`${styles.providerPill} ${styles[`provider_${status}`]}`}
-                    title={state?.error ?? (state ? providerStatusText(state) : "waiting")}
-                  >
-                    <span className={styles.providerDot} aria-hidden />
-                    <span className={styles.providerName}>{provider.label}</span>
-                    {detail && <span className={styles.providerCount}>{detail}</span>}
-                  </div>
-                );
-              })}
+              <span style={{ width: `${Math.max(8, (answeredCount / PLAYBACK_PROVIDERS.length) * 100)}%` }} />
             </div>
             <p className={styles.resolvingFoot}>
-              {queriedCount > 0
-                ? `Checking ${queriedCount} more provider${queriedCount === 1 ? "" : "s"}…`
-                : answeredCount > 0
-                  ? `${answeredCount} of ${PLAYBACK_PROVIDERS.length} answered`
-                  : "Starting provider lookups…"}
+              {foundSourcesCount > 0
+                ? `${foundSourcesCount} stream${foundSourcesCount === 1 ? "" : "s"} found · ${resolveElapsed}s`
+                : `Finding streams · ${resolveElapsed}s`}
             </p>
           </div>
         </div>

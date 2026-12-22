@@ -665,9 +665,8 @@
   align-items: center;
   justify-content: center;
   padding: 32px;
-  background:
-    radial-gradient(ellipse 68% 58% at 50% 42%, #08090dad 0%, #08090de8 68%, #08090df7 100%);
-  backdrop-filter: blur(18px) saturate(1.08);
+  background: radial-gradient(ellipse 72% 62% at 50% 46%, #08090db8 0%, #08090dec 70%, #08090dfa 100%);
+  backdrop-filter: blur(22px) saturate(1.05);
   pointer-events: none;
 }
 
@@ -675,27 +674,18 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
-  width: min(560px, 100%);
+  gap: 8px;
+  width: min(440px, 100%);
   text-align: center;
-  animation: resolving-in .48s var(--motion-ease) both;
-}
-
-.resolvingRing {
-  width: 52px;
-  height: 52px;
-  border-radius: 50%;
-  border: 2px solid #f5f2eb1a;
-  border-top-color: var(--accent);
-  box-shadow: 0 0 28px #d9263830;
-  animation: spin .85s linear infinite;
+  animation: resolving-in .5s var(--motion-ease) both;
 }
 
 .resolvingTitle {
-  margin: 10px 0 0;
-  font-size: clamp(22px, 2.4vw, 26px);
+  margin: 0;
+  font-size: clamp(24px, 2.8vw, 32px);
   font-weight: 700;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
   color: var(--foreground);
 }
 
@@ -707,35 +697,12 @@
   font-variant-numeric: tabular-nums;
 }
 
-.resumeBadge {
-  margin-top: 2px;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 14px;
-  border-radius: 999px;
-  background: #12151ecc;
-  box-shadow: inset 0 0 0 1px #ffffff16;
-  color: var(--foreground);
-  font-size: 12px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.resumeBadge::before {
-  content: "";
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--accent);
-}
-
 .resolvingTrack {
-  width: min(280px, 74%);
+  width: min(220px, 68%);
   height: 2px;
-  margin-top: 10px;
+  margin-top: 18px;
   border-radius: 999px;
-  background: #f5f2eb18;
+  background: #f5f2eb1a;
   overflow: hidden;
 }
 
@@ -744,116 +711,15 @@
   height: 100%;
   border-radius: inherit;
   background: var(--accent);
-  box-shadow: 0 0 12px #d9263888;
-  transition: width .4s var(--motion-ease);
-}
-
-.providerPills {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-  margin-top: 14px;
-  max-width: 480px;
-}
-
-.providerPill {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 6px 12px;
-  border-radius: 999px;
-  background: #0f121ab8;
-  box-shadow: inset 0 0 0 1px #ffffff12;
-  font-size: 11.5px;
-  color: #e4e4e7;
-  transition: background .25s var(--motion-ease), box-shadow .25s var(--motion-ease), opacity .25s var(--motion-ease);
-}
-
-.providerDot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: #52555f;
-  flex-shrink: 0;
-}
-
-.providerName {
-  font-weight: 600;
-  color: var(--foreground);
-}
-
-.providerCount {
-  font-size: 11px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: #7ee2a8;
-}
-
-.provider_queued {
-  opacity: .4;
-}
-
-.provider_querying {
-  background: #161a26d9;
-  box-shadow: inset 0 0 0 1px #f5f2eb26;
-}
-
-.provider_querying .providerDot {
-  background: var(--foreground);
-  animation: pulse 1s ease-in-out infinite;
-}
-
-.provider_ok {
-  box-shadow: inset 0 0 0 1px #4ade8030;
-}
-
-.provider_ok .providerDot {
-  background: #4ade80;
-}
-
-.provider_empty {
-  opacity: .62;
-}
-
-.provider_empty .providerDot {
-  background: #717582;
-}
-
-.provider_empty .providerCount {
-  color: var(--muted);
-}
-
-.provider_error {
-  background: #1a0f13b8;
-  box-shadow: inset 0 0 0 1px #d9263844;
-}
-
-.provider_error .providerDot {
-  background: var(--accent);
-}
-
-.provider_error .providerCount {
-  color: #f0808a;
-}
-
-.provider_skipped {
-  opacity: .65;
-}
-
-.provider_skipped .providerDot {
-  background: var(--muted);
-}
-
-.provider_skipped .providerCount {
-  color: var(--muted);
+  transition: width .45s var(--motion-ease);
 }
 
 .resolvingFoot {
-  margin: 8px 0 0;
+  margin: 6px 0 0;
   font-size: 12px;
   font-weight: 500;
-  color: var(--muted);
+  color: #f5f2eb85;
+  font-variant-numeric: tabular-nums;
 }
 
 @keyframes pulse {
