@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -56,12 +57,26 @@ func (s *Server) handleSports(w http.ResponseWriter, r *http.Request) {
 	for i, event := range snapshot.Events {
 		if len(event.Streams) > 0 {
 			wrapped := make([]string, 0, len(event.Streams))
-			for _, raw := range event.Streams {
-				if url := s.streamProxy.Wrap(raw, nil); url != "" {
+			labels := make([]string, 0, len(event.Streams))
+			for j, raw := range event.Streams {
+				var headers map[string]string
+				if j < len(event.StreamHeaders) {
+					headers = event.StreamHeaders[j]
+				}
+				if url := s.streamProxy.Wrap(raw, headers); url != "" {
 					wrapped = append(wrapped, url)
+					label := ""
+					if j < len(event.StreamLabels) {
+						label = event.StreamLabels[j]
+					}
+					if label == "" {
+						label = fmt.Sprintf("Source %d", j+1)
+					}
+					labels = append(labels, label)
 				}
 			}
 			event.Streams = wrapped
+			event.StreamLabels = labels
 		}
 		events[i] = event
 	}
@@ -81,7 +96,7 @@ func (s *Server) handleSports(w http.ResponseWriter, r *http.Request) {
 // proxy like any other provider source.
 func (s *Server) handleSportsStreams(w http.ResponseWriter, r *http.Request) {
 	id := strings.TrimSpace(r.URL.Query().Get("id"))
-	streams, err := s.sports.ResolveStreams(r.Context(), id)
+	choices, err := s.sports.ResolveStreams(r.Context(), id)
 	if err != nil {
 		if errors.Is(err, sports.ErrInvalidStreamID) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid sports stream id"})
@@ -90,15 +105,24 @@ func (s *Server) handleSportsStreams(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "sports streams unavailable"})
 		return
 	}
-	wrapped := make([]string, 0, len(streams))
-	for _, raw := range streams {
-		if url := s.streamProxy.Wrap(raw, nil); url != "" {
-			wrapped = append(wrapped, url)
+	wrapped := make([]string, 0, len(choices))
+	labels := make([]string, 0, len(choices))
+	for i, choice := range choices {
+		url := s.streamProxy.Wrap(choice.URL, choice.Headers)
+		if url == "" {
+			continue
 		}
+		wrapped = append(wrapped, url)
+		label := choice.Label
+		if label == "" {
+			label = fmt.Sprintf("Source %d", i+1)
+		}
+		labels = append(labels, label)
 	}
 	w.Header().Set("Cache-Control", "public, max-age=30")
 	writeJSON(w, http.StatusOK, map[string]any{
 		"id":      id,
 		"streams": wrapped,
+		"labels":  labels,
 	})
 }

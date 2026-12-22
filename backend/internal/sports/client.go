@@ -47,9 +47,11 @@ type Event struct {
 	Country    string `json:"country,omitempty"`
 	Status     string `json:"status,omitempty"`
 	// Poster/Background are optional card/hero artwork for live events.
-	Poster     string   `json:"poster,omitempty"`
-	Background string   `json:"background,omitempty"`
-	Streams    []string `json:"streams,omitempty"`
+	Poster        string              `json:"poster,omitempty"`
+	Background    string              `json:"background,omitempty"`
+	Streams       []string            `json:"streams,omitempty"`
+	StreamLabels  []string            `json:"streamLabels,omitempty"`
+	StreamHeaders []map[string]string `json:"-"`
 	// Source/Resolvable mirror Channel: Nuvio live events resolve their HLS
 	// mirrors on demand through ResolveStreams.
 	Source     string `json:"source,omitempty"`
@@ -84,8 +86,16 @@ type Client struct {
 	streamCache map[string]cachedStreams
 }
 
+// StreamChoice is one resolved mirror URL plus a human-readable label
+// (provider and channel name) for the player source picker.
+type StreamChoice struct {
+	URL     string            `json:"url"`
+	Label   string            `json:"label,omitempty"`
+	Headers map[string]string `json:"headers,omitempty"`
+}
+
 type cachedStreams struct {
-	streams   []string
+	choices   []StreamChoice
 	expiresAt time.Time
 }
 

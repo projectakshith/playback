@@ -4,12 +4,18 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/url"
 	"regexp"
 	"sort"
 	"strings"
 	"sync"
 	"time"
+)
+
+var (
+	nuvioBracketPattern = regexp.MustCompile(`\[[^\]]*\]`)
+	nuvioLangPattern    = regexp.MustCompile(`\[[^\]•·]*[•·]\s*([^\]]+)\]`)
 )
 
 const (
@@ -51,10 +57,15 @@ type nuvioTeam struct {
 
 type nuvioStreamResponse struct {
 	Streams []struct {
-		URL   string `json:"url"`
-		Score int    `json:"score"`
-		Name  string `json:"name"`
-		Title string `json:"title"`
+		URL           string `json:"url"`
+		Score         int    `json:"score"`
+		Name          string `json:"name"`
+		Title         string `json:"title"`
+		BehaviorHints struct {
+			ProxyHeaders struct {
+				Request map[string]string `json:"request"`
+			} `json:"proxyHeaders"`
+		} `json:"behaviorHints"`
 	} `json:"streams"`
 }
 
@@ -236,9 +247,19 @@ func (c *Client) fetchNuvioEvents(ctx context.Context) ([]Event, error) {
 		go func(index int) {
 			defer wg.Done()
 			defer func() { <-sem }()
-			streams, err := c.resolveStreamsForEvent(ctx, out[index].ID, out[index].Category)
-			if err == nil && len(streams) > 0 {
-				out[index].Streams = streams
+			choices, err := c.resolveStreamsForEvent(ctx, out[index].ID, out[index].Category)
+			if err == nil && len(choices) > 0 {
+				urls := make([]string, 0, len(choices))
+				labels := make([]string, 0, len(choices))
+				headers := make([]map[string]string, 0, len(choices))
+				for _, choice := range choices {
+					urls = append(urls, choice.URL)
+					labels = append(labels, choice.Label)
+					headers = append(headers, copyStreamHeaders(choice.Headers))
+				}
+				out[index].Streams = urls
+				out[index].StreamLabels = labels
+				out[index].StreamHeaders = headers
 			}
 		}(i)
 	}
@@ -254,11 +275,11 @@ func (c *Client) fetchNuvioEvents(ctx context.Context) ([]Event, error) {
 
 // ResolveStreams fetches the direct HLS mirrors for one Nuvio live event or
 // network channel. Results are cached briefly per id.
-func (c *Client) ResolveStreams(ctx context.Context, id string) ([]string, error) {
+func (c *Client) ResolveStreams(ctx context.Context, id string) ([]StreamChoice, error) {
 	return c.resolveStreams(ctx, id, "")
 }
 
-func (c *Client) resolveStreamsForEvent(ctx context.Context, id, category string) ([]string, error) {
+func (c *Client) resolveStreamsForEvent(ctx context.Context, id, category string) ([]StreamChoice, error) {
 	return c.resolveStreams(ctx, id, category)
 }
 
@@ -302,14 +323,18 @@ func sportStreamKeywords(category string) []string {
 	return nil
 }
 
-func (c *Client) resolveStreams(ctx context.Context, id string, category string) ([]string, error) {
+func (c *Client) resolveStreams(ctx context.Context, id string, category string) ([]StreamChoice, error) {
 	id = strings.TrimSpace(id)
 	if !nuvioIDPattern.MatchString(id) {
 		return nil, ErrInvalidStreamID
 	}
 	c.streamMu.Lock()
 	if hit, ok := c.streamCache[id]; ok && time.Now().Before(hit.expiresAt) {
-		out := append([]string(nil), hit.streams...)
+		out := make([]StreamChoice, len(hit.choices))
+		for i, choice := range hit.choices {
+			choice.Headers = copyStreamHeaders(choice.Headers)
+			out[i] = choice
+		}
 		c.streamMu.Unlock()
 		return out, nil
 	}
@@ -327,10 +352,13 @@ func (c *Client) resolveStreams(ctx context.Context, id string, category string)
 		return nil, fmt.Errorf("decode nuvio streams: %w", err)
 	}
 	type scored struct {
-		url   string
-		score int
-		order int
-		title string
+		url      string
+		score    int
+		order    int
+		title    string
+		label    string
+		language string
+		headers  map[string]string
 	}
 	candidates := make([]scored, 0, len(payload.Streams))
 	seen := make(map[string]bool)
@@ -352,10 +380,13 @@ func (c *Client) resolveStreams(ctx context.Context, id string, category string)
 			score = 1
 		}
 		candidates = append(candidates, scored{
-			url:   raw,
-			score: score,
-			order: i,
-			title: strings.ToLower(stream.Name + " " + stream.Title),
+			url:      raw,
+			score:    score,
+			order:    i,
+			title:    strings.ToLower(stream.Name + " " + stream.Title),
+			label:    nuvioStreamLabel(stream.Name, stream.Title),
+			language: nuvioStreamLanguage(stream.Title),
+			headers:  sanitizeStreamHeaders(stream.BehaviorHints.ProxyHeaders.Request),
 		})
 	}
 	if keywords := sportStreamKeywords(category); len(keywords) > 0 {
@@ -372,6 +403,18 @@ func (c *Client) resolveStreams(ctx context.Context, id string, category string)
 			candidates = specific
 		}
 	}
+	// Prefer English-language feeds when any are offered (e.g. Sky Sports F1
+	// has UK/English plus German and Italian simulcasts). Non-English feeds
+	// remain only when the source has no English option.
+	english := make([]scored, 0, len(candidates))
+	for _, candidate := range candidates {
+		if candidate.language == "english" || candidate.language == "eng" || candidate.language == "en" {
+			english = append(english, candidate)
+		}
+	}
+	if len(english) > 0 {
+		candidates = english
+	}
 	sort.SliceStable(candidates, func(i, j int) bool {
 		if candidates[i].score != candidates[j].score {
 			return candidates[i].score > candidates[j].score
@@ -381,12 +424,146 @@ func (c *Client) resolveStreams(ctx context.Context, id string, category string)
 	if len(candidates) > nuvioStreamsMax {
 		candidates = candidates[:nuvioStreamsMax]
 	}
-	streams := make([]string, 0, len(candidates))
+	choices := make([]StreamChoice, 0, len(candidates))
+	seenLabels := make(map[string]bool)
 	for _, candidate := range candidates {
-		streams = append(streams, candidate.url)
+		label := strings.TrimSpace(candidate.label)
+		if label == "" {
+			label = "Live stream"
+		}
+		if seenLabels[label] {
+			continue
+		}
+		seenLabels[label] = true
+		choices = append(choices, StreamChoice{URL: candidate.url, Label: label, Headers: candidate.headers})
+	}
+	cached := make([]StreamChoice, len(choices))
+	for i, choice := range choices {
+		choice.Headers = copyStreamHeaders(choice.Headers)
+		cached[i] = choice
 	}
 	c.streamMu.Lock()
-	c.streamCache[id] = cachedStreams{streams: append([]string(nil), streams...), expiresAt: time.Now().Add(nuvioStreamsTTL)}
+	c.streamCache[id] = cachedStreams{choices: cached, expiresAt: time.Now().Add(nuvioStreamsTTL)}
 	c.streamMu.Unlock()
-	return streams, nil
+	return choices, nil
+}
+
+// sanitizeStreamHeaders keeps upstream-required request headers supplied by
+// the Nuvio stream metadata (typically User-Agent/Referer/Origin for DaddyLive
+// or Kaizu feeds) while dropping transport-level headers the proxy manages.
+func sanitizeStreamHeaders(in map[string]string) map[string]string {
+	if len(in) == 0 {
+		return nil
+	}
+	blocked := map[string]bool{
+		"host": true, "content-length": true, "connection": true, "transfer-encoding": true,
+		"upgrade": true, "accept-encoding": true, "range": true, "if-range": true,
+		"proxy-connection": true, "te": true, "trailer": true,
+	}
+	out := make(map[string]string, len(in))
+	for key, value := range in {
+		key = strings.TrimSpace(key)
+		value = strings.TrimSpace(value)
+		if key == "" || value == "" || strings.ContainsAny(key, "\r\n:") || strings.ContainsAny(value, "\r\n") {
+			continue
+		}
+		if blocked[strings.ToLower(key)] {
+			continue
+		}
+		out[http.CanonicalHeaderKey(key)] = value
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+func copyStreamHeaders(in map[string]string) map[string]string {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(in))
+	for key, value := range in {
+		out[key] = value
+	}
+	return out
+}
+
+func nuvioStreamLanguage(title string) string {
+	lines := strings.Split(strings.ReplaceAll(title, "\r", ""), "\n")
+	if len(lines) == 0 {
+		return ""
+	}
+	if m := nuvioLangPattern.FindStringSubmatch(lines[0]); len(m) > 1 {
+		return strings.ToLower(strings.TrimSpace(m[1]))
+	}
+	return ""
+}
+
+// nuvioStreamLabel turns Nuvio's title text into a compact source-picker
+// label such as "DaddyLive · Willow Cricket · English · HD".
+func nuvioStreamLabel(name, title string) string {
+	lines := strings.Split(strings.ReplaceAll(title, "\r", ""), "\n")
+	head := strings.TrimSpace(lines[0])
+	if head == "" {
+		head = strings.TrimSpace(name)
+	}
+	providerRaw, channelRaw := "", head
+	if left, right, ok := strings.Cut(head, "|"); ok {
+		providerRaw, channelRaw = left, right
+	}
+	provider := cleanNuvioLabel(providerRaw)
+	if idx := strings.Index(provider, "["); idx > 0 {
+		provider = strings.TrimSpace(provider[:idx])
+	}
+	language := ""
+	if m := nuvioLangPattern.FindStringSubmatch(channelRaw); len(m) > 1 {
+		language = strings.TrimSpace(m[1])
+	}
+	channel := cleanNuvioLabel(nuvioBracketPattern.ReplaceAllString(channelRaw, " "))
+	channel = strings.TrimSpace(strings.Trim(channel, "-–|·"))
+	quality := ""
+	if len(lines) > 1 {
+		qline := cleanNuvioLabel(lines[1])
+		if after, ok := strings.CutPrefix(qline, "Quality:"); ok {
+			fields := strings.Fields(strings.TrimSpace(after))
+			if len(fields) > 0 {
+				q := strings.Trim(fields[0], ".,")
+				switch strings.ToLower(q) {
+				case "", "unknown", "raw":
+				default:
+					quality = q
+				}
+			}
+		}
+	}
+	parts := make([]string, 0, 4)
+	for _, part := range []string{provider, channel, language, quality} {
+		if part != "" {
+			parts = append(parts, part)
+		}
+	}
+	if len(parts) == 0 {
+		return "Live stream"
+	}
+	return strings.Join(parts, " · ")
+}
+
+// cleanNuvioLabel removes emoji/flag glyphs and collapses whitespace. It keeps
+// ASCII punctuation, middle dots, and non-emoji symbols such as arrows out.
+func cleanNuvioLabel(value string) string {
+	var out strings.Builder
+	for _, r := range value {
+		switch {
+		case r >= 0x1F000 && r <= 0x1FAFF:
+			continue
+		case r >= 0x2190 && r <= 0x2BFF:
+			continue
+		case r == 0xFE0F || r == 0xFE0E || r == 0x200D:
+			continue
+		default:
+			out.WriteRune(r)
+		}
+	}
+	return strings.Join(strings.Fields(out.String()), " ")
 }
