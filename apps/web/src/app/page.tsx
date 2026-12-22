@@ -65,7 +65,7 @@ async function DeferredAnimeShelf() {
 function ShelfFallback() {
   return (
     <div style={{ display: "grid", placeItems: "center", minHeight: 220, marginBottom: 40 }}>
-      <SegmentLoader size="sm" label="Loading shelf" />
+      <SegmentLoader size="sm" variant="pulse" label="Loading shelf" />
     </div>
   );
 }

@@ -138,7 +138,7 @@ export function CatalogView({ heading, titles, search = false }: CatalogViewProp
         </div>
       ) : isWaitingForLive ? (
         <div style={{ display: "grid", placeItems: "center", minHeight: 220 }}>
-          <SegmentLoader size="md" label="Searching" />
+          <SegmentLoader size="md" variant="whip" label="Searching" />
         </div>
       ) : (
         <p className={styles.empty}>No titles match your search.</p>

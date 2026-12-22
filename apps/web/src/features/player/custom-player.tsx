@@ -972,7 +972,7 @@ export function CustomPlayer({
       {dragActive && <div className={styles.dropOverlay}>Drop .vtt or .srt subtitle file</div>}
       {(buffering || remuxSeekTarget !== null) && (
         <div className={styles.bufferLoader}>
-          <SegmentLoader size="md" label={remuxSeekTarget !== null ? `Seeking to ${formatTime(remuxSeekTarget)}` : "Buffering"} />
+          <SegmentLoader size="md" variant="pulse" label={remuxSeekTarget !== null ? `Seeking to ${formatTime(remuxSeekTarget)}` : "Buffering"} />
           {remuxSeekTarget !== null && <span className={styles.seekStatus}>Seeking to {formatTime(remuxSeekTarget)}…</span>}
         </div>
       )}
@@ -994,7 +994,7 @@ export function CustomPlayer({
             </p>
 
             <div className={styles.resolvingLoader}>
-              <SegmentLoader size="md" label="Finding streams" />
+              <SegmentLoader size="md" variant="dual" label="Finding streams" />
             </div>
 
             {activeProviders.length > 0 && (
@@ -1376,7 +1376,7 @@ export function CustomPlayer({
                   <div className={styles.torrentPanel}>
                     {torrentBusy && (
                       <div className={styles.torrentLoading}>
-                        <SegmentLoader size="sm" label="Preparing torrent" />
+                        <SegmentLoader size="sm" variant="charge" label="Preparing torrent" />
                         <span>{torrentBusyLabel}…</span>
                       </div>
                     )}
@@ -1430,7 +1430,7 @@ export function CustomPlayer({
                         )}
                         {torrentSearchState === "loading" && (
                           <div className={styles.torrentLoading}>
-                            <SegmentLoader size="sm" label="Searching releases" />
+                            <SegmentLoader size="sm" variant="whip" label="Searching releases" />
                             <span>Searching Torrentio, StremThru, Comet, TPB and EZTV…</span>
                           </div>
                         )}

@@ -149,7 +149,7 @@ export function SeasonEpisodes({ titleId, titleName, titleYear, seasons }: Seaso
         </div>
       ) : episodes === null ? (
         <div className={styles.state} aria-label="Loading episodes">
-          <SegmentLoader size="md" label="Loading episodes" />
+          <SegmentLoader size="md" variant="whip" label="Loading episodes" />
         </div>
       ) : episodes.length === 0 ? (
         <p className={styles.state}>No episodes are listed for this season yet.</p>

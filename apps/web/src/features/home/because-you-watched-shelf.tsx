@@ -190,7 +190,7 @@ export function BecauseYouWatchedShelf({ fallbackSeeds, initialRelated = [] }: B
 
       {isLoading ? (
         <div style={{ display: "grid", placeItems: "center", minHeight: 210 }}>
-          <SegmentLoader size="md" label="Loading recommendations" />
+          <SegmentLoader size="md" variant="pulse" label="Loading recommendations" />
         </div>
       ) : items.length > 0 ? (
         <div key={activeId} className={styles.rail} ref={railRef} style={maskStyle} data-lenis-prevent-horizontal>
