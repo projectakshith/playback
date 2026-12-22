@@ -37,6 +37,7 @@ import {
   deleteTorrent,
   detectTorrentd,
   fetchTorrent,
+  fetchRemuxStatus,
   openTorrent,
   searchTorrentReleases,
   torrentStreamUrl,
@@ -163,8 +164,8 @@ export function CustomPlayer({
   const progressId = title.id;
   const savedProgress = useWatchProgress(progressId, episodeKey);
   const savedResume = savedProgress && savedProgress.currentTime > 5 ? savedProgress.currentTime : 0;
-  const [resumeAt, setResumeAt] = useState(0);
-  const startPosition = resumeAt > 0 ? resumeAt : savedResume;
+  const [resumeAt, setResumeAt] = useState<number | null>(null);
+  const startPosition = resumeAt ?? savedResume;
   const failedIdsRef = useRef<Set<string>>(new Set());
   const lastSubtitleIdRef = useRef("off");
   const handleSourceFailedRef = useRef<(reason: string) => void>(() => {});
@@ -180,6 +181,10 @@ export function CustomPlayer({
   const skipSegments = useMemo(() => plan?.skipSegments ?? [], [plan]);
   const [sourceIndex, setSourceIndex] = useState(0);
   const activeSource = sources[sourceIndex];
+  const isRemux = activeSource?.timelineOffsetSeconds !== undefined;
+  const timelineOffset = activeSource?.timelineOffsetSeconds ?? 0;
+  const expectedDuration = expectedRuntimeMinutes > 0 ? expectedRuntimeMinutes * 60 : 0;
+  const [resumePlaying, setResumePlaying] = useState(true);
   const embeddedSubs = useMemo<SubtitleTrack[]>(() => activeSource?.subtitles ?? [], [activeSource]);
 
   const {
@@ -195,7 +200,8 @@ export function CustomPlayer({
     streamError,
   } = useHlsPlayer(activeSource, {
     networkMode,
-    startPosition,
+    startPosition: isRemux ? 0 : startPosition,
+    autoPlay: resumePlaying,
     onSourceFailed: (reason) => handleSourceFailedRef.current(reason),
   });
 
@@ -237,7 +243,10 @@ export function CustomPlayer({
   const [torrentBusy, setTorrentBusy] = useState(false);
   const [torrentBusyLabel, setTorrentBusyLabel] = useState("Waiting for torrent metadata");
   const [torrentError, setTorrentError] = useState<string | null>(null);
-  const torrentCleanupRef = useRef<{ sessionId?: string; remuxId?: string }>({});
+  const torrentCleanupRef = useRef<{ sessionId?: string; remuxId?: string; hevc?: boolean }>({});
+  const remuxRequestRef = useRef<AbortController | null>(null);
+  const [remuxSeekTarget, setRemuxSeekTarget] = useState<number | null>(null);
+  const mountedRef = useRef(false);
 
   const subtitleStillAvailable =
     selectedSubtitleId === "off" ||
@@ -273,7 +282,8 @@ export function CustomPlayer({
     const current = sources[sourceIndex];
     if (!current) return;
     failedIdsRef.current.add(current.id);
-    setResumeAt(videoRef.current?.currentTime ?? 0);
+    setResumeAt((videoRef.current?.currentTime ?? 0) + timelineOffset);
+    setResumePlaying(true);
 
     const nextIndex = sources.findIndex(
       (source, index) => index !== sourceIndex && !failedIdsRef.current.has(source.id),
@@ -287,7 +297,7 @@ export function CustomPlayer({
     setAllFailed(null);
     setSourceIndex(nextIndex);
     showToast(`"${current.label}" failed (${reason}). Trying "${next.label}"…`);
-  }, [sources, sourceIndex, videoRef, showToast]);
+  }, [sources, sourceIndex, videoRef, showToast, timelineOffset]);
 
   useEffect(() => {
     handleSourceFailedRef.current = handleSourceFailed;
@@ -353,27 +363,53 @@ export function CustomPlayer({
     };
   }, [torrentSession?.id]);
 
+  useEffect(() => {
+    const id = torrentRemux?.id;
+    if (!id) return;
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const status = await fetchRemuxStatus(id);
+        if (!cancelled) setTorrentRemux(status);
+      } catch {
+        // The daemon may have stopped this session.
+      }
+    };
+    const timer = window.setInterval(() => void poll(), 1200);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [torrentRemux?.id]);
+
   // Stop local torrent/remux work when leaving the player.
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
+      remuxRequestRef.current?.abort();
       const cleanup = torrentCleanupRef.current;
+      torrentCleanupRef.current = {};
       if (cleanup.remuxId) void deleteRemux(cleanup.remuxId);
       if (cleanup.sessionId) void deleteTorrent(cleanup.sessionId);
     };
   }, []);
 
   const playTorrentRelease = useCallback(async (release: TorrentRelease) => {
-    if (torrentBusy) return;
+    if (torrentBusy || remuxRequestRef.current) return;
+    const switchPosition = Math.max(0, Math.min(
+      mediaReady ? (videoRef.current?.currentTime ?? 0) + timelineOffset : savedResume,
+      expectedDuration > 0 ? Math.max(0, expectedDuration - 1) : Infinity,
+    ));
     setTorrentBusy(true);
     setTorrentBusyLabel("Waiting for torrent metadata");
     setTorrentError(null);
     setTorrentSearchError(null);
+    const previous = torrentCleanupRef.current;
+    const controller = new AbortController();
+    remuxRequestRef.current = controller;
+    let openedSession: string | undefined;
     try {
-      const previous = torrentCleanupRef.current;
-      if (previous.remuxId) void deleteRemux(previous.remuxId);
-      if (previous.sessionId) void deleteTorrent(previous.sessionId);
-      torrentCleanupRef.current = {};
-
       const trackers = Array.from(new Set([
         ...(release.trackers ?? []),
         ...DEFAULT_TORRENT_TRACKERS,
@@ -384,44 +420,58 @@ export function CustomPlayer({
         title: release.filename,
         trackers,
       });
-      setTorrentSession(session);
+      openedSession = session.id;
+      if (controller.signal.aborted || !mountedRef.current) return;
       const selected = session.files.find((file) => file.index === session.selectedFile);
       const filename = selected?.name || release.filename || session.name;
       const summary = torrentReleaseSummary(release);
       const quality = release.resolution > 0 ? `${release.resolution}p` : "Torrent";
-
+      let remux: RemuxInfo | null = null;
+      let source: StreamSource;
       if (torrentDirectPlayable(filename, release)) {
-        const url = torrentStreamUrl(session.id, session.selectedFile);
-        torrentCleanupRef.current.sessionId = session.id;
-        setTorrentRemux(null);
-        setTorrentSource({
+        source = {
           id: `torrent-${session.id}`,
           label: `Torrent · ${summary} · direct`,
           type: "mp4",
-          url,
+          url: torrentStreamUrl(session.id, session.selectedFile),
           quality,
-        });
+        };
       } else {
         setTorrentBusyLabel("Starting local ffmpeg remux");
         showToast("Preparing browser remux with local ffmpeg…");
-        const remux = await createRemux({
+        remux = await createRemux({
           torrentId: session.id,
           fileIdx: session.selectedFile,
           hevc: release.hevc,
-        });
-        setTorrentRemux(remux);
-        torrentCleanupRef.current = { sessionId: session.id, remuxId: remux.id };
-        setTorrentSource({
-          id: `torrent-${session.id}`,
+          startSeconds: switchPosition,
+        }, undefined, controller.signal);
+        if (controller.signal.aborted || !mountedRef.current) {
+          void deleteRemux(remux.id);
+          return;
+        }
+        source = {
+          id: `torrent-${session.id}-${remux.id}`,
           label: `Torrent · ${summary} · remux`,
           type: "hls",
           url: remux.url,
           quality,
           skipRuntimeCheck: true,
-        });
+          timelineOffsetSeconds: remux.startSeconds,
+        };
       }
-      const switchPosition = videoRef.current?.currentTime ?? 0;
-      if (switchPosition > 2) setResumeAt(switchPosition);
+      torrentCleanupRef.current = { sessionId: session.id, remuxId: remux?.id, hevc: release.hevc };
+      setTorrentSession(session);
+      setTorrentRemux(remux);
+      setTorrentSource(source);
+      setResumePlaying(true);
+      openedSession = undefined;
+      if (previous.remuxId && previous.remuxId !== remux?.id) void deleteRemux(previous.remuxId);
+      if (previous.sessionId && previous.sessionId !== session.id) void deleteTorrent(previous.sessionId);
+      pendingSeekRef.current = null;
+      setResumeAt(switchPosition);
+      setCurrentTime(switchPosition);
+      setBuffered(switchPosition);
+      setMediaReady(false);
       failedIdsRef.current.clear();
       setAllFailed(null);
       setSourceIndex(0);
@@ -429,22 +479,77 @@ export function CustomPlayer({
       setSettingsPage("root");
       showToast(`Playing local torrent · ${release.filename}`);
     } catch (err) {
+      if (controller.signal.aborted) return;
       const message = err instanceof Error ? err.message : "Could not open torrent";
       setTorrentError(message);
       showToast(`Torrent failed · ${message}`);
     } finally {
-      setTorrentBusy(false);
+      if (openedSession && openedSession !== torrentCleanupRef.current.sessionId) void deleteTorrent(openedSession);
+      if (remuxRequestRef.current === controller) remuxRequestRef.current = null;
+      if (mountedRef.current) setTorrentBusy(false);
     }
-  }, [torrentBusy, videoRef, showToast]);
+  }, [torrentBusy, videoRef, showToast, mediaReady, savedResume, timelineOffset, expectedDuration]);
+
+  const torrentFileIndex = torrentSession?.selectedFile;
+  const restartRemux = useCallback(async (target: number, playAfterSeek?: boolean) => {
+    const previous = torrentCleanupRef.current;
+    if (!previous.sessionId || !previous.remuxId || !torrentSource || remuxRequestRef.current) return;
+    const controller = new AbortController();
+    remuxRequestRef.current = controller;
+    const video = videoRef.current;
+    const wasPlaying = video && !video.paused;
+    video?.pause();
+    setRemuxSeekTarget(target);
+    try {
+      const remux = await createRemux({
+        torrentId: previous.sessionId,
+        fileIdx: torrentFileIndex,
+        hevc: previous.hevc,
+        startSeconds: target,
+      }, undefined, controller.signal);
+      if (controller.signal.aborted || !mountedRef.current || torrentCleanupRef.current.remuxId !== previous.remuxId) {
+        void deleteRemux(remux.id);
+        return;
+      }
+      torrentCleanupRef.current = { ...previous, remuxId: remux.id };
+      setTorrentRemux(remux);
+      setResumePlaying(playAfterSeek ?? Boolean(wasPlaying));
+      setTorrentSource({ ...torrentSource, id: `torrent-${remux.torrentId}-${remux.id}`, url: remux.url, timelineOffsetSeconds: remux.startSeconds });
+      setResumeAt(remux.startSeconds);
+      setCurrentTime(remux.startSeconds);
+      setBuffered(remux.startSeconds);
+      setMediaReady(false);
+      setBuffering(true);
+      pendingSeekRef.current = null;
+      setAllFailed(null);
+      setSourceIndex(0);
+      void deleteRemux(previous.remuxId);
+    } catch (err) {
+      if (!controller.signal.aborted) {
+        showToast(`Seek failed · ${err instanceof Error ? err.message : "Could not start remux"}`);
+        if (wasPlaying) void video?.play().catch(() => {});
+      }
+    } finally {
+      if (remuxRequestRef.current === controller) remuxRequestRef.current = null;
+      if (mountedRef.current) setRemuxSeekTarget(null);
+    }
+  }, [torrentFileIndex, torrentSource, showToast, videoRef]);
 
   const selectSource = useCallback((index: number) => {
     const source = sources[index];
-    if (!source) return;
-    setResumeAt(videoRef.current?.currentTime ?? 0);
+    if (!source || index === sourceIndex || remuxRequestRef.current) return;
+    const position = (videoRef.current?.currentTime ?? 0) + timelineOffset;
+    if (source.timelineOffsetSeconds !== undefined) {
+      void restartRemux(position, true);
+      return;
+    }
+    setResumeAt(position);
+    setResumePlaying(true);
     failedIdsRef.current.delete(source.id);
     setAllFailed(null);
+    setMediaReady(false);
     setSourceIndex(index);
-  }, [sources, videoRef]);
+  }, [sources, sourceIndex, videoRef, timelineOffset, restartRemux]);
 
   const chooseSubtitle = useCallback((id: string) => {
     setSelectedSubtitleId(id);
@@ -529,35 +634,43 @@ export function CustomPlayer({
 
   const togglePlay = useCallback(() => {
     const video = videoRef.current;
-    if (!video || !activeSource) return;
+    if (!video || !activeSource || remuxRequestRef.current) return;
     if (video.paused) {
-      // Source switches and cleanup can abort a pending play(); swallow that
-      // AbortError instead of letting it surface as an unhandled rejection.
-      void video.play().catch(() => {});
+      if (isRemux && torrentRemux && video.currentTime < torrentRemux.retainedStart) {
+        void restartRemux(timelineOffset + video.currentTime, true);
+      } else {
+        void video.play().catch(() => {});
+      }
     } else {
       video.pause();
     }
     wakeControls();
-  }, [videoRef, wakeControls, activeSource]);
+  }, [videoRef, wakeControls, activeSource, isRemux, torrentRemux, restartRemux, timelineOffset]);
 
   const commitSeek = useCallback((target: number) => {
     const video = videoRef.current;
-    const cap = video && Number.isFinite(video.duration) && video.duration > 0 ? video.duration : target;
-    const clamped = Math.max(0, Math.min(cap, target));
-    pendingSeekRef.current = clamped;
-    setCurrentTime(clamped);
-    if (video) {
-      video.currentTime = clamped;
+    if (!video || remuxRequestRef.current) return;
+    const localDuration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
+    const cap = isRemux ? (expectedDuration || Math.max(duration, timelineOffset + localDuration)) : localDuration;
+    const clamped = Math.max(0, Math.min(target, cap > 0 ? Math.max(0, cap - 0.05) : target));
+    const localTarget = clamped - timelineOffset;
+    if (isRemux && (!torrentRemux || localTarget < torrentRemux.retainedStart ||
+      localTarget >= Math.min(torrentRemux.generatedEnd, localDuration))) {
+      void restartRemux(clamped);
+    } else {
+      pendingSeekRef.current = clamped;
+      setCurrentTime(clamped);
+      video.currentTime = localTarget;
     }
     wakeControls();
-  }, [videoRef, wakeControls]);
+  }, [videoRef, wakeControls, isRemux, expectedDuration, duration, timelineOffset, torrentRemux, restartRemux]);
 
   const seekBy = useCallback((delta: number) => {
     const video = videoRef.current;
     if (!video || !activeSource) return;
-    const base = pendingSeekRef.current ?? video.currentTime;
+    const base = pendingSeekRef.current ?? (timelineOffset + video.currentTime);
     commitSeek(base + delta);
-  }, [videoRef, activeSource, commitSeek]);
+  }, [videoRef, activeSource, commitSeek, timelineOffset]);
 
   const toggleMute = useCallback(() => {
     const video = videoRef.current;
@@ -708,11 +821,12 @@ export function CustomPlayer({
     };
   }, [customSub]);
 
-  const showSavedPosition = !mediaReady && savedProgress !== null;
-  const displayTime = scrubTime !== null ? scrubTime : showSavedPosition ? savedResume : currentTime;
-  const displayDuration = showSavedPosition && savedProgress ? savedProgress.duration : duration;
-  const progress = displayDuration > 0 ? (displayTime / displayDuration) * 100 : 0;
-  const bufferPct = displayDuration > 0 ? (buffered / displayDuration) * 100 : 0;
+  const showSavedPosition = !isRemux && !mediaReady && savedProgress !== null;
+  const displayDuration = isRemux && expectedDuration > 0 ? expectedDuration : showSavedPosition && savedProgress ? savedProgress.duration : duration;
+  const rawDisplayTime = remuxSeekTarget ?? scrubTime ?? (showSavedPosition ? savedResume : currentTime);
+  const displayTime = displayDuration > 0 ? Math.min(rawDisplayTime, displayDuration) : rawDisplayTime;
+  const progress = displayDuration > 0 ? Math.min(100, (displayTime / displayDuration) * 100) : 0;
+  const bufferPct = displayDuration > 0 ? Math.min(100, (buffered / displayDuration) * 100) : 0;
   const eyebrow = `${title.kind === "movie" ? "MOVIE" : "SERIES"}${title.year > 0 ? ` · ${title.year}` : ""}`;
   const bannerError = allFailed ? null : streamError;
   const showBandwidthChip = profile.lowBandwidth || networkMode === "saver";
@@ -778,16 +892,23 @@ export function CustomPlayer({
         }}
         onTimeUpdate={(e) => {
           const v = e.currentTarget;
-          if (pendingSeekRef.current !== null && Math.abs(v.currentTime - pendingSeekRef.current) > 1.5) {
+          if (remuxSeekTarget !== null) return;
+          const logicalTime = v.currentTime + timelineOffset;
+          if (pendingSeekRef.current !== null && Math.abs(logicalTime - pendingSeekRef.current) > 1.5) {
             return;
           }
           if (pendingSeekRef.current !== null) {
             pendingSeekRef.current = null;
           }
-          setCurrentTime(v.currentTime);
+          setCurrentTime(isRemux && expectedDuration > 0 ? Math.min(logicalTime, expectedDuration) : logicalTime);
           if (v.buffered.length > 0) {
-            setBuffered(v.buffered.end(v.buffered.length - 1));
+            setBuffered(timelineOffset + v.buffered.end(v.buffered.length - 1));
           }
+        }}
+        onDurationChange={(e) => {
+          const localDuration = e.currentTarget.duration;
+          if (isRemux && expectedDuration > 0) setDuration(expectedDuration);
+          else if (Number.isFinite(localDuration) && localDuration > 0) setDuration(timelineOffset + localDuration);
         }}
         onLoadedMetadata={(e) => {
           const v = e.currentTarget;
@@ -798,8 +919,13 @@ export function CustomPlayer({
               return;
             }
           }
-          setDuration(v.duration);
-          if (startPosition > 2 && Number.isFinite(v.duration)) {
+          if (isRemux) {
+            setDuration(expectedDuration || (Number.isFinite(v.duration) ? timelineOffset + v.duration : timelineOffset));
+            setCurrentTime(timelineOffset);
+          } else if (Number.isFinite(v.duration)) {
+            setDuration(v.duration);
+          }
+          if (!isRemux && startPosition > 2 && Number.isFinite(v.duration)) {
             setCurrentTime(Math.min(startPosition, Math.max(0, v.duration - 1)));
           }
           setMediaReady(true);
@@ -816,7 +942,18 @@ export function CustomPlayer({
         ))}
         {customSub && (
           <track
-            key={customSub.url}
+            key={`${customSub.url}-${timelineOffset}`}
+            onLoad={(event) => {
+              if (timelineOffset === 0) return;
+              const track = event.currentTarget.track;
+              for (const cue of Array.from(track.cues ?? [])) {
+                if (cue.endTime <= timelineOffset) track.removeCue(cue);
+                else {
+                  cue.startTime = Math.max(0, cue.startTime - timelineOffset);
+                  cue.endTime -= timelineOffset;
+                }
+              }
+            }}
             kind="subtitles"
             label={customSub.label}
             srcLang={customSub.language}
@@ -828,9 +965,10 @@ export function CustomPlayer({
       <input ref={fileInputRef} type="file" accept=".vtt,.srt" hidden onChange={handleFileInput} />
 
       {dragActive && <div className={styles.dropOverlay}>Drop .vtt or .srt subtitle file</div>}
-      {buffering && (
+      {(buffering || remuxSeekTarget !== null) && (
         <div className={styles.bufferLoader}>
-          <SegmentLoader size="md" label="Buffering" />
+          <SegmentLoader size="md" label={remuxSeekTarget !== null ? `Seeking to ${formatTime(remuxSeekTarget)}` : "Buffering"} />
+          {remuxSeekTarget !== null && <span className={styles.seekStatus}>Seeking to {formatTime(remuxSeekTarget)}…</span>}
         </div>
       )}
       {bannerError && <div className={styles.errorBanner}>{bannerError}</div>}
@@ -990,7 +1128,7 @@ export function CustomPlayer({
       )}
 
       {/* Center play trigger while paused */}
-      {sources.length > 0 && !allFailed && !playing && !buffering && (
+      {sources.length > 0 && !allFailed && !playing && !buffering && remuxSeekTarget === null && (
         <button type="button" className={styles.centerPlay} onClick={togglePlay} aria-label="Play">
           <Play size={30} fill="currentColor" aria-hidden />
         </button>

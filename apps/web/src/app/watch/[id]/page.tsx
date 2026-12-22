@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { fetchTitleDetail } from "@/features/catalog/api";
+import { fetchSeasonEpisodes, fetchTitleDetail } from "@/features/catalog/api";
 import { PlayerView } from "@/features/player/player-view";
 
 export const metadata: Metadata = { title: "Watch | Playback" };
@@ -21,13 +21,18 @@ export default async function WatchPage({ params, searchParams }: WatchPageProps
   if (!detail) notFound();
   const season = parsePositive(query.season, 1);
   const episode = parsePositive(query.episode, 1);
+  let runtimeMinutes = detail.details?.runtimeMinutes ?? 0;
+  if (detail.title.kind === "series" && !id.startsWith("anime-")) {
+    const episodes = await fetchSeasonEpisodes(id, season, AbortSignal.timeout(4000)).catch(() => []);
+    runtimeMinutes = episodes.find((item) => item.episodeNumber === episode)?.runtimeMinutes ?? runtimeMinutes;
+  }
   return (
     <PlayerView
       title={detail.title}
       related={detail.related.slice(0, 4)}
       season={season}
       episode={episode}
-      runtimeMinutes={detail.details?.runtimeMinutes ?? 0}
+      runtimeMinutes={runtimeMinutes}
     />
   );
 }

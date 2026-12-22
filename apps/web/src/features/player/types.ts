@@ -17,6 +17,8 @@ export interface StreamSource {
   demo?: boolean;
   /** Growing HLS event playlists (local torrent remux) report a short initial duration. */
   skipRuntimeCheck?: boolean;
+  /** Absolute title time represented by local time zero in a remux session. */
+  timelineOffsetSeconds?: number;
 }
 
 export interface SkipSegment {

@@ -722,6 +722,14 @@
   pointer-events: none;
 }
 
+.seekStatus {
+  display: block;
+  margin-top: 12px;
+  color: white;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
 .resolvingLoader {
   margin: 12px 0 6px;
 }

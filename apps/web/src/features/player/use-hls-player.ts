@@ -9,6 +9,7 @@ interface UseHlsPlayerOptions {
   networkMode?: NetworkMode;
   /** Resume position in seconds applied once the new source has metadata. */
   startPosition?: number;
+  autoPlay?: boolean;
   /** Called after retries are exhausted for the active source. */
   onSourceFailed?: (reason: string) => void;
 }
@@ -74,12 +75,14 @@ export function useHlsPlayer(source: StreamSource | undefined, options: UseHlsPl
   const hlsRef = useRef<Hls | null>(null);
   const onSourceFailedRef = useRef(options.onSourceFailed);
   const startPositionRef = useRef(options.startPosition ?? 0);
+  const autoPlayRef = useRef(options.autoPlay ?? true);
   const networkModeRef = useRef<NetworkMode>(options.networkMode ?? "auto");
   const preferredAudioLangRef = useRef<string | null>(null);
 
   useEffect(() => {
     onSourceFailedRef.current = options.onSourceFailed;
     startPositionRef.current = options.startPosition ?? 0;
+    autoPlayRef.current = options.autoPlay ?? true;
     networkModeRef.current = options.networkMode ?? "auto";
   });
 
@@ -94,6 +97,7 @@ export function useHlsPlayer(source: StreamSource | undefined, options: UseHlsPl
 
   const sourceUrl = source?.url;
   const sourceType = source?.type;
+  const isRemux = source?.timelineOffsetSeconds !== undefined;
 
   useEffect(() => {
     const video = videoRef.current;
@@ -164,6 +168,7 @@ export function useHlsPlayer(source: StreamSource | undefined, options: UseHlsPl
 
     // Resume at the position preserved across source/server switches.
     const applyStartPosition = () => {
+      if (isRemux) return;
       const target = startPositionRef.current;
       if (!Number.isFinite(target) || target <= 2) return;
       const duration = Number.isFinite(video.duration) ? video.duration : 0;
@@ -172,6 +177,7 @@ export function useHlsPlayer(source: StreamSource | undefined, options: UseHlsPl
     video.addEventListener("loadedmetadata", applyStartPosition);
 
     const tryAutoplay = () => {
+      if (!autoPlayRef.current) return;
       // Never force mute. If the browser blocks unmuted autoplay, stay paused
       // and let the user press play with a real user gesture.
       void video.play().catch(() => {});
@@ -185,7 +191,7 @@ export function useHlsPlayer(source: StreamSource | undefined, options: UseHlsPl
         capLevelToPlayerSize: true,
         // Local torrent remux playlists are EVENT (growing) until ffmpeg ends;
         // start them at 0 instead of hls.js's default live-edge sync position.
-        startPosition: source?.skipRuntimeCheck ? 0 : -1,
+        startPosition: isRemux ? 0 : -1,
         backBufferLength: initialProfile.backBufferLength,
         maxBufferLength: initialProfile.maxBufferLength,
         maxMaxBufferLength: initialProfile.maxMaxBufferLength,
@@ -331,7 +337,7 @@ export function useHlsPlayer(source: StreamSource | undefined, options: UseHlsPl
       video.removeAttribute("src");
       video.load();
     };
-  }, [sourceUrl, sourceType]);
+  }, [sourceUrl, sourceType, isRemux]);
 
   // Apply bandwidth mode changes live without recreating the player.
   useEffect(() => {

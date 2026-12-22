@@ -59,6 +59,11 @@ export interface RemuxInfo {
   torrentId: string;
   fileIdx: number;
   url: string;
+  startSeconds: number;
+  retainedStart: number;
+  generatedEnd: number;
+  finished: boolean;
+  bytes: number;
 }
 
 export interface OpenTorrentInput {
@@ -212,16 +217,27 @@ export function torrentStreamUrl(id: string, fileIdx: number, baseUrl = getTorre
 }
 
 export async function createRemux(
-  input: { torrentId: string; fileIdx?: number; hevc?: boolean },
+  input: { torrentId: string; fileIdx?: number; hevc?: boolean; startSeconds?: number },
   baseUrl = getTorrentdUrl(),
+  signal?: AbortSignal,
 ): Promise<RemuxInfo> {
   const res = await fetch(`${baseUrl}/remux`, {
     method: "POST",
     headers: torrentdHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify(input),
+    signal,
   });
   const data = (await res.json()) as { ok?: boolean; remux?: RemuxInfo; error?: string };
   if (!res.ok || !data.ok || !data.remux) throw new Error(data.error || `torrentd remux failed (${res.status})`);
+  return data.remux;
+}
+
+export async function fetchRemuxStatus(id: string, baseUrl = getTorrentdUrl()): Promise<RemuxInfo> {
+  const res = await fetch(`${baseUrl}/remux/${encodeURIComponent(id)}/status`, {
+    headers: torrentdHeaders(),
+  });
+  const data = (await res.json()) as { ok?: boolean; remux?: RemuxInfo; error?: string };
+  if (!res.ok || !data.ok || !data.remux) throw new Error(data.error || `torrentd remux status failed (${res.status})`);
   return data.remux;
 }
 
