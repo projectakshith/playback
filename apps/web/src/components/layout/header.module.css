@@ -2,9 +2,10 @@
   position: sticky;
   z-index: 20;
   top: 0;
-  background: #0c0d11e0;
-  backdrop-filter: blur(22px);
-  border-bottom: 1px solid #ffffff0e;
+  background: linear-gradient(180deg, #0b0c10f2 0%, #0b0c10bf 58%, transparent 100%);
+  backdrop-filter: blur(18px);
+  -webkit-mask-image: linear-gradient(180deg, #000 72%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 72%, transparent 100%);
 }
 
 .overlay {
@@ -12,7 +13,8 @@
   inset: 0 0 auto;
   background: linear-gradient(180deg, #090a0cb8 0%, #090a0c44 58%, transparent 100%);
   backdrop-filter: none;
-  border-bottom: 0;
+  -webkit-mask-image: none;
+  mask-image: none;
 }
 
 .inner {

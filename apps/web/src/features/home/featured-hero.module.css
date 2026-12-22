@@ -14,8 +14,9 @@
   inset: 0;
   z-index: -2;
   background:
-    linear-gradient(180deg, #090a0b9c, #090a0b00 26%),
-    linear-gradient(0deg, var(--background) 0%, #0c0d11df 10%, #0c0d1175 34%, #0c0d1110 56%, transparent 73%);
+    linear-gradient(180deg, #090a0b9e 0%, #090a0b28 16%, transparent 32%),
+    radial-gradient(ellipse 90% 42% at 50% 100%, #0c0d11 0%, #0c0d11cc 42%, transparent 82%),
+    linear-gradient(0deg, #0c0d11 0%, #0c0d11f2 8%, #0c0d11a8 22%, #0c0d1140 42%, #0c0d1112 60%, transparent 78%);
 }
 
 .stage {

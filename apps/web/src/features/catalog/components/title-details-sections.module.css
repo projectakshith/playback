@@ -11,8 +11,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(260px, 0.65fr);
   gap: clamp(28px, 5vw, 72px);
-  padding-top: 26px;
-  border-top: 1px solid #ffffff12;
+  padding-top: 22px;
 }
 
 .overviewLead {
@@ -98,6 +97,14 @@
   font-style: italic;
   color: #e4e4e7b8;
   letter-spacing: -0.01em;
+}
+
+.overviewText {
+  margin: -8px 0 0;
+  font-size: 14.5px;
+  line-height: 1.72;
+  color: #d4d4d8cc;
+  max-width: 640px;
 }
 
 .crewGrid {
