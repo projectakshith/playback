@@ -73,7 +73,46 @@ export function FeaturedHero({ titles }: { titles: MediaTitle[] }) {
     if (scrollHint) scrollTimeline.to(scrollHint, { y: 12, opacity: 0 }, 0);
   }, { scope: hero });
 
-  // Calm, dreamy optical melt for the title logo.
+  // Smoothed cursor-linked parallax separating the backdrop and title logo.
+  useGSAP(() => {
+    if (!hero.current || prefersReducedMotion()) return;
+    if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+
+    const backdropCursor = hero.current.querySelector<HTMLElement>("[data-backdrop-cursor]");
+    const logoCursor = hero.current.querySelector<HTMLElement>("[data-logo-cursor]");
+    if (!backdropCursor || !logoCursor) return;
+
+    gsap.set(backdropCursor, { scale: 1.045 });
+    const backdropX = gsap.quickTo(backdropCursor, "x", { duration: 1.5, ease: "power2.out" });
+    const backdropY = gsap.quickTo(backdropCursor, "y", { duration: 1.5, ease: "power2.out" });
+    const logoX = gsap.quickTo(logoCursor, "x", { duration: 1.3, ease: "power2.out" });
+    const logoY = gsap.quickTo(logoCursor, "y", { duration: 1.3, ease: "power2.out" });
+
+    const onMove = (event: globalThis.PointerEvent) => {
+      const nx = event.clientX / window.innerWidth - 0.5;
+      const ny = event.clientY / window.innerHeight - 0.5;
+      backdropX(-nx * 24);
+      backdropY(-ny * 14);
+      logoX(nx * 14);
+      logoY(ny * 8);
+    };
+
+    const onLeave = () => {
+      backdropX(0);
+      backdropY(0);
+      logoX(0);
+      logoY(0);
+    };
+
+    window.addEventListener("pointermove", onMove, { passive: true });
+    document.addEventListener("pointerleave", onLeave);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      document.removeEventListener("pointerleave", onLeave);
+    };
+  }, { scope: hero });
+
+  // Depth-push optical dissolve for the title logo.
   useGSAP(() => {
     const logos = Array.from(stage.current?.querySelectorAll<HTMLElement>("[data-reveal-logo]") ?? []);
     const incoming = logos[activeIndex];
@@ -94,22 +133,22 @@ export function FeaturedHero({ titles }: { titles: MediaTitle[] }) {
       return;
     }
 
-    const direction = activeIndex > previous ? 1 : -1;
     const outgoing = logos.filter(
       (logo) => logo !== incoming && Number(gsap.getProperty(logo, "opacity")) > 0.01,
     );
 
     if (Number(gsap.getProperty(incoming, "opacity")) <= 0.01) {
-      gsap.set(incoming, { x: direction * 26, y: 0, scale: 1, opacity: 0, filter: "blur(7px)" });
+      gsap.set(incoming, { x: 0, y: 12, scale: 0.88, opacity: 0, filter: "blur(10px)" });
     }
 
     const timeline = gsap.timeline();
     if (outgoing.length) {
       timeline.to(outgoing, {
         opacity: 0,
-        x: -direction * 26,
-        filter: "blur(7px)",
-        duration: sceneDuration * 0.56,
+        y: -10,
+        scale: 1.12,
+        filter: "blur(10px)",
+        duration: sceneDuration * 0.68,
         ease: crossfadeEase,
         overwrite: "auto",
       }, 0);
@@ -121,11 +160,11 @@ export function FeaturedHero({ titles }: { titles: MediaTitle[] }) {
       y: 0,
       scale: 1,
       filter: "blur(0px)",
-      duration: sceneDuration * 0.78,
+      duration: sceneDuration * 0.92,
       ease: motionEase,
       overwrite: "auto",
       clearProps: "filter",
-    }, sceneDuration * 0.2);
+    }, sceneDuration * 0.22);
   }, { scope: stage, dependencies: [activeIndex] });
 
   return (
@@ -141,7 +180,7 @@ export function FeaturedHero({ titles }: { titles: MediaTitle[] }) {
       <CinematicBackdrop titles={titles} activeIndex={activeIndex} />
       <div className={styles.shade} aria-hidden="true" />
       <div className={styles.stage} ref={stage} data-hero-stage>
-        <div className={styles.titleGroup}>
+        <div className={styles.titleGroup} data-logo-cursor>
           {titles.map((title, index) => (
             <Link
               key={title.id}
