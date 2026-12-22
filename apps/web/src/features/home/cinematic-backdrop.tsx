@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import type { MediaTitle } from "@/features/catalog/types";
+import { adaptTMDBImage, useSlowConnection } from "@/features/catalog/image-url";
 import { crossfadeEase, gsap, motionEase, prefersReducedMotion, useGSAP } from "@/components/motion/gsap";
 import { sceneDuration } from "@/components/motion/tokens";
 import styles from "./cinematic-backdrop.module.css";
@@ -28,12 +29,31 @@ export function CinematicBackdrop({ titles, activeIndex, onActiveReady }: Cinema
   const zCounter = useRef(1);
   const [loadedIds, setLoadedIds] = useState<Record<string, boolean>>({});
   const [primedNext, setPrimedNext] = useState(false);
+  const slowNet = useSlowConnection();
 
   const markLoaded = useCallback((id: string, index: number) => {
     setLoadedIds((prev) => (prev[id] ? prev : { ...prev, [id]: true }));
     if (index === 0) setPrimedNext(true);
     if (index === activeIndex) onActiveReady?.(index);
   }, [activeIndex, onActiveReady]);
+
+  // Pause ambient Ken Burns drift whenever the hero is scrolled off-screen.
+  useEffect(() => {
+    const node = root.current;
+    if (!node || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          ambientTween.current?.resume();
+        } else {
+          ambientTween.current?.pause();
+        }
+      },
+      { threshold: 0.05 },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
 
   // If slide 0 finishes from cache or takes too long, allow next-slide prefetch shortly after mount.
   useEffect(() => {
@@ -155,7 +175,8 @@ export function CinematicBackdrop({ titles, activeIndex, onActiveReady }: Cinema
             const isActive = index === activeIndex;
             const isNext = primedNext && index === nextIndex;
             const isLoaded = Boolean(loadedIds[title.id]);
-            const heroSrc = title.images?.hero || title.backdrop || title.artwork || "";
+            const rawHeroSrc = title.images?.hero || title.backdrop || title.artwork || "";
+            const heroSrc = adaptTMDBImage(rawHeroSrc, "hero", slowNet);
             const shouldMount = Boolean(heroSrc) && (isActive || isNext || isLoaded);
 
             return (

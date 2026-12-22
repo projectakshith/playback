@@ -4,6 +4,7 @@ import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowUpRight, Film, Star } from "lucide-react";
+import { adaptTMDBImage, useSlowConnection } from "../image-url";
 import type { MediaTitle } from "../types";
 import styles from "./media-card.module.css";
 
@@ -14,9 +15,11 @@ interface MediaCardProps {
 }
 
 export function MediaCard({ title, variant = "landscape", rank }: MediaCardProps) {
+  const slowNet = useSlowConnection();
   const posterSrc = title.images?.poster || title.poster || "";
   const backdropSrc = title.images?.backdrop || title.artwork || "";
-  const imageSrc = variant === "poster" ? (posterSrc || backdropSrc) : (backdropSrc || posterSrc);
+  const rawImageSrc = variant === "poster" ? (posterSrc || backdropSrc) : (backdropSrc || posterSrc);
+  const imageSrc = adaptTMDBImage(rawImageSrc, variant === "poster" ? "poster" : "backdrop", slowNet);
   const isPoster = variant === "poster" && Boolean(posterSrc);
   const rating = title.voteAverage && title.voteAverage > 0 ? title.voteAverage.toFixed(1) : null;
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null);

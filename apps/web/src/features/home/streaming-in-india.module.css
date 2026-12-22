@@ -1,6 +1,8 @@
 .section {
   margin-bottom: 52px;
   scroll-margin-top: 90px;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 240px;
 }
 
 .header {

@@ -1,5 +1,8 @@
+import { Suspense } from "react";
+import { SegmentLoader } from "@/components/ui/segment-loader";
 import { fetchAnime, fetchHomeFeed, fetchTitleDetail } from "@/features/catalog/api";
 import { MediaShelf } from "@/features/catalog/components/media-shelf";
+import type { MediaTitle } from "@/features/catalog/types";
 import { BecauseYouWatchedShelf } from "@/features/home/because-you-watched-shelf";
 import { ContinueWatchingShelf } from "@/features/home/continue-watching-shelf";
 import { FeaturedHero } from "@/features/home/featured-hero";
@@ -35,14 +38,44 @@ const indiaLabels: Record<string, string> = {
   "punjabi-cinema": "Punjabi",
 };
 
+async function DeferredRecommendations({ fallbackSeeds }: { fallbackSeeds: MediaTitle[] }) {
+  const initialSeedDetail = fallbackSeeds[0] ? await fetchTitleDetail(fallbackSeeds[0].id) : null;
+  return (
+    <BecauseYouWatchedShelf
+      fallbackSeeds={fallbackSeeds}
+      initialRelated={initialSeedDetail?.related ?? []}
+    />
+  );
+}
+
+async function DeferredAnimeShelf() {
+  const anime = await fetchAnime();
+  if (!anime.length) return null;
+  return (
+    <MediaShelf
+      id="anime"
+      heading="Anime"
+      titles={anime.slice(0, 14)}
+      href="/anime"
+      variant="poster"
+    />
+  );
+}
+
+function ShelfFallback() {
+  return (
+    <div style={{ display: "grid", placeItems: "center", minHeight: 220, marginBottom: 40 }}>
+      <SegmentLoader size="sm" label="Loading shelf" />
+    </div>
+  );
+}
+
 export default async function HomePage() {
-  const [home, anime] = await Promise.all([fetchHomeFeed(), fetchAnime()]);
+  const home = await fetchHomeFeed();
 
   const recSeeds = [...home.hero, ...home.top].filter(
     (item, idx, arr) => arr.findIndex((other) => other.id === item.id) === idx,
   ).slice(0, 8);
-
-  const initialSeedDetail = recSeeds[0] ? await fetchTitleDetail(recSeeds[0].id) : null;
 
   const providerLogoMap = new Map<string, string>();
   const providerOrder: string[] = [];
@@ -99,10 +132,9 @@ export default async function HomePage() {
 
         <StreamingInIndia platforms={platformTiles} />
 
-        <BecauseYouWatchedShelf
-          fallbackSeeds={recSeeds}
-          initialRelated={initialSeedDetail?.related ?? []}
-        />
+        <Suspense fallback={<ShelfFallback />}>
+          <DeferredRecommendations fallbackSeeds={recSeeds} />
+        </Suspense>
 
         {home.top.length > 0 && (
           <MediaShelf id="top-10" heading="Top 10 today" titles={home.top} variant="ranked" />
@@ -115,15 +147,9 @@ export default async function HomePage() {
           variant="poster"
         />
 
-        {anime.length > 0 && (
-          <MediaShelf
-            id="anime"
-            heading="Anime"
-            titles={anime.slice(0, 14)}
-            href="/anime"
-            variant="poster"
-          />
-        )}
+        <Suspense fallback={<ShelfFallback />}>
+          <DeferredAnimeShelf />
+        </Suspense>
 
         {coreShelves.map((shelf, index) => (
           <MediaShelf
