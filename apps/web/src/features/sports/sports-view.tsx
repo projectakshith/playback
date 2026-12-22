@@ -1,7 +1,5 @@
 "use client";
 
-/* eslint-disable @next/next/no-img-element */
-
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Image from "next/image";
 import { ChevronLeft, ChevronRight, Globe2, Play, RefreshCw, Search } from "lucide-react";
@@ -56,12 +54,21 @@ interface SportsResponse {
   warnings?: string[];
 }
 
-const CHANNEL_STEP = 20;
-const FIXTURE_STEP = 12;
+interface ParsedMatchMeta {
+  homeTeam?: string;
+  awayTeam?: string;
+  homeBadge?: string;
+  awayBadge?: string;
+  leagueBadge?: string;
+  tournament?: string;
+  channelName?: string;
+  time?: string;
+}
+
+const CHANNEL_STEP = 24;
+const FIXTURE_STEP = 18;
 const HERO_SLIDE_MS = 7000;
 
-// Curated ordering for the "Top sports channels" shelf so recognizable
-// networks lead the rail while the full catalog stays accessible below.
 const TOP_CHANNEL_HINTS = [
   "sky sports",
   "sky sport",
@@ -83,18 +90,89 @@ const TOP_CHANNEL_HINTS = [
   "golf",
 ];
 
-function TeamCrest({ src }: { src?: string }) {
+// Extract clean transparent network logo from nuviosports.xyz wrapper URLs.
+function extractChannelLogo(raw?: string): string | undefined {
+  if (!raw) return undefined;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.hostname.includes("nuviosports") && parsed.searchParams.has("url")) {
+      const inner = parsed.searchParams.get("url");
+      if (inner && /^https?:\/\//i.test(inner)) return inner;
+    }
+    return raw;
+  } catch {
+    return raw;
+  }
+}
+
+// Extract clean team crests and metadata from event fields or nuviosports wrapper params.
+function parseEventMeta(event: SportsEvent): ParsedMatchMeta {
+  const out: ParsedMatchMeta = {
+    homeTeam: event.homeTeam,
+    awayTeam: event.awayTeam,
+    homeBadge: event.homeLogo,
+    awayBadge: event.awayLogo,
+    tournament: event.tournament,
+    time: event.time,
+  };
+
+  const raw = event.background || event.poster;
+  if (raw) {
+    try {
+      const parsed = new URL(raw);
+      if (parsed.hostname.includes("nuviosports")) {
+        const sp = parsed.searchParams;
+        if (!out.homeTeam) out.homeTeam = sp.get("t1") || undefined;
+        if (!out.awayTeam) out.awayTeam = sp.get("t2") || undefined;
+        if (!out.homeBadge) out.homeBadge = sp.get("b1") || undefined;
+        if (!out.awayBadge) out.awayBadge = sp.get("b2") || undefined;
+        out.leagueBadge = sp.get("lb") || undefined;
+        if (!out.tournament) out.tournament = sp.get("lg") || undefined;
+        out.channelName = sp.get("ch") || undefined;
+        if (!out.time) out.time = sp.get("tm") || undefined;
+      }
+    } catch {
+      // Leave fallback values from event payload.
+    }
+  }
+
+  if ((!out.homeTeam || !out.awayTeam) && event.event.includes(" vs ")) {
+    const [left, right] = event.event.split(" vs ");
+    if (!out.homeTeam) out.homeTeam = left?.trim();
+    if (!out.awayTeam) out.awayTeam = right?.trim();
+  }
+
+  return out;
+}
+
+function teamInitials(name?: string): string {
+  if (!name) return "";
+  const words = name.replace(/[^A-Za-z0-9 ]/g, " ").split(/\s+/).filter(Boolean);
+  if (words.length === 0) return "";
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return `${words[0][0]}${words[1][0]}`.toUpperCase();
+}
+
+function CrestImage({ src, size, alt = "", fallbackText }: { src?: string; size: number; alt?: string; fallbackText?: string }) {
   const [failed, setFailed] = useState(false);
-  if (!src || failed) return null;
+  if (!src || failed) {
+    if (!fallbackText) return null;
+    return (
+      <span className={styles.crestFallback} style={{ width: size, height: size, fontSize: Math.max(10, Math.round(size * 0.34)) }} aria-hidden>
+        {fallbackText}
+      </span>
+    );
+  }
   return (
     <Image
       src={src}
-      alt=""
-      width={18}
-      height={18}
+      alt={alt}
+      width={size}
+      height={size}
       unoptimized
       loading="lazy"
       className={styles.crest}
+      style={{ width: size, height: size }}
       onError={() => setFailed(true)}
     />
   );
@@ -127,13 +205,6 @@ function liveSportsPlan(id: string, name: string, streams: string[]): PlaybackPl
   };
 }
 
-function channelInitials(name: string): string {
-  const words = name.replace(/[^A-Za-z0-9 ]/g, " ").split(/\s+/).filter(Boolean);
-  if (words.length === 0) return "TV";
-  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
-  return `${words[0][0]}${words[1][0]}`.toUpperCase();
-}
-
 function ChannelCard({
   channel,
   opening,
@@ -145,14 +216,16 @@ function ChannelCard({
   disabled: boolean;
   onOpen: () => void;
 }) {
-  const [imageFailed, setImageFailed] = useState(false);
-  const showImage = Boolean(channel.poster) && !imageFailed;
+  const [failed, setFailed] = useState(false);
+  const logoSrc = useMemo(() => extractChannelLogo(channel.poster), [channel.poster]);
+  const showLogo = Boolean(logoSrc) && !failed;
   const meta = opening
-    ? "Finding live stream…"
+    ? "Connecting…"
     : [
         channel.country ? channel.country.toUpperCase() : "",
         channel.languages && channel.languages.length > 0 ? channel.languages.slice(0, 2).join(", ") : "",
-      ].filter(Boolean).join(" · ") || (channel.source === "nuvio" ? "24/7 sports network" : "Live sports channel");
+      ].filter(Boolean).join(" · ") || "Live network";
+
   return (
     <button
       type="button"
@@ -161,30 +234,28 @@ function ChannelCard({
       aria-busy={opening || undefined}
       onClick={onOpen}
     >
-      <span className={styles.channelThumb}>
-        {showImage ? (
-          <img
-            src={channel.poster}
+      <span className={styles.channelTile}>
+        {showLogo && logoSrc ? (
+          <Image
+            src={logoSrc}
             alt=""
+            fill
+            unoptimized
             loading="lazy"
-            className={styles.channelImg}
-            onError={() => setImageFailed(true)}
+            sizes="196px"
+            className={styles.channelLogo}
+            onError={() => setFailed(true)}
           />
         ) : (
-          <span className={styles.channelFallback} aria-hidden>
-            {channelInitials(channel.name)}
+          <span className={styles.channelMonogram} aria-hidden>
+            {teamInitials(channel.name) || "TV"}
           </span>
         )}
-        <span className={styles.channelShade} aria-hidden />
-        <span className={styles.liveTag}>
-          <span className={styles.liveDot} aria-hidden />
-          LIVE
-        </span>
-        <span className={styles.channelHover} aria-hidden>
-          {opening ? <span className={styles.spinner} /> : <Play size={17} fill="currentColor" />}
+        <span className={styles.tilePlay} aria-hidden>
+          {opening ? <span className={styles.spinner} /> : <Play size={15} fill="currentColor" />}
         </span>
       </span>
-      <span className={styles.channelCardMeta}>
+      <span className={styles.cardMeta}>
         <strong>{channel.name}</strong>
         <em>{meta}</em>
       </span>
@@ -192,7 +263,7 @@ function ChannelCard({
   );
 }
 
-function EventPosterCard({
+function MatchCard({
   event,
   opening,
   disabled,
@@ -203,53 +274,52 @@ function EventPosterCard({
   disabled: boolean;
   onOpen: () => void;
 }) {
-  const [imageFailed, setImageFailed] = useState(false);
-  const art = event.background || event.poster;
-  const showImage = Boolean(art) && !imageFailed;
-  const live = (event.status ?? "").toLowerCase() === "live";
-  const meta = [event.category, event.tournament].filter(Boolean).join(" · ");
-  const status = live ? "LIVE" : event.time || "UPCOMING";
+  const meta = useMemo(() => parseEventMeta(event), [event]);
+  const isLive = (event.status ?? "").toLowerCase() === "live";
+  const hasMatchup = Boolean(meta.homeTeam && meta.awayTeam);
+  const subText = opening
+    ? "Finding stream…"
+    : [meta.tournament, meta.channelName || event.country].filter(Boolean).join(" · ") || event.category;
+
   return (
     <button
       type="button"
-      className={styles.eventCard}
+      className={styles.matchCard}
       disabled={disabled}
       aria-busy={opening || undefined}
       onClick={onOpen}
     >
-      <span className={styles.eventArt}>
-        {showImage ? (
-          <img
-            src={art}
-            alt=""
-            loading="lazy"
-            className={styles.eventImg}
-            onError={() => setImageFailed(true)}
-          />
-        ) : (
-          <span className={styles.eventFallback} aria-hidden>
-            <span className={styles.eventFallbackCat}>{event.category || "Live Sports"}</span>
-            <span className={styles.eventFallbackTitle}>{event.event}</span>
-          </span>
-        )}
-        <span className={styles.eventShade} aria-hidden />
-        <span className={styles.eventBadgeRow}>
-          <span className={styles.eventCatBadge}>{event.category || "Live"}</span>
-          <span className={`${styles.eventStatusBadge} ${live ? styles.eventLive : ""}`}>
-            {live && <span className={styles.liveDot} aria-hidden />}
-            {status}
+      <span className={styles.matchTile}>
+        <span className={styles.matchTop}>
+          <span className={styles.matchCat}>{event.category || "Sports"}</span>
+          <span className={`${styles.matchStatus} ${isLive ? styles.matchLive : ""}`}>
+            {isLive && <span className={styles.liveDot} aria-hidden />}
+            {isLive ? "LIVE" : meta.time || "Scheduled"}
           </span>
         </span>
-        <span className={styles.eventHover}>
-          <span className={styles.eventPlayCircle} aria-hidden>
-            {opening ? <span className={styles.spinner} /> : <Play size={18} fill="currentColor" />}
+
+        {hasMatchup ? (
+          <span className={styles.matchCrests}>
+            <span className={styles.matchSide}>
+              <CrestImage src={meta.homeBadge} size={42} fallbackText={teamInitials(meta.homeTeam)} />
+            </span>
+            <span className={styles.matchVs}>VS</span>
+            <span className={styles.matchSide}>
+              <CrestImage src={meta.awayBadge} size={42} fallbackText={teamInitials(meta.awayTeam)} />
+            </span>
           </span>
-          <span>{opening ? "Finding stream…" : "Watch live"}</span>
+        ) : (
+          <span className={styles.matchHeadline}>{event.event}</span>
+        )}
+
+        <span className={styles.matchPlay} aria-hidden>
+          {opening ? <span className={styles.spinner} /> : <Play size={16} fill="currentColor" />}
         </span>
       </span>
-      <span className={styles.eventBody}>
+
+      <span className={styles.cardMeta}>
         <strong>{event.event}</strong>
-        <em>{meta || "Live sports stream"}</em>
+        <em>{subText}</em>
       </span>
     </button>
   );
@@ -258,12 +328,14 @@ function EventPosterCard({
 function Rail({ children, label }: { children: ReactNode; label: string }) {
   const railRef = useRef<HTMLDivElement>(null);
   const { canLeft, canRight, maskStyle } = useScrollFade(railRef);
+
   const scrollRail = (direction: number) => {
     railRef.current?.scrollBy({
       left: direction * Math.max(320, railRef.current.clientWidth * 0.72),
       behavior: "smooth",
     });
   };
+
   return (
     <div className={styles.railWrap}>
       {canLeft && (
@@ -273,7 +345,7 @@ function Rail({ children, label }: { children: ReactNode; label: string }) {
           aria-label={`Scroll ${label} left`}
           onClick={() => scrollRail(-1)}
         >
-          <ChevronLeft size={20} strokeWidth={1.8} aria-hidden />
+          <ChevronLeft size={18} strokeWidth={1.8} aria-hidden />
         </button>
       )}
       <div className={styles.rail} style={maskStyle} data-lenis-prevent-horizontal ref={railRef}>
@@ -286,7 +358,7 @@ function Rail({ children, label }: { children: ReactNode; label: string }) {
           aria-label={`Scroll ${label} right`}
           onClick={() => scrollRail(1)}
         >
-          <ChevronRight size={20} strokeWidth={1.8} aria-hidden />
+          <ChevronRight size={18} strokeWidth={1.8} aria-hidden />
         </button>
       )}
     </div>
@@ -380,8 +452,8 @@ export function SportsView() {
     };
   }, [reloadKey]);
 
-  const channels = data?.channels ?? [];
-  const events = data?.events ?? [];
+  const channels = useMemo(() => data?.channels ?? [], [data]);
+  const events = useMemo(() => data?.events ?? [], [data]);
 
   const playableEvents = useMemo(
     () => events.filter((event) => event.resolvable === true || (event.streams?.length ?? 0) > 0),
@@ -393,8 +465,11 @@ export function SportsView() {
   );
 
   const heroEvents = useMemo(() => {
-    const withArt = playableEvents.filter((event) => Boolean(event.background || event.poster));
-    return (withArt.length > 0 ? withArt : playableEvents).slice(0, 8);
+    const withCrests = playableEvents.filter((event) => {
+      const m = parseEventMeta(event);
+      return Boolean(m.homeBadge || m.awayBadge);
+    });
+    return (withCrests.length > 0 ? withCrests : playableEvents).slice(0, 6);
   }, [playableEvents]);
 
   useEffect(() => {
@@ -407,9 +482,8 @@ export function SportsView() {
 
   const activeHeroIndex = heroEvents.length > 0 ? Math.min(heroIndex, heroEvents.length - 1) : 0;
   const activeHero = heroEvents[activeHeroIndex] ?? null;
+  const activeHeroMeta = useMemo(() => (activeHero ? parseEventMeta(activeHero) : null), [activeHero]);
 
-  // Channels with artwork first so the directory opens with rich cards, then
-  // the rest alphabetically (stable for search/filter).
   const allChannels = useMemo(
     () =>
       [...channels].sort((a, b) => {
@@ -438,7 +512,7 @@ export function SportsView() {
     return channels
       .filter((channel) => (channel.country ?? "").toLowerCase() === "in" || matcher.test(channel.name))
       .sort((a, b) => Number(Boolean(b.poster)) - Number(Boolean(a.poster)) || a.name.localeCompare(b.name))
-      .slice(0, 32);
+      .slice(0, 28);
   }, [channels]);
 
   const f1Channels = useMemo(() => {
@@ -469,15 +543,13 @@ export function SportsView() {
 
   const categories = useMemo(() => {
     const map = new Map<string, number>();
-    for (const category of data?.categories ?? []) map.set(category.name, category.count);
-    if (map.size === 0 || fixtures.length > 0) {
-      const fixtureCounts = new Map<string, number>();
+    if (fixtures.length > 0) {
       for (const event of fixtures) {
         const name = event.category || "Other";
-        fixtureCounts.set(name, (fixtureCounts.get(name) ?? 0) + 1);
+        map.set(name, (map.get(name) ?? 0) + 1);
       }
-      if (fixtureCounts.size > 0) map.clear();
-      for (const [name, count] of fixtureCounts) map.set(name, count);
+    } else {
+      for (const category of data?.categories ?? []) map.set(category.name, category.count);
     }
     return Array.from(map.entries())
       .map(([name, count]) => ({ name, count }))
@@ -534,7 +606,7 @@ export function SportsView() {
         streams = await fetchLiveStreams(input.id);
       } catch {
         setOpeningId(null);
-        setOpenError(`Could not load a live stream for ${input.name}. Try another live event.`);
+        setOpenError(`Could not load a live stream for ${input.name}. Try another source.`);
         return;
       }
       setOpeningId(null);
@@ -566,7 +638,7 @@ export function SportsView() {
     return (
       <main className={`page-shell ${styles.page}`}>
         <div className={styles.state}>
-          <SegmentLoader size="md" label="Loading sports" />
+          <SegmentLoader size="md" variant="whip" label="Loading sports" />
           <p>Loading live sports…</p>
         </div>
       </main>
@@ -580,7 +652,7 @@ export function SportsView() {
           <p>{error}</p>
           <button
             type="button"
-            className={styles.actionBtn}
+            className={styles.moreBtn}
             onClick={() => {
               setLoading(true);
               setReloadKey((key) => key + 1);
@@ -593,12 +665,11 @@ export function SportsView() {
     );
   }
 
-  const heroArt = activeHero ? activeHero.background || activeHero.poster : undefined;
-  const heroMetaText = activeHero
-    ? [activeHero.tournament, activeHero.country].filter(Boolean).join(" · ") ||
-      activeHero.category ||
-      "Live event"
-    : "Live events, 24/7 sports channels and today's fixtures";
+  const heroMetaLine = [
+    activeHeroMeta?.tournament,
+    activeHeroMeta?.channelName,
+    activeHeroMeta?.time,
+  ].filter(Boolean).join(" · ");
 
   return (
     <main className={styles.page}>
@@ -608,104 +679,105 @@ export function SportsView() {
         onMouseEnter={() => setHeroPaused(true)}
         onMouseLeave={() => setHeroPaused(false)}
       >
-        {heroArt && <img className={styles.heroBackdrop} src={heroArt} alt="" aria-hidden />}
-        <div className={styles.heroShade} aria-hidden />
-
-        <button
-          type="button"
-          className={styles.heroRefresh}
-          onClick={() => {
-            setLoading(true);
-            setReloadKey((key) => key + 1);
-          }}
-          disabled={loading}
-          aria-label="Refresh sports feeds"
-          title="Refresh sports"
-        >
-          <RefreshCw size={15} strokeWidth={1.9} aria-hidden className={loading ? styles.spinning : undefined} />
-        </button>
-
-        <div className={styles.heroLayout}>
-          <div className={styles.heroCopy} key={activeHero?.id ?? "fallback"}>
-            <div className={styles.heroEyebrow}>
-              <span className={styles.heroLivePill}>
-                <span className={styles.liveDot} aria-hidden />
-                LIVE SPORTS
-              </span>
-              {activeHero?.category && <span className={styles.heroCat}>{activeHero.category}</span>}
+        <div className={styles.heroGlow} aria-hidden />
+        <div className={styles.heroInner}>
+          <div className={styles.heroTop}>
+            <div className={styles.eyebrow}>
+              <span className={styles.liveDot} aria-hidden />
+              <span>LIVE</span>
+              {activeHero?.category && (
+                <>
+                  <span className={styles.sep}>·</span>
+                  <span>{activeHero.category}</span>
+                </>
+              )}
               {data && (
-                <span className={styles.heroSummary}>
-                  {playableEvents.length} live · {data.channels.length} channels
-                </span>
+                <>
+                  <span className={styles.sep}>·</span>
+                  <span className={styles.mutedStat}>
+                    {playableEvents.length} live · {data.channels.length} channels
+                  </span>
+                </>
               )}
             </div>
 
-            <h1>{activeHero?.event ?? "Live sports, all in one place"}</h1>
-            <p className={styles.heroMeta}>{heroMetaText}</p>
+            <button
+              type="button"
+              className={styles.refreshBtn}
+              onClick={() => {
+                setLoading(true);
+                setReloadKey((key) => key + 1);
+              }}
+              disabled={loading}
+              aria-label="Refresh sports feeds"
+            >
+              <RefreshCw size={14} strokeWidth={1.9} aria-hidden className={loading ? styles.spinning : undefined} />
+              <span>Refresh</span>
+            </button>
+          </div>
 
-            <div className={styles.heroActions}>
-              {activeHero && (
-                <button
-                  type="button"
-                  className={styles.heroWatch}
-                  disabled={openingId !== null}
-                  onClick={() =>
-                    void openLiveSports({
-                      id: activeHero.id,
-                      name: activeHero.event,
-                      streams: activeHero.streams,
-                      resolvable: activeHero.resolvable,
-                    })
-                  }
-                >
-                  {openingId === activeHero.id ? (
-                    <span className={styles.spinner} aria-hidden />
-                  ) : (
-                    <Play size={17} fill="currentColor" aria-hidden />
-                  )}
-                  {openingId === activeHero.id ? "Finding stream…" : "Watch live"}
-                </button>
-              )}
-              {heroEvents.length > 1 && (
-                <div className={styles.heroNav}>
+          <div className={styles.heroStage} key={activeHero?.id ?? "fallback"}>
+            <div className={styles.heroCopy}>
+              <h1>{activeHero?.event ?? "Live sports"}</h1>
+              <p className={styles.heroMeta}>
+                {heroMetaLine || "Live broadcasts, 24/7 sports networks, and today's schedule."}
+              </p>
+
+              <div className={styles.heroActions}>
+                {activeHero && (
                   <button
                     type="button"
-                    className={styles.heroArrow}
-                    aria-label="Previous live event"
-                    onClick={() => setHeroIndex((activeHeroIndex - 1 + heroEvents.length) % heroEvents.length)}
+                    className={styles.watchBtn}
+                    disabled={openingId !== null}
+                    onClick={() =>
+                      void openLiveSports({
+                        id: activeHero.id,
+                        name: activeHero.event,
+                        streams: activeHero.streams,
+                        resolvable: activeHero.resolvable,
+                      })
+                    }
                   >
-                    <ChevronLeft size={17} strokeWidth={2} aria-hidden />
+                    {openingId === activeHero.id ? (
+                      <span className={styles.spinnerDark} aria-hidden />
+                    ) : (
+                      <Play size={15} fill="currentColor" aria-hidden />
+                    )}
+                    <span>{openingId === activeHero.id ? "Connecting…" : "Watch live"}</span>
                   </button>
-                  <div className={styles.heroDots}>
+                )}
+
+                {heroEvents.length > 1 && (
+                  <div className={styles.heroPicker} role="group" aria-label="Select featured match">
                     {heroEvents.map((event, index) => (
                       <button
                         key={event.id}
                         type="button"
-                        className={`${styles.heroDot} ${index === activeHeroIndex ? styles.heroDotActive : ""}`}
+                        className={`${styles.pickerBar} ${index === activeHeroIndex ? styles.pickerBarActive : ""}`}
                         aria-label={`Show ${event.event}`}
                         aria-current={index === activeHeroIndex}
                         onClick={() => setHeroIndex(index)}
                       />
                     ))}
                   </div>
-                  <button
-                    type="button"
-                    className={styles.heroArrow}
-                    aria-label="Next live event"
-                    onClick={() => setHeroIndex((activeHeroIndex + 1) % heroEvents.length)}
-                  >
-                    <ChevronRight size={17} strokeWidth={2} aria-hidden />
-                  </button>
-                </div>
-              )}
+                )}
+              </div>
             </div>
-          </div>
 
-          {activeHero && heroArt && (
-            <div className={styles.heroArt} key={activeHero.id}>
-              <img src={heroArt} alt="" className={styles.heroArtImg} />
-            </div>
-          )}
+            {activeHeroMeta && (activeHeroMeta.homeBadge || activeHeroMeta.awayBadge) && (
+              <div className={styles.heroMatchup} aria-hidden>
+                <div className={styles.heroTeam}>
+                  <CrestImage src={activeHeroMeta.homeBadge} size={86} fallbackText={teamInitials(activeHeroMeta.homeTeam)} />
+                  {activeHeroMeta.homeTeam && <span>{activeHeroMeta.homeTeam}</span>}
+                </div>
+                <span className={styles.heroVs}>VS</span>
+                <div className={styles.heroTeam}>
+                  <CrestImage src={activeHeroMeta.awayBadge} size={86} fallbackText={teamInitials(activeHeroMeta.awayTeam)} />
+                  {activeHeroMeta.awayTeam && <span>{activeHeroMeta.awayTeam}</span>}
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </section>
 
@@ -727,7 +799,7 @@ export function SportsView() {
             </div>
             <Rail label="Live now">
               {playableEvents.map((event) => (
-                <EventPosterCard
+                <MatchCard
                   key={event.id}
                   event={event}
                   opening={openingId === event.id}
@@ -746,7 +818,7 @@ export function SportsView() {
           </section>
         )}
 
-        <ChannelRail heading="Top sports" channels={topChannels} openingId={openingId} onOpen={openChannel} />
+        <ChannelRail heading="Top networks" channels={topChannels} openingId={openingId} onOpen={openChannel} />
 
         {(indianChannels.length > 0 || indianEvents.length > 0) && (
           <section className={styles.shelf} aria-label="Indian sports">
@@ -759,7 +831,7 @@ export function SportsView() {
             </div>
             <Rail label="Indian sports">
               {indianEvents.map((event) => (
-                <EventPosterCard
+                <MatchCard
                   key={event.id}
                   event={event}
                   opening={openingId === event.id}
@@ -798,7 +870,7 @@ export function SportsView() {
             </div>
             <Rail label="F1 and motorsport">
               {f1Events.map((event) => (
-                <EventPosterCard
+                <MatchCard
                   key={event.id}
                   event={event}
                   opening={openingId === event.id}
@@ -829,13 +901,13 @@ export function SportsView() {
         <section className={styles.section} aria-label="All sports channels">
           <div className={styles.toolbar}>
             <div className={styles.toolbarHeading}>
-              <h2>All sports channels</h2>
+              <h2>All channels</h2>
               <span className={styles.count}>{filteredChannels.length}</span>
               <span className={styles.rule} aria-hidden />
             </div>
             <div className={styles.filters}>
-              <label className={styles.searchField}>
-                <Search size={15} strokeWidth={1.8} aria-hidden />
+              <label className={styles.field}>
+                <Search size={14} strokeWidth={1.8} aria-hidden />
                 <input
                   type="search"
                   placeholder="Search channels"
@@ -846,7 +918,7 @@ export function SportsView() {
                   }}
                 />
               </label>
-              <label className={styles.selectField}>
+              <label className={styles.field}>
                 <Globe2 size={14} strokeWidth={1.8} aria-hidden />
                 <select
                   value={countryFilter}
@@ -878,14 +950,7 @@ export function SportsView() {
                     channel={channel}
                     opening={openingId === channel.id}
                     disabled={openingId !== null}
-                    onOpen={() =>
-                      void openLiveSports({
-                        id: channel.id,
-                        name: channel.name,
-                        streams: channel.streams,
-                        resolvable: channel.resolvable,
-                      })
-                    }
+                    onOpen={() => openChannel(channel)}
                   />
                 ))}
               </div>
@@ -893,10 +958,10 @@ export function SportsView() {
                 <div className={styles.moreRow}>
                   <button
                     type="button"
-                    className={styles.actionBtn}
+                    className={styles.moreBtn}
                     onClick={() => setChannelLimit((limit) => limit + CHANNEL_STEP)}
                   >
-                    Load more ({filteredChannels.length - channelLimit} remaining)
+                    Show more · {filteredChannels.length - channelLimit} remaining
                   </button>
                 </div>
               )}
@@ -906,18 +971,20 @@ export function SportsView() {
 
         {fixtures.length > 0 && (
           <section className={styles.section} aria-label="Fixtures">
-            <div className={styles.toolbarHeading}>
-              <h2>Fixtures</h2>
-              <span className={styles.count}>{filteredFixtures.length}</span>
-              <span className={styles.rule} aria-hidden />
+            <div className={styles.shelfHead}>
+              <div className={styles.toolbarHeading}>
+                <h2>Schedule</h2>
+                <span className={styles.count}>{filteredFixtures.length}</span>
+                <span className={styles.rule} aria-hidden />
+              </div>
             </div>
 
-            <div className={styles.categoryBar} role="tablist" aria-label="Filter fixtures by sport" data-lenis-prevent-horizontal>
+            <div className={styles.tabBar} role="tablist" aria-label="Filter schedule by sport" data-lenis-prevent-horizontal>
               <button
                 type="button"
                 role="tab"
                 aria-selected={categoryFilter === "all"}
-                className={`${styles.catBtn} ${categoryFilter === "all" ? styles.catActive : ""}`}
+                className={`${styles.tab} ${categoryFilter === "all" ? styles.tabActive : ""}`}
                 onClick={() => {
                   setCategoryFilter("all");
                   setFixtureLimit(FIXTURE_STEP);
@@ -931,13 +998,14 @@ export function SportsView() {
                   type="button"
                   role="tab"
                   aria-selected={categoryFilter === category.name}
-                  className={`${styles.catBtn} ${categoryFilter === category.name ? styles.catActive : ""}`}
+                  className={`${styles.tab} ${categoryFilter === category.name ? styles.tabActive : ""}`}
                   onClick={() => {
                     setCategoryFilter(category.name);
                     setFixtureLimit(FIXTURE_STEP);
                   }}
                 >
                   {category.name}
+                  <span>{category.count}</span>
                 </button>
               ))}
             </div>
@@ -946,7 +1014,7 @@ export function SportsView() {
               <p className={styles.empty}>No fixtures right now for this sport.</p>
             ) : (
               <>
-                <div className={styles.fixtureGrid}>
+                <div className={styles.fixtureList}>
                   {filteredFixtures.slice(0, fixtureLimit).map((event) => {
                     const live = (event.status ?? "").toLowerCase() === "live";
                     const statusLabel = live
@@ -955,26 +1023,27 @@ export function SportsView() {
                         ? event.time || "Scheduled"
                         : event.status;
                     return (
-                      <article key={event.id} className={styles.fixtureCard}>
-                        <div className={styles.fixtureTop}>
-                          <span className={styles.fixtureCategory}>{event.category}</span>
-                          <span className={`${styles.fixtureStatus} ${live ? styles.isLive : ""}`}>
+                      <article key={event.id} className={styles.fixtureRow}>
+                        <div className={styles.fixtureTimeCol}>
+                          <span className={`${styles.fixtureStatus} ${live ? styles.matchLive : ""}`}>
                             {live && <span className={styles.liveDot} aria-hidden />}
                             {statusLabel}
                           </span>
+                          <span className={styles.fixtureCat}>{event.category}</span>
                         </div>
 
-                        <h3>{event.event}</h3>
-
-                        {(event.homeTeam || event.awayTeam) && (
-                          <div className={styles.teams}>
-                            <TeamCrest src={event.homeLogo} />
-                            <span>{event.homeTeam || "TBD"}</span>
-                            <em>vs</em>
-                            <span>{event.awayTeam || "TBD"}</span>
-                            <TeamCrest src={event.awayLogo} />
-                          </div>
-                        )}
+                        <div className={styles.fixtureMain}>
+                          <h3>{event.event}</h3>
+                          {(event.homeTeam || event.awayTeam) && (
+                            <div className={styles.teams}>
+                              <CrestImage src={event.homeLogo} size={18} />
+                              <span>{event.homeTeam || "TBD"}</span>
+                              <em>vs</em>
+                              <span>{event.awayTeam || "TBD"}</span>
+                              <CrestImage src={event.awayLogo} size={18} />
+                            </div>
+                          )}
+                        </div>
 
                         <p className={styles.fixtureMeta}>
                           {[event.tournament, event.country].filter(Boolean).join(" · ") || "Match schedule"}
@@ -988,10 +1057,10 @@ export function SportsView() {
                   <div className={styles.moreRow}>
                     <button
                       type="button"
-                      className={styles.actionBtn}
+                      className={styles.moreBtn}
                       onClick={() => setFixtureLimit((limit) => limit + FIXTURE_STEP)}
                     >
-                      Load more ({filteredFixtures.length - fixtureLimit} remaining)
+                      Show more · {filteredFixtures.length - fixtureLimit} remaining
                     </button>
                   </div>
                 )}
