@@ -18,22 +18,11 @@ interface ProgressEvent {
   plan?: PlaybackPlan;
 }
 
-const fallbackPlan = (titleId: string): PlaybackPlan => ({
+const unavailablePlan = (titleId: string): PlaybackPlan => ({
   titleId,
-  mode: "preview",
-  sources: [
-    {
-      id: "mux-hls-demo",
-      label: "Big Buck Bunny · Adaptive HLS",
-      type: "hls",
-      url: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
-      quality: "Auto (up to 1080p)",
-      demo: true,
-    },
-  ],
-  skipSegments: [
-    { type: "intro", startMs: 5000, endMs: 28000, source: "demo" },
-  ],
+  mode: "unavailable",
+  sources: [],
+  skipSegments: [],
 });
 
 interface PlayerViewProps {
@@ -155,8 +144,8 @@ export function PlayerView({ title, season = 1, episode = 1 }: PlayerViewProps) 
         if (mounted) setLoaded({ key: requestKey, plan: data });
       } catch (error) {
         if (!mounted || controller.signal.aborted) return;
-        console.warn("playback plan unavailable, using preview fallback", error);
-        setLoaded({ key: requestKey, plan: fallbackPlan(title.id) });
+        console.warn("playback plan unavailable", error);
+        setLoaded({ key: requestKey, plan: unavailablePlan(title.id) });
       }
     };
 

@@ -26,7 +26,7 @@ export interface SkipSegment {
 
 export interface PlaybackPlan {
   titleId: string;
-  mode: "live" | "preview";
+  mode: "live" | "preview" | "unavailable";
   sources: StreamSource[];
   skipSegments: SkipSegment[];
 }
