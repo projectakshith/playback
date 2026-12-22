@@ -13,6 +13,34 @@ interface UseHlsPlayerOptions {
   onSourceFailed?: (reason: string) => void;
 }
 
+function languageDisplayName(code: string): string {
+  const trimmed = code.trim();
+  if (!trimmed) return "";
+  try {
+    const locale = typeof navigator !== "undefined" ? navigator.language : "en";
+    const display = new Intl.DisplayNames([locale], { type: "language" });
+    return display.of(trimmed) ?? trimmed.toUpperCase();
+  } catch {
+    return trimmed.toUpperCase();
+  }
+}
+
+function audioTrackLabel(track: { name?: string; lang?: string }, id: number): string {
+  const name = track.name?.trim();
+  const langLabel = track.lang ? languageDisplayName(track.lang) : "";
+  if (name) {
+    // If the manifest only names the track with a raw language code, show the
+    // friendly language name; otherwise keep the descriptive track name.
+    if (track.lang && name.toLowerCase() === track.lang.toLowerCase() && langLabel) return langLabel;
+    return langLabel && !name.toLowerCase().includes(langLabel.toLowerCase())
+      ? `${name} · ${langLabel}`
+      : name;
+  }
+  if (langLabel) return langLabel;
+  if (track.lang) return track.lang.toUpperCase();
+  return `Audio ${id + 1}`;
+}
+
 function applyNetworkProfile(hls: Hls, profile: NetworkProfile) {
   hls.config.maxBufferLength = profile.maxBufferLength;
   hls.config.maxMaxBufferLength = profile.maxMaxBufferLength;
@@ -47,6 +75,7 @@ export function useHlsPlayer(source: StreamSource | undefined, options: UseHlsPl
   const onSourceFailedRef = useRef(options.onSourceFailed);
   const startPositionRef = useRef(options.startPosition ?? 0);
   const networkModeRef = useRef<NetworkMode>(options.networkMode ?? "auto");
+  const preferredAudioLangRef = useRef<string | null>(null);
 
   useEffect(() => {
     onSourceFailedRef.current = options.onSourceFailed;
@@ -171,6 +200,31 @@ export function useHlsPlayer(source: StreamSource | undefined, options: UseHlsPl
         setCurrentBitrateKbps(level?.bitrate ? Math.round(level.bitrate / 1000) : 0);
       };
 
+      const syncAudioTracks = () => {
+        const tracks = hls.audioTracks ?? [];
+        if (tracks.length === 0) return;
+        setAudioTracks(
+          tracks.map((track, id) => ({
+            id,
+            name: audioTrackLabel(track, id),
+            lang: track.lang || "",
+          })),
+        );
+        const preferredLang = preferredAudioLangRef.current;
+        if (preferredLang) {
+          const match = tracks.findIndex((track) => (track.lang || "").toLowerCase() === preferredLang);
+          if (match >= 0 && hls.audioTrack !== match) {
+            hls.audioTrack = match;
+          }
+        }
+        setActiveAudio(hls.audioTrack >= 0 ? hls.audioTrack : 0);
+      };
+
+      hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, syncAudioTracks);
+      hls.on(Hls.Events.AUDIO_TRACK_SWITCHED, (_, data) => {
+        if (typeof data.id === "number") setActiveAudio(data.id);
+      });
+
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
         applyNetworkProfile(hls, resolveNetworkProfile(networkModeRef.current));
 
@@ -187,16 +241,7 @@ export function useHlsPlayer(source: StreamSource | undefined, options: UseHlsPl
 
         setQualities([{ index: -1, label: "Auto", height: 0 }, ...levelOptions]);
 
-        if (hls.audioTracks.length > 0) {
-          setAudioTracks(
-            hls.audioTracks.map((track, id) => ({
-              id,
-              name: track.name || track.lang || `Audio ${id + 1}`,
-              lang: track.lang || "",
-            })),
-          );
-          setActiveAudio(hls.audioTrack);
-        }
+        syncAudioTracks();
 
         if (hls.currentLevel >= 0) syncCurrentLevel(hls.currentLevel);
         tryAutoplay();
@@ -301,9 +346,11 @@ export function useHlsPlayer(source: StreamSource | undefined, options: UseHlsPl
 
   const setAudioTrack = useCallback((id: number) => {
     setActiveAudio(id);
-    if (hlsRef.current) {
-      hlsRef.current.audioTrack = id;
-    }
+    const hls = hlsRef.current;
+    if (!hls) return;
+    const track = hls.audioTracks?.[id];
+    if (track?.lang) preferredAudioLangRef.current = track.lang.toLowerCase();
+    hls.audioTrack = id;
   }, []);
 
   return {
