@@ -222,7 +222,8 @@ streams.
 
 | File | Role |
 |---|---|
-| `player-view.tsx` + `.module.css` | Query hints (title/year/TV season+episode from `/watch/[id]?season=&episode=`), NDJSON progress stream, live provider grid loading screen (status per provider, elapsed timer), JSON fallback, preview fallback, remount per title/episode. |
+| `player-view.tsx` | Query hints (title/year/TV season+episode from `/watch/[id]?season=&episode=`), NDJSON progress stream, passes live provider progress to the player immediately (no separate loading page), JSON fallback, preview fallback, remount per title/episode. |
+| `providers.ts` | Provider ids/labels, progress types, status label helper. |
 | `bandwidth.ts` | `NetworkMode` persisted in `localStorage["playback.networkMode"]`; `navigator.connection` (`effectiveType`, `downlink`, `saveData`, change events) via `useSyncExternalStore`. Profiles: Auto / Data saver / High quality + constrained tier. |
 | `use-hls-player.ts` | hls.js setup, ABR cap, buffer config, retry limits, stall/start watchdog, native MP4/native HLS fallback, resume position, level/bitrate reporting, audio tracks. |
 | `custom-player.tsx` + `.module.css` | Full player UI: source chip/picker, data-saver chip, quality/speed/audio/sleep/source/network/subtitles settings pages, captions, auto-fallback toast, exposure slider, keyboard shortcuts, PiP/fullscreen. |
@@ -249,9 +250,10 @@ player.
 
 - HLS config: worker enabled, `capLevelToPlayerSize`, profile buffers,
   `startFragPrefetch` disabled in low-bandwidth mode.
-- Autoplay: tries unmuted `play()`, falls back to muted play; all `play()`
-  calls catch rejections (source switch aborts cannot surface as unhandled
-  `AbortError`).
+- Autoplay: tries unmuted `play()` only; never forces mute. If the browser
+  blocks autoplay, the video stays paused on the poster with the center play
+  button (clicking plays unmuted). All `play()` calls catch rejections (source
+  switch aborts cannot surface as unhandled `AbortError`).
 - Fatal error handling: network errors retry `startLoad()` up to 2 times;
   media errors call `recoverMediaError()` once; then `onSourceFailed(reason)`.
 - **Watchdog**: every 2 s checks playback progress. If not started within 12 s
@@ -292,9 +294,12 @@ player.
 
 ### Resume / continue watching
 
-- On mount, `CustomPlayer` looks up `getWatchProgress(title.id, episodeKey)`
-  (`episodeKey = s<season>e<episode>` for series, `""` for movies); positions
-  >5 s are applied as `startPosition` to the first source.
+- `useWatchProgress(title.id, episodeKey)` reads saved progress client-side
+  (`episodeKey = s<season>e<episode>` for series, `""` for movies). While sources
+  are still resolving, the player shell opens immediately over the poster with
+  the saved timestamp/progress bar and a “Continuing from m:ss” badge; sources
+  load in the background and the first playable source seeks to that position
+  on `loadedmetadata`.
 - `resumeAt` state is updated before any source switch (manual or fallback) and
   applied on the new source's `loadedmetadata` (clamped to duration - 1 s).
 - Progress saved every 5 s while playing (`currentTime >= 10`), including
