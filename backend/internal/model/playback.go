@@ -2,11 +2,12 @@ package model
 
 // SubtitleTrack describes a WebVTT or SRT subtitle file attached to a stream.
 type SubtitleTrack struct {
-	ID       string `json:"id"`
-	Label    string `json:"label"`
-	Language string `json:"language"`
-	URL      string `json:"url"`
-	Format   string `json:"format,omitempty"`
+	ID       string            `json:"id"`
+	Label    string            `json:"label"`
+	Language string            `json:"language"`
+	URL      string            `json:"url"`
+	Format   string            `json:"format,omitempty"`
+	Headers  map[string]string `json:"headers,omitempty"`
 }
 
 // StreamSource is a normalized playback source consumed by the custom HLS/MP4 player.
