@@ -1,0 +1,102 @@
+"use client";
+
+import { useSyncExternalStore } from "react";
+
+export interface ContinueWatchingItem {
+  id: string;
+  title: string;
+  kind: "movie" | "series";
+  artwork: string;
+  currentTime: number;
+  duration: number;
+  subtitle?: string;
+  updatedAt: number;
+}
+
+const storageKey = "playback:continue-watching";
+const changeEvent = "playback:continue-watching-change";
+const emptySnapshot = "[]";
+let fallbackSnapshot = emptySnapshot;
+
+function getSnapshot() {
+  try {
+    return window.localStorage.getItem(storageKey) ?? emptySnapshot;
+  } catch {
+    return fallbackSnapshot;
+  }
+}
+
+function getServerSnapshot() {
+  return emptySnapshot;
+}
+
+function subscribe(listener: () => void) {
+  window.addEventListener("storage", listener);
+  window.addEventListener(changeEvent, listener);
+  return () => {
+    window.removeEventListener("storage", listener);
+    window.removeEventListener(changeEvent, listener);
+  };
+}
+
+function parseItems(value: string): ContinueWatchingItem[] {
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is ContinueWatchingItem =>
+        Boolean(item) &&
+        typeof item === "object" &&
+        typeof (item as ContinueWatchingItem).id === "string" &&
+        typeof (item as ContinueWatchingItem).title === "string" &&
+        typeof (item as ContinueWatchingItem).artwork === "string" &&
+        typeof (item as ContinueWatchingItem).currentTime === "number" &&
+        typeof (item as ContinueWatchingItem).duration === "number",
+    );
+  } catch {
+    return [];
+  }
+}
+
+function writeItems(items: ContinueWatchingItem[]) {
+  const next = JSON.stringify(items.slice(0, 12));
+  fallbackSnapshot = next;
+  try {
+    window.localStorage.setItem(storageKey, next);
+  } catch {
+    // Keep in-memory snapshot if storage is unavailable.
+  }
+  window.dispatchEvent(new Event(changeEvent));
+}
+
+export function useContinueWatching(): ContinueWatchingItem[] {
+  return parseItems(useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot));
+}
+
+export function saveWatchProgress(entry: Omit<ContinueWatchingItem, "updatedAt">) {
+  if (!Number.isFinite(entry.duration) || entry.duration <= 0) return;
+  if (entry.currentTime < 10) return;
+
+  const progress = entry.currentTime / entry.duration;
+  const current = parseItems(getSnapshot()).filter((item) => item.id !== entry.id);
+
+  // Drop finished titles (>95% watched) from the Continue watching shelf.
+  if (progress >= 0.95) {
+    writeItems(current);
+    return;
+  }
+
+  writeItems([{ ...entry, updatedAt: Date.now() }, ...current]);
+}
+
+export function removeContinueWatching(id: string) {
+  const next = parseItems(getSnapshot()).filter((item) => item.id !== id);
+  writeItems(next);
+}
+
+export function formatRemaining(currentTime: number, duration: number): string {
+  const left = Math.max(0, Math.floor(duration - currentTime));
+  const h = Math.floor(left / 3600);
+  const m = Math.max(1, Math.floor((left % 3600) / 60));
+  return h > 0 ? `${h}h ${m}m left` : `${m}m left`;
+}

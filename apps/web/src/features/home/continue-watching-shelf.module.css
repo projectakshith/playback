@@ -1,0 +1,197 @@
+.section {
+  margin-bottom: 52px;
+  scroll-margin-top: 90px;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.header h2 {
+  margin: 0;
+  font-size: clamp(20px, 1.9vw, 24px);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
+.arrows {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.arrowBtn {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 0;
+  background: #ffffff0e;
+  box-shadow: inset 0 1px 0 #ffffff14;
+  color: var(--foreground);
+  transition: background .2s var(--motion-ease), opacity .2s var(--motion-ease), transform .2s var(--motion-ease);
+}
+
+.arrowBtn:hover:not(:disabled) {
+  background: #ffffff20;
+  transform: scale(1.05);
+}
+
+.arrowBtn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.rail {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(290px, 340px);
+  gap: 18px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 6px 2px 12px;
+  margin: -6px -2px -12px;
+}
+
+.rail::-webkit-scrollbar {
+  display: none;
+}
+
+.card {
+  position: relative;
+}
+
+.artworkLink {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.artwork {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--surface);
+  box-shadow: 0 14px 32px #00000055, inset 0 1px 0 #ffffff14;
+}
+
+.artwork img {
+  object-fit: cover;
+  transition: transform .42s var(--motion-ease);
+}
+
+.card:hover .artwork img {
+  transform: scale(1.04);
+}
+
+.playOverlay {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%) scale(0.92);
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #08090dcc;
+  backdrop-filter: blur(12px);
+  color: #fff;
+  opacity: 0;
+  transition: opacity .25s var(--motion-ease), transform .25s var(--motion-ease), background .2s var(--motion-ease);
+}
+
+.playOverlay svg {
+  margin-left: 2px;
+}
+
+.card:hover .playOverlay {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+}
+
+.playOverlay:hover {
+  background: var(--accent);
+}
+
+.progressTrack {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  height: 4px;
+  border-radius: 999px;
+  background: #ffffff40;
+  overflow: hidden;
+}
+
+.progressFill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 0 2px;
+}
+
+.info h3 {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--foreground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.info span {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.removeBtn {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 0;
+  display: grid;
+  place-items: center;
+  background: #08090dcc;
+  color: #f5f2eb;
+  opacity: 0;
+  backdrop-filter: blur(10px);
+  transition: opacity .2s var(--motion-ease), background .2s var(--motion-ease);
+}
+
+.card:hover .removeBtn,
+.removeBtn:focus-visible {
+  opacity: 1;
+}
+
+.removeBtn:hover {
+  background: var(--accent);
+}
+
+@media (max-width: 700px) {
+  .rail {
+    grid-auto-columns: 76%;
+  }
+
+  .removeBtn {
+    opacity: 0.85;
+  }
+}

@@ -25,6 +25,7 @@ import {
 import type { MediaTitle } from "@/features/catalog/types";
 import type { PlaybackPlan, SubtitleTrack } from "./types";
 import { srtToVttBlobUrl, useHlsPlayer } from "./use-hls-player";
+import { saveWatchProgress } from "./continue-watching-store";
 import styles from "./custom-player.module.css";
 
 interface CustomPlayerProps {
@@ -266,6 +267,24 @@ export function CustomPlayer({ title, plan }: CustomPlayerProps) {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [togglePlay, seekBy, toggleMute, toggleFullscreen, customSub]);
+
+  const lastSavedBucketRef = useRef(-1);
+
+  useEffect(() => {
+    const artwork = title.images?.backdrop || title.artwork || title.poster || "";
+    if (!artwork || duration <= 0 || currentTime < 10) return;
+    const bucket = Math.floor(currentTime / 5);
+    if (bucket === lastSavedBucketRef.current) return;
+    lastSavedBucketRef.current = bucket;
+    saveWatchProgress({
+      id: title.id,
+      title: title.title,
+      kind: title.kind,
+      artwork,
+      currentTime,
+      duration,
+    });
+  }, [currentTime, duration, title.id, title.title, title.kind, title.artwork, title.poster, title.images]);
 
   useEffect(() => {
     return () => {
