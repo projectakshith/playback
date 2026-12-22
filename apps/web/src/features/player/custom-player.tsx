@@ -15,6 +15,7 @@ import {
   Pause,
   PictureInPicture2,
   Play,
+  RefreshCw,
   RotateCcw,
   RotateCw,
   Settings,
@@ -997,7 +998,11 @@ export function CustomPlayer({
 
       {/* Compact drill-in Settings sheet */}
       {settingsOpen && (
-        <div className={styles.settingsPanel} role="dialog" aria-label="Playback settings">
+        <div
+          className={`${styles.settingsPanel} ${settingsPage === "torrent" ? styles.settingsPanelWide : ""}`}
+          role="dialog"
+          aria-label="Playback settings"
+        >
           {settingsPage === "root" ? (
             <>
               <div className={styles.panelHead}>
@@ -1219,24 +1224,25 @@ export function CustomPlayer({
                 )}
 
                 {settingsPage === "torrent" && (
-                  <>
+                  <div className={styles.torrentPanel}>
                     {torrentBusy && (
-                      <div className={styles.torrentNotice}>
+                      <div className={styles.torrentLoading}>
                         <SegmentLoader size="sm" label="Preparing torrent" />
-                        <p>{torrentBusyLabel}…</p>
-                        <p>Large remux torrents need a peer with the metadata; check that torrentd is running and try a smaller release if this times out.</p>
+                        <span>{torrentBusyLabel}…</span>
                       </div>
                     )}
                     {torrentError && <p className={styles.torrentError}>{torrentError}</p>}
                     {!torrentd && torrentdChecked && (
-                      <div className={styles.torrentNotice}>
-                        <p><strong>Local torrent client not detected.</strong></p>
-                        <p>Run <code>cd backend &amp;&amp; go run ./cmd/torrentd</code> and keep it running, then check again.</p>
+                      <div className={styles.torrentEmpty}>
+                        <strong>Local torrent daemon offline</strong>
+                        <p>Start it in your backend folder to stream magnet releases directly.</p>
+                        <code className={styles.torrentCmd}>cd backend &amp;&amp; go run ./cmd/torrentd</code>
                         <button
                           type="button"
-                          className={styles.optionRow}
+                          className={styles.torrentAction}
                           onClick={() => setTorrentRefreshKey((key) => key + 1)}
                         >
+                          <RefreshCw size={13} aria-hidden />
                           <span>Check again</span>
                         </button>
                       </div>
@@ -1245,26 +1251,39 @@ export function CustomPlayer({
                       <>
                         <div className={styles.torrentStatus}>
                           <span className={torrentd.vpnBound ? styles.torrentDotGood : styles.torrentDotWarn} aria-hidden />
-                          <span>
+                          <span className={styles.torrentStatusText}>
                             torrentd {torrentd.version}
+                            <span className={styles.torrentStatusSep}>·</span>
                             {torrentd.vpnBound
-                              ? ` · VPN ${torrentd.interface || "bound"}`
-                              : " · VPN not bound — your IP is visible to peers"}
+                              ? `VPN ${torrentd.interface || "bound"}`
+                              : "VPN unbound (IP exposed)"}
                           </span>
                         </div>
                         {torrentSession && (
                           <div className={styles.torrentSession}>
-                            <strong>{torrentRemux ? "Remuxing" : "Streaming"} local torrent</strong>
-                            <span>
-                              {formatDataSize(torrentSession.status.bytesCompleted)}
-                              {" · "}{(torrentSession.status.downloadRate / 1e6).toFixed(1)} MB/s
-                              {" · "}{torrentSession.status.peers} peers
-                              {" · "}{Math.round((torrentSession.status.progress ?? 0) * 100)}%
-                            </span>
+                            <div className={styles.torrentSessionRow}>
+                              <strong>{torrentRemux ? "Remuxing" : "Streaming"}</strong>
+                              <span>
+                                {formatDataSize(torrentSession.status.bytesCompleted)}
+                                {" · "}{(torrentSession.status.downloadRate / 1e6).toFixed(1)} MB/s
+                                {" · "}{torrentSession.status.peers} peers
+                                {" · "}{Math.round((torrentSession.status.progress ?? 0) * 100)}%
+                              </span>
+                            </div>
+                            <div className={styles.torrentProgress} aria-hidden>
+                              <span
+                                style={{
+                                  width: `${Math.min(100, Math.max(0, Math.round((torrentSession.status.progress ?? 0) * 100)))}%`,
+                                }}
+                              />
+                            </div>
                           </div>
                         )}
                         {torrentSearchState === "loading" && (
-                          <p className={styles.torrentHint}>Searching Torrentio + Comet…</p>
+                          <div className={styles.torrentLoading}>
+                            <SegmentLoader size="sm" label="Searching releases" />
+                            <span>Searching Torrentio and Comet…</span>
+                          </div>
                         )}
                         {torrentSearchState === "error" && (
                           <p className={styles.torrentError}>{torrentSearchError || "Torrent search failed"}</p>
@@ -1275,18 +1294,24 @@ export function CustomPlayer({
                         {torrentSearchState === "ready" && torrentReleases.length > 0 && (
                           <>
                             <div className={styles.torrentFilters} role="tablist" aria-label="Torrent indexer">
-                              {(["all", "Torrentio", "Comet"] as const).map((provider) => (
-                                <button
-                                  key={provider}
-                                  type="button"
-                                  role="tab"
-                                  aria-selected={torrentProvider === provider}
-                                  className={`${styles.torrentFilter} ${torrentProvider === provider ? styles.torrentFilterActive : ""}`}
-                                  onClick={() => setTorrentProvider(provider)}
-                                >
-                                  {provider === "all" ? "All" : provider}
-                                </button>
-                              ))}
+                              {(["all", "Torrentio", "Comet"] as const).map((provider) => {
+                                const count = provider === "all"
+                                  ? torrentReleases.length
+                                  : torrentReleases.filter((r) => r.indexer === provider).length;
+                                return (
+                                  <button
+                                    key={provider}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={torrentProvider === provider}
+                                    className={`${styles.torrentFilter} ${torrentProvider === provider ? styles.torrentFilterActive : ""}`}
+                                    onClick={() => setTorrentProvider(provider)}
+                                  >
+                                    {provider === "all" ? "All" : provider}
+                                    <span className={styles.torrentFilterCount}>{count}</span>
+                                  </button>
+                                );
+                              })}
                             </div>
                             <div className={styles.torrentList}>
                               {torrentReleases
@@ -1295,33 +1320,32 @@ export function CustomPlayer({
                                   <button
                                     key={`${release.infoHash}-${release.fileIdx}`}
                                     type="button"
-                                    className={`${styles.optionRow} ${styles.torrentRelease}`}
+                                    className={styles.torrentRelease}
                                     disabled={torrentBusy}
                                     onClick={() => void playTorrentRelease(release)}
                                   >
                                     <span className={styles.torrentReleaseTitle}>{torrentReleaseTitle(release)}</span>
                                     <span className={styles.torrentReleaseMeta}>
-                                      {torrentReleaseSummary(release)} · {release.indexer}
+                                      <span>{torrentReleaseSummary(release)}</span>
+                                      <span className={styles.torrentReleaseIndexer}>{release.indexer}</span>
                                     </span>
                                   </button>
                                 ))}
                             </div>
-                            <p className={styles.torrentHint}>
-                              Metadata can take ~5–15s. If a release times out, try another or the Torrentio tab.
-                            </p>
                           </>
                         )}
                         <button
                           type="button"
-                          className={styles.optionRow}
+                          className={styles.torrentAction}
                           disabled={torrentBusy}
                           onClick={() => setTorrentRefreshKey((key) => key + 1)}
                         >
-                          <span>Refresh torrent sources</span>
+                          <RefreshCw size={13} aria-hidden />
+                          <span>Refresh sources</span>
                         </button>
                       </>
                     )}
-                  </>
+                  </div>
                 )}
               </div>
             </>
