@@ -47,9 +47,9 @@ func (c *Client) attachHeroLogos(ctx context.Context, items []model.MediaTitle, 
 				return
 			}
 			items[i].Logo = logo
-			items[i].Images.Logo = c.resolver.TMDBURL(images.SizeOriginal, path)
-			items[i].Images.LogoInline = c.resolver.TMDBURL(images.SizeLogo, path)
-			items[i].Images.LogoSmall = c.resolver.TMDBURL(images.SizeLogoInline, path)
+			items[i].Images.Logo = c.resolver.TMDBURL(images.SizeLogo, path)
+			items[i].Images.LogoInline = c.resolver.TMDBURL(images.SizeLogoInline, path)
+			items[i].Images.LogoSmall = c.resolver.TMDBURL(images.SizeLogoSmall, path)
 		}(idx)
 	}
 	wg.Wait()
@@ -79,7 +79,7 @@ func (c *Client) fetchBestLogo(ctx context.Context, kind string, id int) (*model
 	})
 
 	for _, asset := range payload.Logos {
-		src := c.resolver.TMDBURL(images.SizeOriginal, asset.FilePath)
+		src := c.resolver.TMDBURL(images.SizeLogo, asset.FilePath)
 		if src == "" {
 			continue
 		}

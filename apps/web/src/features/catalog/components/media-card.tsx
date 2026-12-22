@@ -1,3 +1,6 @@
+"use client";
+
+import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowUpRight, Star } from "lucide-react";
@@ -16,17 +19,28 @@ export function MediaCard({ title, variant = "landscape", rank }: MediaCardProps
   const imageSrc = variant === "poster" ? (posterSrc || backdropSrc) : backdropSrc;
   const isPoster = variant === "poster" && Boolean(posterSrc);
   const rating = title.voteAverage && title.voteAverage > 0 ? title.voteAverage.toFixed(1) : null;
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
+  const isLoaded = loadedSrc === imageSrc;
 
   const cardBody = (
     <Link href={`/title/${title.id}`} className={styles.card}>
-      <div className={`${styles.artwork} ${variant === "poster" ? styles.poster : ""}`}>
+      <div className={`${styles.artwork} ${variant === "poster" ? styles.poster : ""} ${isLoaded ? styles.artworkReady : styles.artworkLoading}`}>
         <Image
           src={imageSrc}
           alt=""
           fill
           unoptimized
+          loading="lazy"
+          decoding="async"
           sizes={variant === "poster" ? "(max-width: 600px) 44vw, 240px" : "(max-width: 600px) 78vw, 380px"}
           style={{ objectPosition: isPoster ? "center" : title.artworkPosition }}
+          className={`${styles.img} ${isLoaded ? styles.imgReady : styles.imgPending}`}
+          onLoad={() => setLoadedSrc(imageSrc)}
+          ref={(el) => {
+            if (el?.complete && el.naturalWidth > 0 && !isLoaded) {
+              window.requestAnimationFrame(() => setLoadedSrc(imageSrc));
+            }
+          }}
         />
         {rating && (
           <span className={styles.rating} aria-label={`Rated ${rating} out of 10`}>

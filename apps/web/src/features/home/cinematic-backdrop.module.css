@@ -67,6 +67,18 @@
   object-position: var(--desktop-position);
 }
 
+.heroImg {
+  transition: opacity 0.65s var(--motion-ease);
+}
+
+.heroImgPending {
+  opacity: 0;
+}
+
+.heroImgReady {
+  opacity: 1;
+}
+
 @media (max-width: 700px) {
   .layer img { object-position: var(--mobile-position); }
 }

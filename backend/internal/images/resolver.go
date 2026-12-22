@@ -87,20 +87,20 @@ func (r *Resolver) AniListURL(rawURL string) string {
 func (r *Resolver) BuildTMDBSet(posterPath, backdropPath, logoPath string) model.ImageSet {
 	set := model.ImageSet{}
 	if posterPath != "" {
-		set.Poster = r.TMDBURL(SizeLogo, posterPath)       // w500 for crisp Retina poster cards
+		set.Poster = r.TMDBURL(SizeLogo, posterPath) // w500 for crisp Retina poster cards
 		set.PosterSmall = r.TMDBURL(SizePosterCard, posterPath)
 		set.PosterTiny = r.TMDBURL(SizePosterSmall, posterPath)
 	}
 	if backdropPath != "" {
-		set.Backdrop = r.TMDBURL(SizeHero, backdropPath)      // w1280 for Retina landscape cards
-		set.Hero = r.TMDBURL(SizeOriginal, backdropPath)      // original for hero & detail stages
+		set.Backdrop = r.TMDBURL(SizeBackdropCard, backdropPath) // w780 exact 2x Retina for landscape cards
+		set.Hero = r.TMDBURL(SizeHero, backdropPath)             // w1280 sharp & fast on slow networks
 		set.HeroOriginal = r.TMDBURL(SizeOriginal, backdropPath)
-		set.EpisodeStill = r.TMDBURL(SizeHero, backdropPath)
+		set.EpisodeStill = r.TMDBURL(SizeEpisodeStill, backdropPath)
 	}
 	if logoPath != "" {
-		set.Logo = r.TMDBURL(SizeOriginal, logoPath)          // original for tack-sharp title logos
-		set.LogoInline = r.TMDBURL(SizeLogo, logoPath)
-		set.LogoSmall = r.TMDBURL(SizeLogoInline, logoPath)
+		set.Logo = r.TMDBURL(SizeLogo, logoPath) // w500 avoids multi-MB original PNG logos
+		set.LogoInline = r.TMDBURL(SizeLogoInline, logoPath)
+		set.LogoSmall = r.TMDBURL(SizeLogoSmall, logoPath)
 	}
 	return set
 }

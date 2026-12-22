@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useRef, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import type { MediaTitle } from "@/features/catalog/types";
 import { crossfadeEase, gsap, motionEase, prefersReducedMotion, useGSAP } from "@/components/motion/gsap";
 import { sceneDuration } from "@/components/motion/tokens";
@@ -10,6 +10,7 @@ import styles from "./cinematic-backdrop.module.css";
 interface CinematicBackdropProps {
   titles: MediaTitle[];
   activeIndex: number;
+  onActiveReady?: (index: number) => void;
 }
 
 function artworkStyle(title: MediaTitle): CSSProperties {
@@ -19,12 +20,34 @@ function artworkStyle(title: MediaTitle): CSSProperties {
   } as CSSProperties;
 }
 
-export function CinematicBackdrop({ titles, activeIndex }: CinematicBackdropProps) {
+export function CinematicBackdrop({ titles, activeIndex, onActiveReady }: CinematicBackdropProps) {
   const root = useRef<HTMLDivElement>(null);
   const previousIndex = useRef<number | null>(null);
   const transition = useRef<gsap.core.Timeline | null>(null);
   const ambientTween = useRef<gsap.core.Tween | null>(null);
   const zCounter = useRef(1);
+  const [loadedIds, setLoadedIds] = useState<Record<string, boolean>>({});
+  const [primedNext, setPrimedNext] = useState(false);
+
+  const markLoaded = useCallback((id: string, index: number) => {
+    setLoadedIds((prev) => (prev[id] ? prev : { ...prev, [id]: true }));
+    if (index === 0) setPrimedNext(true);
+    if (index === activeIndex) onActiveReady?.(index);
+  }, [activeIndex, onActiveReady]);
+
+  // If slide 0 finishes from cache or takes too long, allow next-slide prefetch shortly after mount.
+  useEffect(() => {
+    const timer = window.setTimeout(() => setPrimedNext(true), 2200);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  const nextIndex = titles.length > 1 ? (activeIndex + 1) % titles.length : -1;
+  const activeTitle = titles[activeIndex];
+  useEffect(() => {
+    if (activeTitle && loadedIds[activeTitle.id]) {
+      onActiveReady?.(activeIndex);
+    }
+  }, [activeIndex, activeTitle, loadedIds, onActiveReady]);
 
   // Steadicam depth-push transition paired with continuous Ken Burns camera drift.
   useGSAP(() => {
@@ -128,27 +151,46 @@ export function CinematicBackdrop({ titles, activeIndex }: CinematicBackdropProp
     <div className={styles.backdrop} ref={root} aria-hidden="true">
       <div className={styles.parallax} data-backdrop-parallax>
         <div className={styles.cursor} data-backdrop-cursor>
-          {titles.map((title, index) => (
-            <div
-              key={title.id}
-              data-backdrop-layer
-              data-active={index === activeIndex ? "true" : undefined}
-              className={styles.layer}
-              style={artworkStyle(title)}
-            >
-              <div className={styles.drift} data-backdrop-drift>
-                <Image
-                  src={title.images?.heroOriginal ?? title.backdrop ?? title.artwork}
-                  alt=""
-                  fill
-                  priority={index === 0}
-                  loading={index === 0 ? undefined : "eager"}
-                  unoptimized
-                  sizes="100vw"
-                />
+          {titles.map((title, index) => {
+            const isActive = index === activeIndex;
+            const isNext = primedNext && index === nextIndex;
+            const isLoaded = Boolean(loadedIds[title.id]);
+            const shouldMount = isActive || isNext || isLoaded;
+            const heroSrc = title.images?.hero ?? title.backdrop ?? title.artwork;
+
+            return (
+              <div
+                key={title.id}
+                data-backdrop-layer
+                data-active={isActive ? "true" : undefined}
+                className={styles.layer}
+                style={artworkStyle(title)}
+              >
+                <div className={styles.drift} data-backdrop-drift>
+                  {shouldMount && (
+                    <Image
+                      src={heroSrc}
+                      alt=""
+                      fill
+                      priority={index === 0}
+                      loading={index === 0 ? "eager" : "lazy"}
+                      fetchPriority={isActive ? "high" : "low"}
+                      decoding="async"
+                      unoptimized
+                      sizes="100vw"
+                      className={`${styles.heroImg} ${isLoaded ? styles.heroImgReady : styles.heroImgPending}`}
+                      onLoad={() => markLoaded(title.id, index)}
+                      ref={(el) => {
+                        if (el?.complete && el.naturalWidth > 0 && !loadedIds[title.id]) {
+                          window.requestAnimationFrame(() => markLoaded(title.id, index));
+                        }
+                      }}
+                    />
+                  )}
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
     </div>

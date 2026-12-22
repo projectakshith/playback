@@ -72,6 +72,9 @@ func (r *Resolver) streamImage(w http.ResponseWriter, req *http.Request, upstrea
 	if etag := resp.Header.Get("ETag"); etag != "" {
 		w.Header().Set("ETag", etag)
 	}
+	if cl := resp.Header.Get("Content-Length"); cl != "" {
+		w.Header().Set("Content-Length", cl)
+	}
 	w.WriteHeader(http.StatusOK)
 	if req.Method == http.MethodHead {
 		return

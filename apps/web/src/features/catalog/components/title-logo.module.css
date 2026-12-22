@@ -19,4 +19,15 @@
   object-fit: contain;
   object-position: center;
   filter: drop-shadow(0 6px 20px #0007);
+  transition: opacity 0.5s var(--motion-ease), transform 0.6s var(--motion-ease);
+}
+
+.logoPending {
+  opacity: 0;
+  transform: translate3d(0, 8px, 0);
+}
+
+.logoReady {
+  opacity: 1;
+  transform: none;
 }

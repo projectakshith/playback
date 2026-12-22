@@ -11,17 +11,47 @@ import { FeaturedPicker } from "./featured-picker";
 import { CinematicBackdrop } from "./cinematic-backdrop";
 import styles from "./featured-hero.module.css";
 
+const SLIDE_INTERVAL_MS = 7000;
+
 export function FeaturedHero({ titles }: { titles: MediaTitle[] }) {
   const [activeIndex, setActiveIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [tabHidden, setTabHidden] = useState(false);
+  const [readySlides, setReadySlides] = useState<Record<number, boolean>>({});
   const hero = useRef<HTMLElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const previousIndex = useRef<number | null>(null);
   const transition = useRef<gsap.core.Timeline | null>(null);
   const swipeStart = useRef<{ x: number; y: number } | null>(null);
 
+  const selectIndex = useCallback((nextIndex: number) => {
+    setActiveIndex(nextIndex);
+  }, []);
+
   const stepTitle = useCallback((delta: number) => {
+    if (titles.length <= 1) return;
     setActiveIndex((current) => (current + delta + titles.length) % titles.length);
   }, [titles.length]);
+
+  const handleActiveReady = useCallback((index: number) => {
+    setReadySlides((prev) => (prev[index] ? prev : { ...prev, [index]: true }));
+  }, []);
+
+  const activeReady = Boolean(readySlides[activeIndex]);
+
+  useEffect(() => {
+    const onVisibility = () => setTabHidden(document.hidden);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, []);
+
+  // Auto-advance slideshow only when active slide is loaded, visible, and user isn't hovering/focusing.
+  const autoplayPaused = paused || tabHidden || !activeReady || titles.length <= 1;
+  useEffect(() => {
+    if (autoplayPaused || prefersReducedMotion()) return;
+    const timer = window.setTimeout(() => stepTitle(1), SLIDE_INTERVAL_MS);
+    return () => window.clearTimeout(timer);
+  }, [activeIndex, autoplayPaused, stepTitle]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -173,37 +203,53 @@ export function FeaturedHero({ titles }: { titles: MediaTitle[] }) {
       ref={hero}
       aria-label="Featured titles"
       aria-roledescription="carousel"
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setPaused(false);
+      }}
       onPointerDown={handlePointerDown}
       onPointerUp={handlePointerUp}
       onPointerCancel={() => { swipeStart.current = null; }}
     >
       <div className={styles.backdropIntro}>
-        <CinematicBackdrop titles={titles} activeIndex={activeIndex} />
+        <CinematicBackdrop titles={titles} activeIndex={activeIndex} onActiveReady={handleActiveReady} />
       </div>
       <div className={styles.shade} aria-hidden="true" />
       <div className={styles.stage} ref={stage} data-hero-stage>
         <div className={styles.logoIntro}>
           <div className={styles.titleGroup} data-logo-cursor>
-            {titles.map((title, index) => (
-              <Link
-                key={title.id}
-                href={`/title/${title.id}`}
-                transitionTypes={[filmOpenTransition]}
-                className={styles.titleLink}
-                aria-label={`Details for ${title.title}`}
-                aria-hidden={index !== activeIndex}
-                tabIndex={index === activeIndex ? 0 : -1}
-                title="View details"
-                data-reveal-logo
-                data-active={index === activeIndex ? "true" : undefined}
-              >
-                <TitleLogo title={title} className={styles.logo} />
-              </Link>
-            ))}
+            {titles.map((title, index) => {
+              const isActive = index === activeIndex;
+              const isNext = titles.length > 1 && index === (activeIndex + 1) % titles.length;
+              return (
+                <Link
+                  key={title.id}
+                  href={`/title/${title.id}`}
+                  transitionTypes={[filmOpenTransition]}
+                  className={styles.titleLink}
+                  aria-label={`Details for ${title.title}`}
+                  aria-hidden={!isActive}
+                  tabIndex={isActive ? 0 : -1}
+                  title="View details"
+                  data-reveal-logo
+                  data-active={isActive ? "true" : undefined}
+                >
+                  <TitleLogo title={title} className={styles.logo} priority={index === 0 || isActive || isNext} />
+                </Link>
+              );
+            })}
           </div>
         </div>
         <div className={styles.pickerIntro} data-hero-picker>
-          <FeaturedPicker titles={titles} activeIndex={activeIndex} onSelect={setActiveIndex} />
+          <FeaturedPicker
+            titles={titles}
+            activeIndex={activeIndex}
+            onSelect={selectIndex}
+            intervalMs={SLIDE_INTERVAL_MS}
+            paused={autoplayPaused}
+          />
         </div>
       </div>
       <a href="#browse" className={`${styles.scroll} ${styles.scrollIntro}`} data-hero-scroll aria-label="Explore more" title="Explore more">

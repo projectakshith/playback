@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, type CSSProperties } from "react";
 import type { MediaTitle } from "@/features/catalog/types";
 import { gsap, motionEase, prefersReducedMotion, useGSAP } from "@/components/motion/gsap";
 import styles from "./featured-picker.module.css";
@@ -9,11 +9,19 @@ interface FeaturedPickerProps {
   titles: MediaTitle[];
   activeIndex: number;
   onSelect: (index: number) => void;
+  intervalMs?: number;
+  paused?: boolean;
 }
 
 const BUTTON_STEP = 32; // 30px width + 2px gap
 
-export function FeaturedPicker({ titles, activeIndex, onSelect }: FeaturedPickerProps) {
+export function FeaturedPicker({
+  titles,
+  activeIndex,
+  onSelect,
+  intervalMs = 7000,
+  paused = false,
+}: FeaturedPickerProps) {
   const picker = useRef<HTMLDivElement>(null);
   const thumb = useRef<HTMLSpanElement>(null);
   const previousIndex = useRef<number | null>(null);
@@ -39,7 +47,13 @@ export function FeaturedPicker({ titles, activeIndex, onSelect }: FeaturedPicker
 
   return (
     <div className={styles.picker} ref={picker} role="group" aria-label="Select featured title">
-      <span className={styles.thumb} ref={thumb} aria-hidden="true" />
+      <span className={styles.thumb} ref={thumb} aria-hidden="true">
+        <span
+          key={activeIndex}
+          className={`${styles.thumbFill} ${paused ? styles.thumbPaused : ""}`}
+          style={{ "--slide-duration": `${intervalMs}ms` } as CSSProperties}
+        />
+      </span>
       {titles.map((title, index) => (
         <button
           key={title.id}
