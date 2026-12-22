@@ -31,6 +31,7 @@ import { saveWatchProgress, useWatchProgress } from "./continue-watching-store";
 import { PLAYBACK_PROVIDERS, type ProviderProgress } from "./providers";
 import {
   createRemux,
+  DEFAULT_TORRENT_TRACKERS,
   deleteRemux,
   deleteTorrent,
   detectTorrentd,
@@ -225,6 +226,7 @@ export function CustomPlayer({
   const [torrentSession, setTorrentSession] = useState<TorrentSession | null>(null);
   const [torrentRemux, setTorrentRemux] = useState<RemuxInfo | null>(null);
   const [torrentBusy, setTorrentBusy] = useState(false);
+  const [torrentBusyLabel, setTorrentBusyLabel] = useState("Waiting for torrent metadata");
   const [torrentError, setTorrentError] = useState<string | null>(null);
   const torrentCleanupRef = useRef<{ sessionId?: string; remuxId?: string }>({});
 
@@ -354,6 +356,7 @@ export function CustomPlayer({
   const playTorrentRelease = useCallback(async (release: TorrentRelease) => {
     if (torrentBusy) return;
     setTorrentBusy(true);
+    setTorrentBusyLabel("Waiting for torrent metadata");
     setTorrentError(null);
     setTorrentSearchError(null);
     try {
@@ -362,10 +365,15 @@ export function CustomPlayer({
       if (previous.sessionId) void deleteTorrent(previous.sessionId);
       torrentCleanupRef.current = {};
 
+      const trackers = Array.from(new Set([
+        ...(release.trackers ?? []),
+        ...DEFAULT_TORRENT_TRACKERS,
+      ])).slice(0, 64);
       const session = await openTorrent({
         infohash: release.infoHash,
         fileIdx: release.fileIdx,
         title: release.filename,
+        trackers,
       });
       setTorrentSession(session);
       const selected = session.files.find((file) => file.index === session.selectedFile);
@@ -385,6 +393,7 @@ export function CustomPlayer({
           quality,
         });
       } else {
+        setTorrentBusyLabel("Starting local ffmpeg remux");
         showToast("Preparing browser remux with local ffmpeg…");
         const remux = await createRemux({
           torrentId: session.id,
@@ -1203,7 +1212,8 @@ export function CustomPlayer({
                     {torrentBusy && (
                       <div className={styles.torrentNotice}>
                         <SegmentLoader size="sm" label="Preparing torrent" />
-                        <p>Waiting for metadata and the first buffered pieces…</p>
+                        <p>{torrentBusyLabel}…</p>
+                        <p>Large remux torrents need a peer with the metadata; check that torrentd is running and try a smaller release if this times out.</p>
                       </div>
                     )}
                     {torrentError && <p className={styles.torrentError}>{torrentError}</p>}

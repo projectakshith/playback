@@ -6,6 +6,19 @@ const TORRENTD_URL_KEY = "playback.torrentdUrl";
 const TORRENTD_TOKEN_KEY = "playback.torrentdToken";
 export const DEFAULT_TORRENTD_URL = "http://127.0.0.1:9091";
 
+// Public BitTorrent trackers used when an indexer (Comet) doesn't provide its
+// own tracker list. Trackers from Torrentio/Comet are merged in first.
+export const DEFAULT_TORRENT_TRACKERS = [
+  "udp://tracker.opentrackr.org:1337/announce",
+  "udp://open.stealth.si:80/announce",
+  "udp://tracker.torrent.eu.org:451/announce",
+  "udp://exodus.desync.com:6969/announce",
+  "udp://tracker.openbittorrent.com:6969/announce",
+  "udp://open.demonii.com:1337/announce",
+  "wss://tracker.openwebtorrent.com",
+  "wss://tracker.webtorrent.dev",
+];
+
 export interface TorrentdHealth {
   ok: boolean;
   version: string;
@@ -60,6 +73,7 @@ export interface TorrentRelease {
   infoHash: string;
   fileIdx: number;
   filename: string;
+  trackers?: string[];
   indexer: string;
   resolution: number;
   sizeGb?: number;
