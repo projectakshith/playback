@@ -9,13 +9,14 @@ import { MediaCard } from "./media-card";
 import styles from "./media-shelf.module.css";
 
 interface MediaShelfProps {
+  id?: string;
   heading: string;
   titles: MediaTitle[];
   href?: string;
   variant?: "landscape" | "poster" | "ranked";
 }
 
-export function MediaShelf({ heading, titles, href, variant = "landscape" }: MediaShelfProps) {
+export function MediaShelf({ id, heading, titles, href, variant = "landscape" }: MediaShelfProps) {
   const shelf = useRef<HTMLElement>(null);
   const track = useRef<HTMLDivElement>(null);
 
@@ -48,7 +49,7 @@ export function MediaShelf({ heading, titles, href, variant = "landscape" }: Med
   };
 
   return (
-    <section className={styles.shelf} aria-label={heading} ref={shelf}>
+    <section id={id} className={styles.shelf} aria-label={heading} ref={shelf}>
       <div className={styles.heading}>
         <div className={styles.titleRow}>
           <h2>{heading}</h2>
