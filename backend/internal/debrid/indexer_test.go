@@ -118,3 +118,23 @@ func TestParseIndexers(t *testing.T) {
 		t.Fatal("empty config should return defaults")
 	}
 }
+
+func TestParseReleaseTrackers(t *testing.T) {
+	stream := indexerStream{
+		Name:     "Torrentio",
+		InfoHash: "00ea04ed2103da30ca83db62dbe5a3f5e6e5281c",
+		Sources: []string{
+			"tracker:udp://tracker.opentrackr.org:1337/announce",
+			"dht:00ea04ed2103da30ca83db62dbe5a3f5e6e5281c",
+			"tracker:udp://open.stealth.si:80/announce",
+			"tracker:file:///etc/passwd",
+		},
+	}
+	release, ok := parseRelease(stream, "Torrentio", playback.ResolveRequest{Kind: "movie"})
+	if !ok {
+		t.Fatal("expected release to parse")
+	}
+	if len(release.Trackers) != 2 || release.Trackers[0] != "udp://tracker.opentrackr.org:1337/announce" || release.Trackers[1] != "udp://open.stealth.si:80/announce" {
+		t.Fatalf("unexpected trackers: %+v", release.Trackers)
+	}
+}

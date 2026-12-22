@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"regexp"
 	"sort"
 	"strconv"
@@ -28,11 +29,12 @@ var defaultIndexers = []Indexer{
 }
 
 type indexerStream struct {
-	Name          string `json:"name"`
-	Title         string `json:"title"`
-	Description   string `json:"description"`
-	InfoHash      string `json:"infoHash"`
-	FileIdx       int    `json:"fileIdx"`
+	Name          string   `json:"name"`
+	Title         string   `json:"title"`
+	Description   string   `json:"description"`
+	InfoHash      string   `json:"infoHash"`
+	FileIdx       int      `json:"fileIdx"`
+	Sources       []string `json:"sources"`
 	BehaviorHints struct {
 		Filename  string `json:"filename"`
 		VideoSize int64  `json:"videoSize"`
@@ -45,27 +47,28 @@ type indexerPayload struct {
 
 // Release is one parsed torrent candidate from a stream indexer.
 type Release struct {
-	InfoHash   string  `json:"infoHash"`
-	FileIdx    int     `json:"fileIdx"`
-	Filename   string  `json:"filename"`
-	Raw        string  `json:"-"`
-	Indexer    string  `json:"indexer"`
-	Resolution int     `json:"resolution"`
-	SizeGB     float64 `json:"sizeGb,omitempty"`
-	Remux      bool    `json:"remux"`
-	Bluray     bool    `json:"bluray"`
-	WebDL      bool    `json:"webdl"`
-	HDR        bool    `json:"hdr"`
-	HDR10Plus  bool    `json:"hdr10Plus"`
-	DV         bool    `json:"dv"`
-	HEVC       bool    `json:"hevc"`
-	AVC        bool    `json:"avc"`
-	AV1        bool    `json:"av1"`
-	TrueHD     bool    `json:"truehd"`
-	Atmos      bool    `json:"atmos"`
-	DTSHD      bool    `json:"dtshd"`
-	AAC        bool    `json:"aac"`
-	Score      int     `json:"score"`
+	InfoHash   string   `json:"infoHash"`
+	FileIdx    int      `json:"fileIdx"`
+	Filename   string   `json:"filename"`
+	Trackers   []string `json:"trackers,omitempty"`
+	Raw        string   `json:"-"`
+	Indexer    string   `json:"indexer"`
+	Resolution int      `json:"resolution"`
+	SizeGB     float64  `json:"sizeGb,omitempty"`
+	Remux      bool     `json:"remux"`
+	Bluray     bool     `json:"bluray"`
+	WebDL      bool     `json:"webdl"`
+	HDR        bool     `json:"hdr"`
+	HDR10Plus  bool     `json:"hdr10Plus"`
+	DV         bool     `json:"dv"`
+	HEVC       bool     `json:"hevc"`
+	AVC        bool     `json:"avc"`
+	AV1        bool     `json:"av1"`
+	TrueHD     bool     `json:"truehd"`
+	Atmos      bool     `json:"atmos"`
+	DTSHD      bool     `json:"dtshd"`
+	AAC        bool     `json:"aac"`
+	Score      int      `json:"score"`
 }
 
 // SearchReleases fetches and ranks torrent releases from Stremio-style stream
@@ -149,6 +152,31 @@ func parseRelease(stream indexerStream, indexerName string, req playback.Resolve
 		Filename: filename,
 		Raw:      strings.TrimSpace(raw),
 		Indexer:  indexerName,
+	}
+	seenTrackers := make(map[string]bool)
+	for _, source := range stream.Sources {
+		tracker := strings.TrimSpace(source)
+		if !strings.HasPrefix(strings.ToLower(tracker), "tracker:") {
+			continue
+		}
+		tracker = strings.TrimSpace(tracker[len("tracker:"):])
+		parsed, err := url.Parse(tracker)
+		if err != nil || parsed.Host == "" || len(tracker) > 2048 {
+			continue
+		}
+		switch strings.ToLower(parsed.Scheme) {
+		case "udp", "http", "https", "ws", "wss":
+		default:
+			continue
+		}
+		if seenTrackers[tracker] {
+			continue
+		}
+		seenTrackers[tracker] = true
+		release.Trackers = append(release.Trackers, tracker)
+		if len(release.Trackers) >= 20 {
+			break
+		}
 	}
 	if release.Filename == "" {
 		release.Filename = strings.TrimSpace(stream.Title)
