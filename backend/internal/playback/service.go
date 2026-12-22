@@ -93,7 +93,7 @@ func (s *Service) Plan(ctx context.Context, req ResolveRequest) model.PlaybackPl
 // circuit breaker). Used by the NDJSON progress endpoint.
 func (s *Service) PlanWithProgress(ctx context.Context, req ResolveRequest, onEvent func(ProviderEvent)) model.PlaybackPlan {
 	if !req.Resolvable() {
-		return previewPlan(req.TitleID)
+		return emptyPlan(req.TitleID)
 	}
 
 	emit := func(event ProviderEvent) {
@@ -109,7 +109,7 @@ func (s *Service) PlanWithProgress(ctx context.Context, req ResolveRequest, onEv
 
 	sources, segments := s.resolveAll(ctx, req, emit)
 	if len(sources) == 0 {
-		return previewPlan(req.TitleID)
+		return emptyPlan(req.TitleID)
 	}
 
 	plan := model.PlaybackPlan{
@@ -146,6 +146,16 @@ func (s *Service) resolveAll(ctx context.Context, req ResolveRequest, emit func(
 	}
 
 	for i, resolver := range s.resolvers {
+		animeOnly := false
+		if marker, ok := resolver.(interface{ AnimeOnly() bool }); ok {
+			animeOnly = marker.AnimeOnly()
+		}
+		if req.Kind == "anime" && !animeOnly {
+			continue
+		}
+		if req.Kind != "anime" && animeOnly {
+			continue
+		}
 		if !s.health.allow(resolver.Name(), now) {
 			slog.Debug("playback provider circuit open, skipping", "provider", resolver.Name(), "title", req.TitleID)
 			notify(ProviderEvent{Provider: resolver.Name(), Status: "skipped"})
@@ -327,35 +337,11 @@ func clonePlan(plan model.PlaybackPlan) model.PlaybackPlan {
 	return out
 }
 
-func previewPlan(titleID string) model.PlaybackPlan {
+func emptyPlan(titleID string) model.PlaybackPlan {
 	return model.PlaybackPlan{
-		TitleID: titleID,
-		Mode:    "preview",
-		Sources: demoSources(),
-		SkipSegments: []model.SkipSegment{
-			{Type: "intro", StartMs: 5000, EndMs: 28000, Source: "demo"},
-			{Type: "credits", StartMs: 540000, EndMs: 596000, Source: "demo"},
-		},
-	}
-}
-
-func demoSources() []model.StreamSource {
-	return []model.StreamSource{
-		{
-			ID:      "mux-hls-demo",
-			Label:   "Big Buck Bunny · Adaptive HLS",
-			Type:    "hls",
-			URL:     "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
-			Quality: "Auto (up to 1080p)",
-			Demo:    true,
-		},
-		{
-			ID:      "w3c-mp4-demo",
-			Label:   "Sintel Trailer · Progressive MP4",
-			Type:    "mp4",
-			URL:     "https://media.w3.org/2010/05/sintel/trailer.mp4",
-			Quality: "MP4",
-			Demo:    true,
-		},
+		TitleID:      titleID,
+		Mode:         "unavailable",
+		Sources:      []model.StreamSource{},
+		SkipSegments: []model.SkipSegment{},
 	}
 }

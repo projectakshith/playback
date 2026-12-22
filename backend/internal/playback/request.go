@@ -20,7 +20,7 @@ type ResolveRequest struct {
 
 // Resolvable reports whether any provider adapter can handle this request.
 func (r ResolveRequest) Resolvable() bool {
-	return (r.Kind == "movie" || r.Kind == "tv") && r.ID > 0
+	return (r.Kind == "movie" || r.Kind == "tv" || r.Kind == "anime") && r.ID > 0
 }
 
 // CacheKey uniquely identifies a playback lookup for plan caching.
@@ -54,7 +54,7 @@ func ParseTitleID(rawID, title string, year, season, episode int) ResolveRequest
 
 	req.Kind = kind
 	req.ID = id
-	if kind == "tv" {
+	if kind == "tv" || kind == "anime" {
 		if req.Season <= 0 {
 			req.Season = 1
 		}
