@@ -22,8 +22,10 @@ func main() {
 		Addr:              ":" + cfg.Port,
 		Handler:           server.Router(),
 		ReadHeaderTimeout: 5 * time.Second,
-		WriteTimeout:      30 * time.Second,
-		IdleTimeout:       60 * time.Second,
+		// Media playback (including progressive MP4 ranges) is relayed through
+		// the stream proxy, so there is no short global write deadline.
+		WriteTimeout: 0,
+		IdleTimeout:  60 * time.Second,
 	}
 
 	stop := make(chan os.Signal, 1)
