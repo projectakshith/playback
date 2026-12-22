@@ -49,6 +49,7 @@ type Resolver struct {
 	ProxyEnabled bool
 	BaseURL      string
 	Client       *http.Client
+	cache        *imageCache
 }
 
 func NewResolver(proxyEnabled bool, baseURL string) *Resolver {
@@ -56,6 +57,7 @@ func NewResolver(proxyEnabled bool, baseURL string) *Resolver {
 		ProxyEnabled: proxyEnabled,
 		BaseURL:      strings.TrimRight(baseURL, "/"),
 		Client:       &http.Client{Timeout: 10 * time.Second},
+		cache:        newImageCache(defaultCacheMaxBytes),
 	}
 }
 

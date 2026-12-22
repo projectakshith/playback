@@ -39,3 +39,21 @@ func TestAniListAllowlist(t *testing.T) {
 		t.Fatalf("expected non-AniList host to be rejected, got %q", bad)
 	}
 }
+
+func TestImageLRUCache(t *testing.T) {
+	c := newImageCache(10)
+	c.set("a", []byte("12345"), "image/jpeg", `"etag-a"`)
+	c.set("b", []byte("67890"), "image/jpeg", `"etag-b"`)
+
+	if _, ok := c.get("a"); !ok {
+		t.Fatalf("expected key a to remain cached")
+	}
+	// Adding c should evict least-recently-used key b.
+	c.set("c", []byte("abcde"), "image/jpeg", `"etag-c"`)
+	if _, ok := c.get("b"); ok {
+		t.Fatalf("expected key b to be evicted")
+	}
+	if _, ok := c.get("a"); !ok {
+		t.Fatalf("expected key a to stay after LRU promotion")
+	}
+}
