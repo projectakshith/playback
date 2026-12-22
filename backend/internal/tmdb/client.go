@@ -28,11 +28,14 @@ type Client struct {
 	http      *http.Client
 	ttl       time.Duration
 
-	mu          sync.RWMutex
-	cached      []model.MediaTitle
-	expiresAt   time.Time
-	detailCache map[string]cachedDetail
-	personCache map[int]cachedPerson
+	mu                sync.RWMutex
+	cached            []model.MediaTitle
+	expiresAt         time.Time
+	detailCache       map[string]cachedDetail
+	personCache       map[int]cachedPerson
+	regionalShelves   []model.Shelf
+	regionalProviders []model.ProviderSummary
+	regionalExpiresAt time.Time
 }
 
 type cachedDetail struct {

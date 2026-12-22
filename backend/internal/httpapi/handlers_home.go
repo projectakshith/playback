@@ -25,6 +25,17 @@ func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
 	items, source := s.loadCatalog(r.Context())
 	seed := strings.TrimSpace(r.URL.Query().Get("seed"))
 	resp := feed.BuildHome(items, source, s.cfg.ProxyImages, seed, time.Now())
+
+	if source == "tmdb" {
+		regional, providers := s.tmdb.FetchRegionalShelves(r.Context())
+		if len(regional) > 0 {
+			resp.Feed = append(resp.Feed, regional...)
+		}
+		if len(providers) > 0 {
+			resp.Providers = providers
+		}
+	}
+
 	w.Header().Set("Cache-Control", "public, max-age=120, stale-while-revalidate=600")
 	writeJSON(w, http.StatusOK, resp)
 }
