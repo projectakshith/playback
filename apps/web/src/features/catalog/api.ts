@@ -52,6 +52,20 @@ export async function fetchTitles(kind?: MediaKind): Promise<MediaTitle[]> {
   }
 }
 
+export async function fetchAnime(): Promise<MediaTitle[]> {
+  try {
+    const response = await fetch(`${API_BASE}/api/anime`, {
+      next: { revalidate: 300 },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!response.ok) return [];
+    const data = (await response.json()) as { titles?: MediaTitle[] };
+    return data.titles ?? [];
+  } catch {
+    return [];
+  }
+}
+
 export async function fetchFeedPage(cursor: number, seed?: string, seen: string[] = []): Promise<FeedPageResponse | null> {
   try {
     const params = new URLSearchParams({ cursor: String(cursor), limit: "2" });
