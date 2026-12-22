@@ -13,11 +13,10 @@ interface CinematicBackdropProps {
 }
 
 function artworkStyle(title: MediaTitle): CSSProperties {
-  const heroSrc = title.images?.heroOriginal ?? title.backdrop ?? title.artwork;
   return {
     "--desktop-position": title.artworkPosition ?? "center",
     "--mobile-position": title.id === "spider-man-brand-new-day" ? "77% center" : title.artworkPosition ?? "center",
-    "--transition-image": `url("${title.transitionArtwork ?? heroSrc}")`,
+    ...(title.transitionArtwork ? { "--transition-image": `url("${title.transitionArtwork}")` } : {}),
   } as CSSProperties;
 }
 
@@ -77,17 +76,19 @@ export function CinematicBackdrop({ titles, activeIndex }: CinematicBackdropProp
           gsap.set(images[index], { scale: 1.035, xPercent: 0, yPercent: 0 });
         }
       });
-      gsap.set(opticalLayers, { autoAlpha: 0 });
+      if (opticalLayers.length) gsap.set(opticalLayers, { autoAlpha: 0 });
       startAmbientDrift(activeIndex, true);
       return;
     }
 
     const incoming = layers[activeIndex];
-    const incomingOptic = opticalLayers[activeIndex];
+    const incomingOptic = incoming.querySelector<HTMLElement>("[data-optical-layer]");
     const outgoing = layers.filter(
       (layer, index) => index !== activeIndex && Number(gsap.getProperty(layer, "opacity")) > 0.01,
     );
-    const outgoingOptics = opticalLayers.filter((_, index) => outgoing.includes(layers[index]));
+    const outgoingOptics = outgoing
+      .map((layer) => layer.querySelector<HTMLElement>("[data-optical-layer]"))
+      .filter((el): el is HTMLElement => el !== null);
     const incomingWasHidden = Number(gsap.getProperty(incoming, "opacity")) <= 0.01;
 
     zCounter.current += 1;
@@ -96,7 +97,7 @@ export function CinematicBackdrop({ titles, activeIndex }: CinematicBackdropProp
     const duration = sceneDuration * 1.1;
     if (incomingWasHidden) {
       gsap.set(incoming, { autoAlpha: 0, xPercent: 0, yPercent: 2.2, scale: 1.09 });
-      gsap.set(incomingOptic, { autoAlpha: 0.95 });
+      if (incomingOptic) gsap.set(incomingOptic, { autoAlpha: 0.95 });
     }
 
     // Never snap the outgoing visible image — leave it at its live Ken Burns coordinates
@@ -115,7 +116,7 @@ export function CinematicBackdrop({ titles, activeIndex }: CinematicBackdropProp
             gsap.set(layer, { zIndex: 1 });
           }
         });
-        gsap.set(opticalLayers, { autoAlpha: 0 });
+        if (opticalLayers.length) gsap.set(opticalLayers, { autoAlpha: 0 });
         zCounter.current = 1;
       },
     });
@@ -123,13 +124,17 @@ export function CinematicBackdrop({ titles, activeIndex }: CinematicBackdropProp
     // Incoming settles gently from depth while outgoing pushes softly past the camera.
     timeline
       .to(incoming, { yPercent: 0, scale: 1, duration, ease: motionEase }, 0)
-      .to(incoming, { autoAlpha: 1, duration: duration * 0.92, ease: crossfadeEase }, 0.04)
-      .to(incomingOptic, { autoAlpha: 0, duration, ease: crossfadeEase }, 0.06);
+      .to(incoming, { autoAlpha: 1, duration: duration * 0.92, ease: crossfadeEase }, 0.04);
+
+    if (incomingOptic) {
+      timeline.to(incomingOptic, { autoAlpha: 0, duration, ease: crossfadeEase }, 0.06);
+    }
 
     if (outgoing.length) {
-      timeline
-        .to(outgoing, { scale: 1.16, yPercent: -1.6, duration, ease: motionEase }, 0)
-        .to(outgoingOptics, { autoAlpha: 0.95, duration: duration * 0.82, ease: crossfadeEase }, 0);
+      timeline.to(outgoing, { scale: 1.16, yPercent: -1.6, duration, ease: motionEase }, 0);
+      if (outgoingOptics.length) {
+        timeline.to(outgoingOptics, { autoAlpha: 0.95, duration: duration * 0.82, ease: crossfadeEase }, 0);
+      }
     }
 
     transition.current = timeline;
@@ -147,17 +152,18 @@ export function CinematicBackdrop({ titles, activeIndex }: CinematicBackdropProp
               className={styles.layer}
               style={artworkStyle(title)}
             >
-              <Image
-                src={title.images?.heroOriginal ?? title.backdrop ?? title.artwork}
-                alt=""
-                fill
-                priority={index === 0}
-                loading={index === 0 ? undefined : "eager"}
-                unoptimized
-                sizes="100vw"
-                data-backdrop-img
-              />
-              <div className={styles.optical} data-optical-layer />
+              <div className={styles.drift} data-backdrop-img>
+                <Image
+                  src={title.images?.heroOriginal ?? title.backdrop ?? title.artwork}
+                  alt=""
+                  fill
+                  priority={index === 0}
+                  loading={index === 0 ? undefined : "eager"}
+                  unoptimized
+                  sizes="100vw"
+                />
+                {title.transitionArtwork && <div className={styles.optical} data-optical-layer />}
+              </div>
             </div>
           ))}
         </div>

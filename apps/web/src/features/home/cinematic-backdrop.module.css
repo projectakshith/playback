@@ -39,10 +39,16 @@
   opacity: 1;
 }
 
+.drift {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+  transform: translateZ(0);
+}
+
 .layer img {
   object-fit: cover;
   object-position: var(--desktop-position);
-  will-change: transform;
 }
 
 .optical {
@@ -64,7 +70,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .parallax, .cursor, .layer img { transform: none !important; }
+  .parallax, .cursor, .drift { transform: none !important; }
   .layer { visibility: hidden !important; opacity: 0 !important; transform: none !important; mask-image: none !important; -webkit-mask-image: none !important; }
   .layer[data-active="true"] { visibility: visible !important; opacity: 1 !important; }
   .optical { display: none; }
