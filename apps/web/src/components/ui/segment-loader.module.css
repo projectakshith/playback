@@ -5,40 +5,43 @@
 }
 
 .segment {
-  position: relative;
   display: block;
   width: 18px;
   height: 11px;
   border-radius: 1.5px;
   border: 1px solid #f5f2eb18;
-  background: transparent;
+  background-color: transparent;
   transform: skewX(-18deg);
-  overflow: visible;
+  transition:
+    background-color 90ms ease-out,
+    border-color 90ms ease-out,
+    box-shadow 110ms ease-out;
 }
 
-.segment::before,
-.segment::after {
-  content: "";
-  position: absolute;
-  inset: -1px;
-  border-radius: inherit;
-  opacity: 0;
-  pointer-events: none;
-  animation: segment-zip var(--cycle, 0.672s) linear infinite;
-  will-change: opacity, background-color;
+.segment[data-lvl="head"] {
+  background-color: #f5f2eb;
+  border-color: #f5f2eb;
+  box-shadow: 0 0 14px #f5f2eb99, 0 0 4px #f5f2eb;
+  transition-duration: 35ms;
 }
 
-.segment::before {
-  animation-delay: var(--fwd, 0s);
+.segment[data-lvl="1"] {
+  background-color: #e6293d;
+  border-color: #e6293d;
+  box-shadow: 0 0 12px #d92638b0;
+  transition-duration: 60ms;
 }
 
-.segment::after {
-  animation-delay: var(--rev, 0s);
+.segment[data-lvl="2"] {
+  background-color: #d926388f;
+  border-color: #d9263899;
+  box-shadow: 0 0 6px #d926384d;
 }
 
-/* Endpoints fire once per round trip so the bounce stays perfectly rhythmic. */
-.edge::after {
-  display: none;
+.segment[data-lvl="3"] {
+  background-color: #d926383d;
+  border-color: #d926384a;
+  box-shadow: none;
 }
 
 .sm {
@@ -60,39 +63,8 @@
   height: 13px;
 }
 
-/* Crisp, speedy ping-pong bolt: bright warm-white tip with a short ruby snap. */
-@keyframes segment-zip {
-  0% {
-    opacity: 1;
-    background-color: #f5f2eb;
-    box-shadow: 0 0 12px #f5f2eb80;
-  }
-  7% {
-    opacity: 0.95;
-    background-color: #d92638;
-    box-shadow: 0 0 10px #d9263888;
-  }
-  18% {
-    opacity: 0.35;
-    background-color: #d92638;
-    box-shadow: none;
-  }
-  28%, 100% {
-    opacity: 0;
-    background-color: #d92638;
-    box-shadow: none;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .segment {
-    background-color: #d9263855;
-    border-color: #d9263888;
-  }
-
-  .segment::before,
-  .segment::after {
-    animation: none;
-    opacity: 0;
+    transition: none;
   }
 }
