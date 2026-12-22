@@ -13,10 +13,11 @@ interface CinematicBackdropProps {
 }
 
 function artworkStyle(title: MediaTitle): CSSProperties {
+  const heroSrc = title.images?.heroOriginal ?? title.backdrop ?? title.artwork;
   return {
     "--desktop-position": title.artworkPosition ?? "center",
     "--mobile-position": title.id === "spider-man-brand-new-day" ? "77% center" : title.artworkPosition ?? "center",
-    "--transition-image": `url("${title.transitionArtwork ?? title.backdrop ?? title.artwork}")`,
+    "--transition-image": `url("${title.transitionArtwork ?? heroSrc}")`,
   } as CSSProperties;
 }
 
@@ -147,7 +148,7 @@ export function CinematicBackdrop({ titles, activeIndex }: CinematicBackdropProp
               style={artworkStyle(title)}
             >
               <Image
-                src={title.backdrop ?? title.artwork}
+                src={title.images?.heroOriginal ?? title.backdrop ?? title.artwork}
                 alt=""
                 fill
                 priority={index === 0}

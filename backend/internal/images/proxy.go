@@ -73,6 +73,9 @@ func (r *Resolver) streamImage(w http.ResponseWriter, req *http.Request, upstrea
 		w.Header().Set("ETag", etag)
 	}
 	w.WriteHeader(http.StatusOK)
+	if req.Method == http.MethodHead {
+		return
+	}
 
 	_, _ = io.Copy(w, io.LimitReader(resp.Body, maxBodySize))
 }

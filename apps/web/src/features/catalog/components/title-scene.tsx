@@ -94,7 +94,7 @@ export function TitleScene({ title, related, backHref, backLabel, playControl, s
       <div className={styles.backdrop}>
         <div className={styles.backdropCursor} data-scene-cursor>
           <Image
-            src={title.artwork}
+            src={title.images?.heroOriginal ?? title.artwork}
             alt=""
             fill
             priority

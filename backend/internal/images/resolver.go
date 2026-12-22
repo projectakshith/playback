@@ -83,24 +83,24 @@ func (r *Resolver) AniListURL(rawURL string) string {
 	return parsed.String()
 }
 
-// BuildTMDBSet populates every slot size for a TMDB media entry.
+// BuildTMDBSet populates crisp Retina-friendly URLs for every UI slot.
 func (r *Resolver) BuildTMDBSet(posterPath, backdropPath, logoPath string) model.ImageSet {
 	set := model.ImageSet{}
 	if posterPath != "" {
-		set.Poster = r.TMDBURL(SizePosterCard, posterPath)
-		set.PosterSmall = r.TMDBURL(SizePosterSmall, posterPath)
-		set.PosterTiny = r.TMDBURL(SizePosterTiny, posterPath)
+		set.Poster = r.TMDBURL(SizeLogo, posterPath)       // w500 for crisp Retina poster cards
+		set.PosterSmall = r.TMDBURL(SizePosterCard, posterPath)
+		set.PosterTiny = r.TMDBURL(SizePosterSmall, posterPath)
 	}
 	if backdropPath != "" {
-		set.Backdrop = r.TMDBURL(SizeBackdropCard, backdropPath)
-		set.Hero = r.TMDBURL(SizeHero, backdropPath)
+		set.Backdrop = r.TMDBURL(SizeHero, backdropPath)      // w1280 for Retina landscape cards
+		set.Hero = r.TMDBURL(SizeOriginal, backdropPath)      // original for hero & detail stages
 		set.HeroOriginal = r.TMDBURL(SizeOriginal, backdropPath)
-		set.EpisodeStill = r.TMDBURL(SizeEpisodeStill, backdropPath)
+		set.EpisodeStill = r.TMDBURL(SizeHero, backdropPath)
 	}
 	if logoPath != "" {
-		set.Logo = r.TMDBURL(SizeLogo, logoPath)
-		set.LogoInline = r.TMDBURL(SizeLogoInline, logoPath)
-		set.LogoSmall = r.TMDBURL(SizeLogoSmall, logoPath)
+		set.Logo = r.TMDBURL(SizeOriginal, logoPath)          // original for tack-sharp title logos
+		set.LogoInline = r.TMDBURL(SizeLogo, logoPath)
+		set.LogoSmall = r.TMDBURL(SizeLogoInline, logoPath)
 	}
 	return set
 }
