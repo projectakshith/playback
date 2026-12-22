@@ -94,6 +94,42 @@ var regionalSpecs = []regionalShelfSpec{
 			"sort_by":              {"popularity.desc"},
 		},
 	},
+	{
+		id:     "provider-hotstar",
+		title:  "On JioHotstar",
+		kind:   "provider",
+		reason: "provider:hotstar",
+		params: url.Values{
+			"language":             {"en-US"},
+			"watch_region":         {"IN"},
+			"with_watch_providers": {"2336"},
+			"sort_by":              {"popularity.desc"},
+		},
+	},
+	{
+		id:     "provider-zee5",
+		title:  "On ZEE5",
+		kind:   "provider",
+		reason: "provider:zee5",
+		params: url.Values{
+			"language":             {"en-US"},
+			"watch_region":         {"IN"},
+			"with_watch_providers": {"232"},
+			"sort_by":              {"popularity.desc"},
+		},
+	},
+	{
+		id:     "provider-sonyliv",
+		title:  "On Sony LIV",
+		kind:   "provider",
+		reason: "provider:sonyliv",
+		params: url.Values{
+			"language":             {"en-US"},
+			"watch_region":         {"IN"},
+			"with_watch_providers": {"237"},
+			"sort_by":              {"popularity.desc"},
+		},
+	},
 }
 
 type providerListResponse struct {

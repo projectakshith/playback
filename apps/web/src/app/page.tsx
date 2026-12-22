@@ -7,6 +7,9 @@ const providerLabels: Record<string, string> = {
   "provider-netflix": "Netflix",
   "provider-prime": "Prime Video",
   "provider-apple": "Apple TV+",
+  "provider-hotstar": "JioHotstar",
+  "provider-zee5": "ZEE5",
+  "provider-sonyliv": "Sony LIV",
 };
 
 const indiaLabels: Record<string, string> = {
