@@ -84,6 +84,11 @@ func NewServer(cfg config.Config) *Server {
 	}
 }
 
+// WarmSports starts warming the sports snapshot cache in the background.
+func (s *Server) WarmSports() {
+	s.sports.Warm()
+}
+
 func (s *Server) Router() http.Handler {
 	r := chi.NewRouter()
 	registerMiddleware(r, s.cfg.AllowedOrigins)

@@ -14,6 +14,7 @@ type sportsChannelResponse struct {
 	Country    string   `json:"country,omitempty"`
 	Languages  []string `json:"languages,omitempty"`
 	Streams    []string `json:"streams"`
+	Poster     string   `json:"poster,omitempty"`
 	Source     string   `json:"source,omitempty"`
 	Resolvable bool     `json:"resolvable,omitempty"`
 }
@@ -45,14 +46,29 @@ func (s *Server) handleSports(w http.ResponseWriter, r *http.Request) {
 			Country:    channel.Country,
 			Languages:  channel.Languages,
 			Streams:    streams,
+			Poster:     channel.Poster,
 			Source:     channel.Source,
 			Resolvable: channel.Resolvable,
 		})
 	}
 
+	events := make([]sports.Event, len(snapshot.Events))
+	for i, event := range snapshot.Events {
+		if len(event.Streams) > 0 {
+			wrapped := make([]string, 0, len(event.Streams))
+			for _, raw := range event.Streams {
+				if url := s.streamProxy.Wrap(raw, nil); url != "" {
+					wrapped = append(wrapped, url)
+				}
+			}
+			event.Streams = wrapped
+		}
+		events[i] = event
+	}
+
 	w.Header().Set("Cache-Control", "public, max-age=60")
 	writeJSON(w, http.StatusOK, map[string]any{
-		"events":     snapshot.Events,
+		"events":     events,
 		"categories": snapshot.Categories,
 		"channels":   channels,
 		"updatedAt":  snapshot.UpdatedAt,

@@ -17,6 +17,7 @@ import (
 func main() {
 	cfg := config.Load()
 	server := httpapi.NewServer(cfg)
+	server.WarmSports()
 
 	httpServer := &http.Server{
 		Addr:              ":" + cfg.Port,

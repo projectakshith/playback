@@ -26,6 +26,8 @@ type Channel struct {
 	Country   string   `json:"country,omitempty"`
 	Languages []string `json:"languages,omitempty"`
 	Streams   []string `json:"streams"`
+	// Poster is an optional artwork/logo image URL for card UIs.
+	Poster string `json:"poster,omitempty"`
 	// Source identifies the feed (famelack, iptv-org, nuvio). Resolvable
 	// channels have their streams fetched on demand via ResolveStreams.
 	Source     string `json:"source,omitempty"`
@@ -44,6 +46,10 @@ type Event struct {
 	Tournament string `json:"tournament,omitempty"`
 	Country    string `json:"country,omitempty"`
 	Status     string `json:"status,omitempty"`
+	// Poster/Background are optional card/hero artwork for live events.
+	Poster     string   `json:"poster,omitempty"`
+	Background string   `json:"background,omitempty"`
+	Streams    []string `json:"streams,omitempty"`
 	// Source/Resolvable mirror Channel: Nuvio live events resolve their HLS
 	// mirrors on demand through ResolveStreams.
 	Source     string `json:"source,omitempty"`
@@ -72,6 +78,7 @@ type Client struct {
 	expiresAt  time.Time
 	lastEvents []Event
 	lastCats   []CategoryCount
+	refreshing bool
 
 	streamMu    sync.Mutex
 	streamCache map[string]cachedStreams
@@ -92,15 +99,54 @@ func NewClient() *Client {
 
 func (c *Client) Snapshot(ctx context.Context, bypassCache bool) (Snapshot, error) {
 	c.mu.Lock()
-	if !bypassCache && len(c.cached.Channels) > 0 && time.Now().Before(c.expiresAt) {
-		out := c.cached
-		c.mu.Unlock()
-		return out, nil
-	}
+	hasCache := len(c.cached.Channels) > 0 || len(c.cached.Events) > 0
+	fresh := hasCache && time.Now().Before(c.expiresAt)
+	cached := c.cached
 	c.mu.Unlock()
 
-	ctx, cancel := context.WithTimeout(ctx, 14*time.Second)
+	if !bypassCache && fresh {
+		return cached, nil
+	}
+	// Serve the last good snapshot immediately and refresh in the background
+	// once it expires. Refreshing Nuvio live-event streams can take several
+	// seconds, which should never block the sports page.
+	if !bypassCache && hasCache {
+		c.refreshAsync()
+		return cached, nil
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
+	return c.fetchSnapshot(ctx)
+}
+
+// Warm starts a background snapshot build (used on server startup so the
+// first sports page request usually hits a warm cache).
+func (c *Client) Warm() {
+	c.refreshAsync()
+}
+
+func (c *Client) refreshAsync() {
+	c.mu.Lock()
+	if c.refreshing {
+		c.mu.Unlock()
+		return
+	}
+	c.refreshing = true
+	c.mu.Unlock()
+	go func() {
+		defer func() {
+			c.mu.Lock()
+			c.refreshing = false
+			c.mu.Unlock()
+		}()
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		_, _ = c.fetchSnapshot(ctx)
+	}()
+}
+
+func (c *Client) fetchSnapshot(ctx context.Context) (Snapshot, error) {
 
 	var (
 		famelackCh, iptvCh, nuvioCh      []Channel

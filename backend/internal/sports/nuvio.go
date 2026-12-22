@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -36,6 +37,8 @@ type nuvioMeta struct {
 	Description string     `json:"description"`
 	ReleaseInfo string     `json:"releaseInfo"`
 	Released    string     `json:"released"`
+	Poster      string     `json:"poster"`
+	Background  string     `json:"background"`
 	Cast        []string   `json:"cast"`
 	Team1       *nuvioTeam `json:"team1"`
 	Team2       *nuvioTeam `json:"team2"`
@@ -155,6 +158,7 @@ func (c *Client) fetchNuvioNetworks(ctx context.Context) ([]Channel, error) {
 		out = append(out, Channel{
 			ID:         id,
 			Name:       name,
+			Poster:     strings.TrimSpace(meta.Poster),
 			Source:     "nuvio",
 			Resolvable: true,
 		})
@@ -188,6 +192,8 @@ func (c *Client) fetchNuvioEvents(ctx context.Context) ([]Event, error) {
 			Category:   nuvioCategory(meta.Genres),
 			Event:      name,
 			Tournament: nuvioTournament(meta.Description),
+			Poster:     strings.TrimSpace(meta.Poster),
+			Background: strings.TrimSpace(meta.Background),
 			Source:     "nuvio",
 			Resolvable: true,
 		}
@@ -215,7 +221,35 @@ func (c *Client) fetchNuvioEvents(ctx context.Context) ([]Event, error) {
 		}
 		out = append(out, event)
 	}
-	return out, nil
+	if len(out) == 0 {
+		return out, nil
+	}
+	// Live catalog entries are scheduled/claimed events; resolve their HLS
+	// mirrors now (bounded concurrency) so the player only exposes events that
+	// actually have at least one playable stream. This runs in parallel across
+	// events and is cached for a minute per id.
+	sem := make(chan struct{}, 12)
+	var wg sync.WaitGroup
+	for i := range out {
+		wg.Add(1)
+		sem <- struct{}{}
+		go func(index int) {
+			defer wg.Done()
+			defer func() { <-sem }()
+			streams, err := c.ResolveStreams(ctx, out[index].ID)
+			if err == nil && len(streams) > 0 {
+				out[index].Streams = streams
+			}
+		}(i)
+	}
+	wg.Wait()
+	playable := out[:0]
+	for _, event := range out {
+		if len(event.Streams) > 0 {
+			playable = append(playable, event)
+		}
+	}
+	return playable, nil
 }
 
 // ResolveStreams fetches the direct HLS mirrors for one Nuvio live event or

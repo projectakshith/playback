@@ -10,7 +10,6 @@ import (
 const iptvSportsURL = "https://iptv-org.github.io/iptv/categories/sports.m3u"
 
 var (
-	iptvExtinfPattern    = regexp.MustCompile(`^#EXTINF:-?\d+[^,]*,(.+)$`)
 	iptvAttrPattern      = regexp.MustCompile(`([A-Za-z0-9_-]+)="([^"]*)"`)
 	iptvResolutionSuffix = regexp.MustCompile(`(?i)\s*\((?:\d{3,4}[pi]|4k|8k|fhd|uhd|hd|sd)\)\s*$`)
 	iptvCountryPattern   = regexp.MustCompile(`(?i)\.([a-z]{2})(?:@|$)`)
@@ -50,16 +49,20 @@ func (c *Client) fetchIPTVChannels(ctx context.Context) ([]Channel, error) {
 		}
 		if strings.HasPrefix(line, "#EXTINF") {
 			flush()
-			match := iptvExtinfPattern.FindStringSubmatch(line)
-			if len(match) < 2 {
+			// The display name follows the last comma; earlier commas can be
+			// inside quoted attributes such as http-user-agent="... (KHTML,
+			// like Gecko) ...".
+			comma := strings.LastIndex(line, ",")
+			if comma < 0 || comma == len(line)-1 {
 				continue
 			}
-			name := strings.TrimSpace(iptvResolutionSuffix.ReplaceAllString(strings.TrimSpace(match[1]), ""))
+			meta := line[:comma]
+			name := strings.TrimSpace(iptvResolutionSuffix.ReplaceAllString(strings.TrimSpace(line[comma+1:]), ""))
 			if name == "" {
 				continue
 			}
 			attrs := make(map[string]string)
-			for _, attr := range iptvAttrPattern.FindAllStringSubmatch(line, -1) {
+			for _, attr := range iptvAttrPattern.FindAllStringSubmatch(meta, -1) {
 				if len(attr) == 3 {
 					attrs[strings.ToLower(attr[1])] = attr[2]
 				}
@@ -75,10 +78,15 @@ func (c *Client) fetchIPTVChannels(ctx context.Context) ([]Channel, error) {
 			if slug == "" {
 				slug = fmt.Sprintf("ch-%d", len(out)+1)
 			}
+			poster := strings.TrimSpace(attrs["tvg-logo"])
+			if !strings.HasPrefix(poster, "http://") && !strings.HasPrefix(poster, "https://") {
+				poster = ""
+			}
 			current = &Channel{
 				ID:      fmt.Sprintf("iptv-%s-%d", slug, len(out)),
 				Name:    name,
 				Country: country,
+				Poster:  poster,
 				Source:  "iptv-org",
 			}
 			continue
