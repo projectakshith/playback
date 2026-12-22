@@ -12,7 +12,7 @@
   border: 1px solid #f5f2eb18;
   background-color: transparent;
   transform: skewX(-18deg);
-  animation-duration: 0.92s;
+  animation-duration: 0.64s;
   animation-timing-function: step-end;
   animation-iteration-count: infinite;
 }
@@ -50,100 +50,91 @@
 .s7 { animation-name: seg-7; }
 
 @keyframes seg-0 {
-  0.00% { background-color: #f5f2eb; border-color: #f5f2eb; box-shadow: 0 0 14px #f5f2eb99, 0 0 4px #f5f2eb; }
-  7.14% { background-color: #e6293d; border-color: #e6293d; box-shadow: 0 0 12px #d92638b0; }
-  14.29% { background-color: #d926388f; border-color: #d9263899; box-shadow: 0 0 6px #d926384d; }
-  21.43% { background-color: #d926383d; border-color: #d926384a; box-shadow: none; }
-  28.57% { background-color: transparent; border-color: #f5f2eb18; box-shadow: none; }
-  100% { background-color: #f5f2eb; border-color: #f5f2eb; box-shadow: 0 0 14px #f5f2eb99, 0 0 4px #f5f2eb; }
+  0.00% { background-color: #f5f2eb; border-color: #f5f2eb; box-shadow: 0 0 16px #f5f2ebcc, 0 0 5px #f5f2eb; transform: skewX(-18deg) scaleY(1.14); }
+  7.14% { background-color: #e6293d; border-color: #e6293d; box-shadow: 0 0 12px #d92638cc; transform: skewX(-18deg) scaleY(1.04); }
+  14.29% { background-color: #d926384d; border-color: #d9263866; box-shadow: 0 0 6px #d9263840; transform: skewX(-18deg) scaleY(1); }
+  21.43% { background-color: transparent; border-color: #f5f2eb18; box-shadow: none; transform: skewX(-18deg) scaleY(1); }
+  100% { background-color: #f5f2eb; border-color: #f5f2eb; box-shadow: 0 0 16px #f5f2ebcc, 0 0 5px #f5f2eb; transform: skewX(-18deg) scaleY(1.14); }
 }
 
 @keyframes seg-1 {
-  0.00% { background-color: #e6293d; border-color: #e6293d; box-shadow: 0 0 12px #d92638b0; }
-  7.14% { background-color: #f5f2eb; border-color: #f5f2eb; box-shadow: 0 0 14px #f5f2eb99, 0 0 4px #f5f2eb; }
-  14.29% { background-color: #e6293d; border-color: #e6293d; box-shadow: 0 0 12px #d92638b0; }
-  21.43% { background-color: #d926388f; border-color: #d9263899; box-shadow: 0 0 6px #d926384d; }
-  28.57% { background-color: #d926383d; border-color: #d926384a; box-shadow: none; }
-  35.71% { background-color: transparent; border-color: #f5f2eb18; box-shadow: none; }
-  92.86% { background-color: #f5f2eb; border-color: #f5f2eb; box-shadow: 0 0 14px #f5f2eb99, 0 0 4px #f5f2eb; }
-  100% { background-color: #e6293d; border-color: #e6293d; box-shadow: 0 0 12px #d92638b0; }
+  0.00% { background-color: #e6293d; border-color: #e6293d; box-shadow: 0 0 12px #d92638cc; transform: skewX(-18deg) scaleY(1.04); }
+  7.14% { background-color: #f5f2eb; border-color: #f5f2eb; box-shadow: 0 0 16px #f5f2ebcc, 0 0 5px #f5f2eb; transform: skewX(-18deg) scaleY(1.14); }
+  14.29% { background-color: #e6293d; border-color: #e6293d; box-shadow: 0 0 12px #d92638cc; transform: skewX(-18deg) scaleY(1.04); }
+  21.43% { background-color: #d926384d; border-color: #d9263866; box-shadow: 0 0 6px #d9263840; transform: skewX(-18deg) scaleY(1); }
+  28.57% { background-color: transparent; border-color: #f5f2eb18; box-shadow: none; transform: skewX(-18deg) scaleY(1); }
+  92.86% { background-color: #f5f2eb; border-color: #f5f2eb; box-shadow: 0 0 16px #f5f2ebcc, 0 0 5px #f5f2eb; transform: skewX(-18deg) scaleY(1.14); }
+  100% { background-color: #e6293d; border-color: #e6293d; box-shadow: 0 0 12px #d92638cc; transform: skewX(-18deg) scaleY(1.04); }
 }
 
 @keyframes seg-2 {
-  0.00% { background-color: #d926388f; border-color: #d9263899; box-shadow: 0 0 6px #d926384d; }
-  7.14% { background-color: #d926383d; border-color: #d926384a; box-shadow: none; }
-  14.29% { background-color: #f5f2eb; border-color: #f5f2eb; box-shadow: 0 0 14px #f5f2eb99, 0 0 4px #f5f2eb; }
-  21.43% { background-color: #e6293d; border-color: #e6293d; box-shadow: 0 0 12px #d92638b0; }
-  28.57% { background-color: #d926388f; border-color: #d9263899; box-shadow: 0 0 6px #d926384d; }
-  35.71% { background-color: #d926383d; border-color: #d926384a; box-shadow: none; }
-  42.86% { background-color: transparent; border-color: #f5f2eb18; box-shadow: none; }
-  85.71% { background-color: #f5f2eb; border-color: #f5f2eb; box-shadow: 0 0 14px #f5f2eb99, 0 0 4px #f5f2eb; }
-  92.86% { background-color: #e6293d; border-color: #e6293d; box-shadow: 0 0 12px #d92638b0; }
-  100% { background-color: #d926388f; border-color: #d9263899; box-shadow: 0 0 6px #d926384d; }
+  0.00% { background-color: #d926384d; border-color: #d9263866; box-shadow: 0 0 6px #d9263840; transform: skewX(-18deg) scaleY(1); }
+  7.14% { background-color: transparent; border-color: #f5f2eb18; box-shadow: none; transform: skewX(-18deg) scaleY(1); }
+  14.29% { background-color: #f5f2eb; border-color: #f5f2eb; box-shadow: 0 0 16px #f5f2ebcc, 0 0 5px #f5f2eb; transform: skewX(-18deg) scaleY(1.14); }
+  21.43% { background-color: #e6293d; border-color: #e6293d; box-shadow: 0 0 12px #d92638cc; transform: skewX(-18deg) scaleY(1.04); }
+  28.57% { background-color: #d926384d; border-color: #d9263866; box-shadow: 0 0 6px #d9263840; transform: skewX(-18deg) scaleY(1); }
+  35.71% { background-color: transparent; border-color: #f5f2eb18; box-shadow: none; transform: skewX(-18deg) scaleY(1); }
+  85.71% { background-color: #f5f2eb; border-color: #f5f2eb; box-shadow: 0 0 16px #f5f2ebcc, 0 0 5px #f5f2eb; transform: skewX(-18deg) scaleY(1.14); }
+  92.86% { background-color: #e6293d; border-color: #e6293d; box-shadow: 0 0 12px #d92638cc; transform: skewX(-18deg) scaleY(1.04); }
+  100% { background-color: #d926384d; border-color: #d9263866; box-shadow: 0 0 6px #d9263840; transform: skewX(-18deg) scaleY(1); }
 }
 
 @keyframes seg-3 {
-  0.00% { background-color: #d926383d; border-color: #d926384a; box-shadow: none; }
-  7.14% { background-color: transparent; border-color: #f5f2eb18; box-shadow: none; }
-  21.43% { background-color: #f5f2eb; border-color: #f5f2eb; box-shadow: 0 0 14px #f5f2eb99, 0 0 4px #f5f2eb; }
-  28.57% { background-color: #e6293d; border-color: #e6293d; box-shadow: 0 0 12px #d92638b0; }
-  35.71% { background-color: #d926388f; border-color: #d9263899; box-shadow: 0 0 6px #d926384d; }
-  42.86% { background-color: #d926383d; border-color: #d926384a; box-shadow: none; }
-  50.00% { background-color: transparent; border-color: #f5f2eb18; box-shadow: none; }
-  78.57% { background-color: #f5f2eb; border-color: #f5f2eb; box-shadow: 0 0 14px #f5f2eb99, 0 0 4px #f5f2eb; }
-  85.71% { background-color: #e6293d; border-color: #e6293d; box-shadow: 0 0 12px #d92638b0; }
-  92.86% { background-color: #d926388f; border-color: #d9263899; box-shadow: 0 0 6px #d926384d; }
-  100% { background-color: #d926383d; border-color: #d926384a; box-shadow: none; }
+  0.00% { background-color: transparent; border-color: #f5f2eb18; box-shadow: none; transform: skewX(-18deg) scaleY(1); }
+  21.43% { background-color: #f5f2eb; border-color: #f5f2eb; box-shadow: 0 0 16px #f5f2ebcc, 0 0 5px #f5f2eb; transform: skewX(-18deg) scaleY(1.14); }
+  28.57% { background-color: #e6293d; border-color: #e6293d; box-shadow: 0 0 12px #d92638cc; transform: skewX(-18deg) scaleY(1.04); }
+  35.71% { background-color: #d926384d; border-color: #d9263866; box-shadow: 0 0 6px #d9263840; transform: skewX(-18deg) scaleY(1); }
+  42.86% { background-color: transparent; border-color: #f5f2eb18; box-shadow: none; transform: skewX(-18deg) scaleY(1); }
+  78.57% { background-color: #f5f2eb; border-color: #f5f2eb; box-shadow: 0 0 16px #f5f2ebcc, 0 0 5px #f5f2eb; transform: skewX(-18deg) scaleY(1.14); }
+  85.71% { background-color: #e6293d; border-color: #e6293d; box-shadow: 0 0 12px #d92638cc; transform: skewX(-18deg) scaleY(1.04); }
+  92.86% { background-color: #d926384d; border-color: #d9263866; box-shadow: 0 0 6px #d9263840; transform: skewX(-18deg) scaleY(1); }
+  100% { background-color: transparent; border-color: #f5f2eb18; box-shadow: none; transform: skewX(-18deg) scaleY(1); }
 }
 
 @keyframes seg-4 {
-  0.00% { background-color: transparent; border-color: #f5f2eb18; box-shadow: none; }
-  28.57% { background-color: #f5f2eb; border-color: #f5f2eb; box-shadow: 0 0 14px #f5f2eb99, 0 0 4px #f5f2eb; }
-  35.71% { background-color: #e6293d; border-color: #e6293d; box-shadow: 0 0 12px #d92638b0; }
-  42.86% { background-color: #d926388f; border-color: #d9263899; box-shadow: 0 0 6px #d926384d; }
-  50.00% { background-color: #d926383d; border-color: #d926384a; box-shadow: none; }
-  57.14% { background-color: transparent; border-color: #f5f2eb18; box-shadow: none; }
-  71.43% { background-color: #f5f2eb; border-color: #f5f2eb; box-shadow: 0 0 14px #f5f2eb99, 0 0 4px #f5f2eb; }
-  78.57% { background-color: #e6293d; border-color: #e6293d; box-shadow: 0 0 12px #d92638b0; }
-  85.71% { background-color: #d926388f; border-color: #d9263899; box-shadow: 0 0 6px #d926384d; }
-  92.86% { background-color: #d926383d; border-color: #d926384a; box-shadow: none; }
-  100% { background-color: transparent; border-color: #f5f2eb18; box-shadow: none; }
+  0.00% { background-color: transparent; border-color: #f5f2eb18; box-shadow: none; transform: skewX(-18deg) scaleY(1); }
+  28.57% { background-color: #f5f2eb; border-color: #f5f2eb; box-shadow: 0 0 16px #f5f2ebcc, 0 0 5px #f5f2eb; transform: skewX(-18deg) scaleY(1.14); }
+  35.71% { background-color: #e6293d; border-color: #e6293d; box-shadow: 0 0 12px #d92638cc; transform: skewX(-18deg) scaleY(1.04); }
+  42.86% { background-color: #d926384d; border-color: #d9263866; box-shadow: 0 0 6px #d9263840; transform: skewX(-18deg) scaleY(1); }
+  50.00% { background-color: transparent; border-color: #f5f2eb18; box-shadow: none; transform: skewX(-18deg) scaleY(1); }
+  71.43% { background-color: #f5f2eb; border-color: #f5f2eb; box-shadow: 0 0 16px #f5f2ebcc, 0 0 5px #f5f2eb; transform: skewX(-18deg) scaleY(1.14); }
+  78.57% { background-color: #e6293d; border-color: #e6293d; box-shadow: 0 0 12px #d92638cc; transform: skewX(-18deg) scaleY(1.04); }
+  85.71% { background-color: #d926384d; border-color: #d9263866; box-shadow: 0 0 6px #d9263840; transform: skewX(-18deg) scaleY(1); }
+  92.86% { background-color: transparent; border-color: #f5f2eb18; box-shadow: none; transform: skewX(-18deg) scaleY(1); }
+  100% { background-color: transparent; border-color: #f5f2eb18; box-shadow: none; transform: skewX(-18deg) scaleY(1); }
 }
 
 @keyframes seg-5 {
-  0.00% { background-color: transparent; border-color: #f5f2eb18; box-shadow: none; }
-  35.71% { background-color: #f5f2eb; border-color: #f5f2eb; box-shadow: 0 0 14px #f5f2eb99, 0 0 4px #f5f2eb; }
-  42.86% { background-color: #e6293d; border-color: #e6293d; box-shadow: 0 0 12px #d92638b0; }
-  50.00% { background-color: #d926388f; border-color: #d9263899; box-shadow: 0 0 6px #d926384d; }
-  57.14% { background-color: #d926383d; border-color: #d926384a; box-shadow: none; }
-  64.29% { background-color: #f5f2eb; border-color: #f5f2eb; box-shadow: 0 0 14px #f5f2eb99, 0 0 4px #f5f2eb; }
-  71.43% { background-color: #e6293d; border-color: #e6293d; box-shadow: 0 0 12px #d92638b0; }
-  78.57% { background-color: #d926388f; border-color: #d9263899; box-shadow: 0 0 6px #d926384d; }
-  85.71% { background-color: #d926383d; border-color: #d926384a; box-shadow: none; }
-  92.86% { background-color: transparent; border-color: #f5f2eb18; box-shadow: none; }
-  100% { background-color: transparent; border-color: #f5f2eb18; box-shadow: none; }
+  0.00% { background-color: transparent; border-color: #f5f2eb18; box-shadow: none; transform: skewX(-18deg) scaleY(1); }
+  35.71% { background-color: #f5f2eb; border-color: #f5f2eb; box-shadow: 0 0 16px #f5f2ebcc, 0 0 5px #f5f2eb; transform: skewX(-18deg) scaleY(1.14); }
+  42.86% { background-color: #e6293d; border-color: #e6293d; box-shadow: 0 0 12px #d92638cc; transform: skewX(-18deg) scaleY(1.04); }
+  50.00% { background-color: #d926384d; border-color: #d9263866; box-shadow: 0 0 6px #d9263840; transform: skewX(-18deg) scaleY(1); }
+  57.14% { background-color: transparent; border-color: #f5f2eb18; box-shadow: none; transform: skewX(-18deg) scaleY(1); }
+  64.29% { background-color: #f5f2eb; border-color: #f5f2eb; box-shadow: 0 0 16px #f5f2ebcc, 0 0 5px #f5f2eb; transform: skewX(-18deg) scaleY(1.14); }
+  71.43% { background-color: #e6293d; border-color: #e6293d; box-shadow: 0 0 12px #d92638cc; transform: skewX(-18deg) scaleY(1.04); }
+  78.57% { background-color: #d926384d; border-color: #d9263866; box-shadow: 0 0 6px #d9263840; transform: skewX(-18deg) scaleY(1); }
+  85.71% { background-color: transparent; border-color: #f5f2eb18; box-shadow: none; transform: skewX(-18deg) scaleY(1); }
+  100% { background-color: transparent; border-color: #f5f2eb18; box-shadow: none; transform: skewX(-18deg) scaleY(1); }
 }
 
 @keyframes seg-6 {
-  0.00% { background-color: transparent; border-color: #f5f2eb18; box-shadow: none; }
-  42.86% { background-color: #f5f2eb; border-color: #f5f2eb; box-shadow: 0 0 14px #f5f2eb99, 0 0 4px #f5f2eb; }
-  50.00% { background-color: #e6293d; border-color: #e6293d; box-shadow: 0 0 12px #d92638b0; }
-  57.14% { background-color: #f5f2eb; border-color: #f5f2eb; box-shadow: 0 0 14px #f5f2eb99, 0 0 4px #f5f2eb; }
-  64.29% { background-color: #e6293d; border-color: #e6293d; box-shadow: 0 0 12px #d92638b0; }
-  71.43% { background-color: #d926388f; border-color: #d9263899; box-shadow: 0 0 6px #d926384d; }
-  78.57% { background-color: #d926383d; border-color: #d926384a; box-shadow: none; }
-  85.71% { background-color: transparent; border-color: #f5f2eb18; box-shadow: none; }
-  100% { background-color: transparent; border-color: #f5f2eb18; box-shadow: none; }
+  0.00% { background-color: transparent; border-color: #f5f2eb18; box-shadow: none; transform: skewX(-18deg) scaleY(1); }
+  42.86% { background-color: #f5f2eb; border-color: #f5f2eb; box-shadow: 0 0 16px #f5f2ebcc, 0 0 5px #f5f2eb; transform: skewX(-18deg) scaleY(1.14); }
+  50.00% { background-color: #e6293d; border-color: #e6293d; box-shadow: 0 0 12px #d92638cc; transform: skewX(-18deg) scaleY(1.04); }
+  57.14% { background-color: #f5f2eb; border-color: #f5f2eb; box-shadow: 0 0 16px #f5f2ebcc, 0 0 5px #f5f2eb; transform: skewX(-18deg) scaleY(1.14); }
+  64.29% { background-color: #e6293d; border-color: #e6293d; box-shadow: 0 0 12px #d92638cc; transform: skewX(-18deg) scaleY(1.04); }
+  71.43% { background-color: #d926384d; border-color: #d9263866; box-shadow: 0 0 6px #d9263840; transform: skewX(-18deg) scaleY(1); }
+  78.57% { background-color: transparent; border-color: #f5f2eb18; box-shadow: none; transform: skewX(-18deg) scaleY(1); }
+  100% { background-color: transparent; border-color: #f5f2eb18; box-shadow: none; transform: skewX(-18deg) scaleY(1); }
 }
 
 @keyframes seg-7 {
-  0.00% { background-color: transparent; border-color: #f5f2eb18; box-shadow: none; }
-  50.00% { background-color: #f5f2eb; border-color: #f5f2eb; box-shadow: 0 0 14px #f5f2eb99, 0 0 4px #f5f2eb; }
-  57.14% { background-color: #e6293d; border-color: #e6293d; box-shadow: 0 0 12px #d92638b0; }
-  64.29% { background-color: #d926388f; border-color: #d9263899; box-shadow: 0 0 6px #d926384d; }
-  71.43% { background-color: #d926383d; border-color: #d926384a; box-shadow: none; }
-  78.57% { background-color: transparent; border-color: #f5f2eb18; box-shadow: none; }
-  100% { background-color: transparent; border-color: #f5f2eb18; box-shadow: none; }
+  0.00% { background-color: transparent; border-color: #f5f2eb18; box-shadow: none; transform: skewX(-18deg) scaleY(1); }
+  50.00% { background-color: #f5f2eb; border-color: #f5f2eb; box-shadow: 0 0 16px #f5f2ebcc, 0 0 5px #f5f2eb; transform: skewX(-18deg) scaleY(1.14); }
+  57.14% { background-color: #e6293d; border-color: #e6293d; box-shadow: 0 0 12px #d92638cc; transform: skewX(-18deg) scaleY(1.04); }
+  64.29% { background-color: #d926384d; border-color: #d9263866; box-shadow: 0 0 6px #d9263840; transform: skewX(-18deg) scaleY(1); }
+  71.43% { background-color: transparent; border-color: #f5f2eb18; box-shadow: none; transform: skewX(-18deg) scaleY(1); }
+  100% { background-color: transparent; border-color: #f5f2eb18; box-shadow: none; transform: skewX(-18deg) scaleY(1); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -151,5 +142,6 @@
     animation: none;
     background-color: #d9263855;
     border-color: #d9263888;
+    transform: skewX(-18deg);
   }
 }
