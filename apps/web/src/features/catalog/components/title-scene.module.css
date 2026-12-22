@@ -1,8 +1,10 @@
-.scene {
+.hero {
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  min-height: 100svh;
+  min-height: max(680px, 88svh);
+  display: flex;
+  flex-direction: column;
   background: #0c0d11;
 }
 
@@ -52,27 +54,25 @@
   border: 0;
 }
 
-/* Single unified smooth gradient scrim — zero layered bands or seams. */
 .shade {
   position: absolute;
   inset: 0;
   z-index: -1;
   background:
-    linear-gradient(180deg, #0c0d11a6 0%, #0c0d1130 14%, transparent 28%),
-    radial-gradient(ellipse 68% 68% at 8% 92%, #0c0d11eb 0%, #0c0d1199 42%, transparent 78%),
-    linear-gradient(0deg, #0c0d11 0%, #0c0d11e0 10%, #0c0d1178 28%, #0c0d1118 52%, transparent 74%);
+    linear-gradient(180deg, #0c0d1199 0%, #0c0d1128 14%, transparent 28%),
+    radial-gradient(ellipse 68% 76% at 10% 72%, #0c0d11e0 0%, #0c0d118c 44%, transparent 78%),
+    linear-gradient(0deg, #0c0d11 0%, #0c0d11eb 8%, #0c0d1188 26%, transparent 56%);
 }
 
 .inner {
+  flex: 1;
   width: 100%;
   max-width: 1680px;
-  min-height: max(700px, 100svh);
   margin: 0 auto;
-  padding: 96px var(--gutter) 54px;
+  padding: 96px var(--gutter) 68px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 40px;
 }
 
 .top {
@@ -103,24 +103,25 @@
   transform: translateX(-2px);
 }
 
-.lower {
-  display: grid;
-  grid-template-columns: minmax(0, .82fr) minmax(0, 1fr);
-  align-items: end;
-  gap: clamp(28px, 5vw, 72px);
+.heroRow {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 32px;
+  margin-top: auto;
 }
 
 .content {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  max-width: 440px;
+  max-width: 560px;
   min-width: 0;
 }
 
 .logo {
-  width: min(100%, 350px);
-  margin: 0 0 14px;
+  width: min(100%, 440px);
+  margin: 0 0 18px;
   text-align: left;
 }
 
@@ -132,48 +133,74 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  font-size: 13px;
+  gap: 2px 0;
+  font-size: 14px;
   font-weight: 500;
-  color: #f3f2f0d4;
-  letter-spacing: -0.005em;
+  color: #f3f2f0de;
+  letter-spacing: -0.01em;
+}
+
+.rating {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #f4d35e;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.cert {
+  margin-left: 10px;
+  border: 1px solid #ffffff38;
+  border-radius: 5px;
+  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.03em;
+  color: #f3f2f0;
 }
 
 .metaDot {
-  margin: 0 8px;
-  color: #ffffff5c;
+  margin: 0 9px;
+  color: #ffffff4d;
 }
 
-.tagline {
-  margin: 8px 0 0;
-  font-size: 13.5px;
-  line-height: 1.5;
-  color: #e4e4e7a8;
-  max-width: 390px;
+.synopsis {
+  margin: 14px 0 0;
+  font-size: 15px;
+  line-height: 1.65;
+  color: #e4e4e7d4;
+  max-width: 520px;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-wrap: pretty;
 }
 
 .actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  margin-top: 22px;
+  gap: 12px;
+  margin-top: 26px;
 }
 
 .playButton {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 0 22px;
+  gap: 9px;
+  min-height: 48px;
+  padding: 0 28px;
   border: 0;
   border-radius: 999px;
   background: #f5f3ef;
   color: #0c0d11;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   letter-spacing: -.01em;
-  box-shadow: 0 10px 30px #0000004d;
+  box-shadow: 0 12px 32px #0000004d;
   transition: transform .3s var(--motion-ease), background .25s var(--motion-ease), box-shadow .3s var(--motion-ease);
 }
 
@@ -184,77 +211,92 @@
 .playButton:hover {
   background: #fff;
   transform: translateY(-2px);
-  box-shadow: 0 14px 36px #00000066;
+  box-shadow: 0 16px 38px #00000066;
 }
 
 .playButton:active {
   transform: scale(.97);
 }
 
-.watchlist > button,
-.circleBtn {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  min-height: 44px;
-  padding: 0;
+.watchlist > button {
+  min-height: 48px;
+  padding: 0 22px;
   border: 0;
   border-radius: 999px;
-  background: #14161c78;
+  background: #181a2290;
+  box-shadow: inset 0 1px 0 #ffffff1c;
+  color: #f3f2f0;
+  font-size: 13.5px;
+  font-weight: 600;
+  backdrop-filter: blur(16px);
+  transition: transform .3s var(--motion-ease), background .25s var(--motion-ease);
+}
+
+.watchlist > button:hover {
+  background: #ffffff26;
+  transform: translateY(-2px);
+}
+
+.muteBtn {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 999px;
+  background: #14161c88;
   box-shadow: inset 0 1px 0 #ffffff1c;
   color: #f3f2f0;
   backdrop-filter: blur(16px);
   transition: transform .3s var(--motion-ease), background .25s var(--motion-ease);
 }
 
-.watchlist > button:hover,
-.circleBtn:hover {
-  background: #ffffff26;
-  transform: translateY(-2px);
+.muteBtn:hover {
+  background: #ffffff28;
+  transform: scale(1.06);
 }
 
 .status {
   width: 100%;
   margin-top: 2px;
-  font-size: 11.5px;
-  font-weight: 450;
+  font-size: 12px;
   color: #e4e4e799;
 }
 
+/* Dedicated clean rail below the hero stage. */
 .related {
-  min-width: 0;
-  width: 100%;
-  justify-self: end;
+  max-width: 1680px;
+  margin: 0 auto;
+  padding: 18px var(--gutter) 12px;
 }
 
 .relatedHeading {
   display: flex;
   align-items: center;
   gap: 16px;
-  margin-bottom: 16px;
+  margin-bottom: 18px;
 }
 
 .relatedHeading h2 {
   margin: 0;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: .12em;
-  text-transform: uppercase;
-  color: #e4e4e7a8;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: #f3f2f0;
   white-space: nowrap;
 }
 
 .relatedHeading span {
   flex: 1;
   height: 1px;
-  background: linear-gradient(90deg, #ffffff22, transparent);
+  background: linear-gradient(90deg, #ffffff1c, transparent);
 }
 
 .cards {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 18px;
 }
 
 .cardSlot {
@@ -264,7 +306,7 @@
 
 @media (hover: hover) and (pointer: fine) {
   .cards:hover .cardSlot:not(:hover) {
-    opacity: .56;
+    opacity: .58;
   }
 
   .cardSlot:hover {
@@ -272,72 +314,55 @@
   }
 }
 
-@media (max-width: 960px) {
-  .lower {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 24px;
-  }
-
+@media (max-width: 1100px) {
   .cards {
-    gap: 10px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 760px) {
-  .scene {
-    min-height: auto;
-  }
-
-  .backdrop {
-    inset: 0 0 auto;
-    height: min(620px, 76svh);
-  }
-
-  .shade {
-    background:
-      linear-gradient(180deg, #090a0baa 0%, transparent 22%),
-      linear-gradient(0deg, var(--background) 0%, var(--background) 22%, #0c0d11c4 48%, transparent 86%);
+  .hero {
+    min-height: 76svh;
   }
 
   .inner {
-    min-height: min(640px, 100svh);
-    padding: 84px var(--gutter) calc(92px + env(safe-area-inset-bottom, 0px));
-    gap: 160px;
+    padding: 80px var(--gutter) 44px;
   }
 
-  .lower {
-    display: flex;
+  .heroRow {
     flex-direction: column;
-    align-items: stretch;
-    gap: 36px;
-  }
-
-  .content {
-    max-width: none;
+    align-items: flex-start;
+    gap: 18px;
   }
 
   .logo {
-    width: min(100%, 300px);
+    width: min(100%, 310px);
   }
 
-  .actions {
-    margin-top: 20px;
-    width: 100%;
+  .meta {
+    font-size: 12.5px;
   }
 
-  .related {
-    max-width: none;
+  .synopsis {
+    font-size: 14px;
+    -webkit-line-clamp: 3;
+  }
+
+  .playButton,
+  .watchlist > button {
+    min-height: 44px;
+    padding-inline: 20px;
   }
 
   .cards {
     grid-template-columns: none;
     grid-auto-flow: column;
-    grid-auto-columns: 35%;
+    grid-auto-columns: 42%;
     overflow-x: auto;
     scrollbar-width: none;
     gap: 12px;
-    padding: 6px var(--gutter);
-    margin: -6px calc(-1 * var(--gutter));
+    padding: 4px var(--gutter);
+    margin: -4px calc(-1 * var(--gutter));
     scroll-snap-type: x proximity;
   }
 
@@ -359,7 +384,7 @@
   .back,
   .playButton,
   .watchlist > button,
-  .circleBtn,
+  .muteBtn,
   .cardSlot {
     transition: none;
   }

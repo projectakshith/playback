@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowLeft, Volume2, VolumeX } from "lucide-react";
+import { ArrowLeft, Star, Volume2, VolumeX } from "lucide-react";
 import type { MediaTitle } from "../types";
 import { MediaCard } from "./media-card";
 import { TitleLogo } from "./title-logo";
@@ -17,19 +17,27 @@ interface TitleSceneProps {
   playControl: ReactNode;
   backHref?: string;
   backLabel?: string;
-  tagline?: string;
+  certification?: string;
   status?: string;
   trailerKey?: string;
 }
 
-export function TitleScene({ title, related, playControl, backHref, backLabel, tagline, status, trailerKey }: TitleSceneProps) {
-  const scene = useRef<HTMLElement>(null);
+export function TitleScene({
+  title,
+  related,
+  playControl,
+  backHref,
+  backLabel,
+  certification,
+  status,
+  trailerKey,
+}: TitleSceneProps) {
+  const scene = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [showTrailer, setShowTrailer] = useState(false);
   const [trailerReady, setTrailerReady] = useState(false);
   const [muted, setMuted] = useState(true);
 
-  // Start the muted background trailer softly after 3 seconds on the page.
   useEffect(() => {
     if (!trailerKey || prefersReducedMotion()) return;
     const timer = window.setTimeout(() => setShowTrailer(true), 3000);
@@ -45,7 +53,6 @@ export function TitleScene({ title, related, playControl, backHref, backLabel, t
     );
   };
 
-  // Subtle living backdrop drift + gentle cursor parallax matching the homepage.
   useGSAP(() => {
     if (!scene.current || prefersReducedMotion()) return;
 
@@ -94,7 +101,6 @@ export function TitleScene({ title, related, playControl, backHref, backLabel, t
     }
   }, { scope: scene, dependencies: [title.id] });
 
-  // Staggered entrance when not arriving via shared-element view transition.
   useGSAP(() => {
     if (prefersReducedMotion() || isOpeningFilm()) return;
     const elements = scene.current?.querySelectorAll("[data-scene-reveal]");
@@ -114,102 +120,118 @@ export function TitleScene({ title, related, playControl, backHref, backLabel, t
     ? `https://www.youtube-nocookie.com/embed/${trailerKey}?enablejsapi=1&autoplay=1&mute=1&controls=0&loop=1&playlist=${trailerKey}&modestbranding=1&rel=0&playsinline=1&iv_load_policy=3`
     : "";
 
+  const rating = title.voteAverage && title.voteAverage > 0 ? title.voteAverage.toFixed(1) : null;
   const metaParts = [
     title.year > 0 ? String(title.year) : "",
     title.duration ?? "",
-    title.genres.slice(0, 2).join(", "),
+    title.genres.slice(0, 3).join(", "),
   ].filter(Boolean);
 
   return (
-    <main className={styles.scene} ref={scene}>
-      <div className={styles.backdrop}>
-        <div className={styles.backdropCursor} data-scene-cursor>
-          <Image
-            src={title.images?.heroOriginal ?? title.artwork}
-            alt=""
-            fill
-            priority
-            unoptimized
-            sizes="100vw"
-            style={{ objectPosition: title.artworkPosition }}
-            data-scene-img
-          />
-        </div>
-        {showTrailer && trailerSrc && (
-          <div className={`${styles.trailerLayer} ${trailerReady ? styles.trailerVisible : ""}`} aria-hidden="true">
-            <iframe
-              ref={iframeRef}
-              src={trailerSrc}
-              title={`${title.title} trailer preview`}
-              allow="autoplay; encrypted-media"
-              onLoad={() => window.setTimeout(() => setTrailerReady(true), 1400)}
+    <div ref={scene}>
+      <section className={styles.hero}>
+        <div className={styles.backdrop}>
+          <div className={styles.backdropCursor} data-scene-cursor>
+            <Image
+              src={title.images?.heroOriginal ?? title.artwork}
+              alt=""
+              fill
+              priority
+              unoptimized
+              sizes="100vw"
+              style={{ objectPosition: title.artworkPosition }}
+              data-scene-img
             />
           </div>
-        )}
-      </div>
-      <div className={styles.shade} aria-hidden="true" />
-      <div className={styles.inner}>
-        <div className={styles.top}>
-          {backHref && backLabel && (
-            <Link href={backHref} className={styles.back} data-film-reveal="back">
-              <ArrowLeft size={15} strokeWidth={1.8} aria-hidden />
-              <span>{backLabel}</span>
-            </Link>
+          {showTrailer && trailerSrc && (
+            <div className={`${styles.trailerLayer} ${trailerReady ? styles.trailerVisible : ""}`} aria-hidden="true">
+              <iframe
+                ref={iframeRef}
+                src={trailerSrc}
+                title={`${title.title} trailer preview`}
+                allow="autoplay; encrypted-media"
+                onLoad={() => window.setTimeout(() => setTrailerReady(true), 1400)}
+              />
+            </div>
           )}
         </div>
+        <div className={styles.shade} aria-hidden="true" />
 
-        <div className={styles.lower}>
-          <div className={styles.content}>
-            <TitleLogo title={title} className={styles.logo} />
-
-            <div className={styles.meta} data-scene-reveal data-film-reveal="genres">
-              {metaParts.map((part, index) => (
-                <span key={part}>
-                  {index > 0 && <span className={styles.metaDot} aria-hidden>·</span>}
-                  {part}
-                </span>
-              ))}
-            </div>
-
-            {tagline && (
-              <p className={styles.tagline} data-scene-reveal data-film-reveal="copy">{tagline}</p>
+        <div className={styles.inner}>
+          <div className={styles.top}>
+            {backHref && backLabel && (
+              <Link href={backHref} className={styles.back} data-film-reveal="back">
+                <ArrowLeft size={15} strokeWidth={1.8} aria-hidden />
+                <span>{backLabel}</span>
+              </Link>
             )}
-
-            <div className={styles.actions}>
-              <div data-scene-reveal data-film-reveal="play">{playControl}</div>
-              <div className={styles.watchlist} data-scene-reveal data-film-reveal="watchlist">
-                <WatchlistButton titleId={title.id} compact />
-              </div>
-              {showTrailer && trailerReady && (
-                <button
-                  type="button"
-                  className={styles.circleBtn}
-                  onClick={toggleMute}
-                  aria-label={muted ? "Unmute trailer" : "Mute trailer"}
-                  title={muted ? "Unmute trailer" : "Mute trailer"}
-                >
-                  {muted ? <VolumeX size={16} strokeWidth={1.8} aria-hidden /> : <Volume2 size={16} strokeWidth={1.8} aria-hidden />}
-                </button>
-              )}
-              {status && <span className={styles.status} data-scene-reveal>{status}</span>}
-            </div>
           </div>
 
-          <section className={styles.related} aria-label="More to explore" data-scene-reveal>
-            <div className={styles.relatedHeading} data-film-reveal="related">
-              <h2>More to explore</h2>
-              <span aria-hidden="true" />
-            </div>
-            <div className={styles.cards} data-lenis-prevent-horizontal data-film-reveal-cards>
-              {related.map((item) => (
-                <div key={item.id} className={styles.cardSlot}>
-                  <MediaCard title={item} variant="poster" />
+          <div className={styles.heroRow}>
+            <div className={styles.content}>
+              <TitleLogo title={title} className={styles.logo} />
+
+              <div className={styles.meta} data-scene-reveal data-film-reveal="genres">
+                {rating && (
+                  <span className={styles.rating}>
+                    <Star size={12} fill="currentColor" strokeWidth={0} aria-hidden />
+                    {rating}
+                  </span>
+                )}
+                {certification && <span className={styles.cert}>{certification}</span>}
+                {metaParts.map((part, index) => (
+                  <span key={part}>
+                    {(index > 0 || rating || certification) && <span className={styles.metaDot} aria-hidden>·</span>}
+                    {part}
+                  </span>
+                ))}
+              </div>
+
+              {title.synopsis && (
+                <p className={styles.synopsis} data-scene-reveal data-film-reveal="copy">
+                  {title.synopsis}
+                </p>
+              )}
+
+              <div className={styles.actions}>
+                <div data-scene-reveal data-film-reveal="play">{playControl}</div>
+                <div className={styles.watchlist} data-scene-reveal data-film-reveal="watchlist">
+                  <WatchlistButton titleId={title.id} />
                 </div>
-              ))}
+                {status && <span className={styles.status} data-scene-reveal>{status}</span>}
+              </div>
             </div>
-          </section>
+
+            {showTrailer && trailerReady && (
+              <button
+                type="button"
+                className={styles.muteBtn}
+                onClick={toggleMute}
+                aria-label={muted ? "Unmute trailer" : "Mute trailer"}
+                title={muted ? "Unmute trailer" : "Mute trailer"}
+              >
+                {muted ? <VolumeX size={18} strokeWidth={1.8} aria-hidden /> : <Volume2 size={18} strokeWidth={1.8} aria-hidden />}
+              </button>
+            )}
+          </div>
         </div>
-      </div>
-    </main>
+      </section>
+
+      {related.length > 0 && (
+        <section className={styles.related} aria-label="More to explore" data-scene-reveal>
+          <div className={styles.relatedHeading} data-film-reveal="related">
+            <h2>More to explore</h2>
+            <span aria-hidden="true" />
+          </div>
+          <div className={styles.cards} data-lenis-prevent-horizontal data-film-reveal-cards>
+            {related.map((item) => (
+              <div key={item.id} className={styles.cardSlot}>
+                <MediaCard title={item} variant="poster" />
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
   );
 }
