@@ -443,13 +443,28 @@ subtitles 200 `text/vtt` with CORS.
 - **Anime sources**: AniLight (MP4 variants) and AniDap (multi-server sub/dub HLS with VTT
   captions) run in parallel for `anime-*` titles; captions from both are shared across every
   Sub/Dub source.
+- **Sports data research (2026-12-22)**: ESPN's keyless scoreboard endpoints
+  (`site.api.espn.com/apis/site/v2/sports/<sport>/<league>/scoreboard`) are used for a
+  proper scores/fixtures feed (team logos, league names, live state/clock, scores) across
+  Premier League, LaLiga, Serie A, Bundesliga, Ligue 1, UCL/UEL, ISL, NBA, NCAA Basketball,
+  NFL, NCAA Football, NHL, MLB, F1, UFC and Big Bash cricket. Events are filtered to a
+  -36h/+48h window, live games sorted first, and duplicate matchups are collapsed in favour
+  of playable Nuvio streams. TheSportsDB's free key (`123`) works but is rate-limited and
+  returns few events; WatchFooty's docs domain no longer resolves; StreamFree exposes a
+  public keyless API with thumbnails/team logos (`streamfree.top/api/v1/streams?category=`)
+  but only iframe embeds and intermittent resets; `yowmamasita/live-sports-public` is a
+  self-hosted aggregator requiring a Turnstile solver for DaddyLive. Nuvio Live Sports is
+  kept as the playable live-event source (Kaizu/Vavoo/DaddyLive/StreamFree/etc. mirrors);
+  per-mirror probe on 49 streams found 28 playable and 19/25 events with at least one
+  working mirror in the first two sources.
 - **Sports page** (`apps/web/src/features/sports`): redesigned like the home page —
   a cinematic hero carousel of live events (auto-advancing, arrows/dots, Watch live),
   then shelves: **Live now** (playable events with artwork), **Top sports** channels
   (curated Sky/ESPN/DAZN/Eurosport/… priority), **Indian sports** (India-region/cricket/
   Kabaddi channels + live India/cricket events), **F1 & motorsport** (F1/racing channels +
   motorsport events), an **All sports channels** poster-card grid with search/country
-  filters and Load more, and a **Fixtures** grid with sport category pills. Channel cards
+  filters and Load more, and a **Scores & fixtures** section with sport category pills,
+  ESPN scores/team badges and a full-bleed event backdrop behind the hero copy. Channel cards
   prefer Nuvio/IPTV artwork and fall back to monogram tiles. Nuvio live events carry
   resolved streams in `/api/sports` (wrapped by the proxy, zero-stream events filtered
   out); Nuvio channels resolve lazily via `GET /api/sports/streams?id=…`. Nuvio mirror
