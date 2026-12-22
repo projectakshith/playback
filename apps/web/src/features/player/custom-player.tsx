@@ -234,7 +234,7 @@ export function CustomPlayer({
   const [torrentd, setTorrentd] = useState<TorrentdHealth | null>(null);
   const [torrentdChecked, setTorrentdChecked] = useState(false);
   const [torrentReleases, setTorrentReleases] = useState<TorrentRelease[]>([]);
-  const [torrentProvider, setTorrentProvider] = useState<"all" | "Torrentio" | "Comet">("all");
+  const [torrentProvider, setTorrentProvider] = useState<string>("all");
   const [torrentSearchState, setTorrentSearchState] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [torrentSearchError, setTorrentSearchError] = useState<string | null>(null);
   const [torrentRefreshKey, setTorrentRefreshKey] = useState(0);
@@ -1420,7 +1420,7 @@ export function CustomPlayer({
                         {torrentSearchState === "loading" && (
                           <div className={styles.torrentLoading}>
                             <SegmentLoader size="sm" label="Searching releases" />
-                            <span>Searching Torrentio and Comet…</span>
+                            <span>Searching Torrentio, StremThru, Comet, TPB and EZTV…</span>
                           </div>
                         )}
                         {torrentSearchState === "error" && (
@@ -1432,10 +1432,11 @@ export function CustomPlayer({
                         {torrentSearchState === "ready" && torrentReleases.length > 0 && (
                           <>
                             <div className={styles.torrentFilters} role="tablist" aria-label="Torrent indexer">
-                              {(["all", "Torrentio", "Comet"] as const).map((provider) => {
+                              {(["all", "Torrentio", "StremThru", "Comet", "TPB", "EZTV"] as const).map((provider) => {
                                 const count = provider === "all"
                                   ? torrentReleases.length
                                   : torrentReleases.filter((r) => r.indexer === provider).length;
+                                if (provider !== "all" && count === 0) return null;
                                 return (
                                   <button
                                     key={provider}
