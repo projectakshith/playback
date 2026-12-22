@@ -38,21 +38,22 @@ export function MediaShelf({ id, heading, titles, href, variant = "landscape" }:
     if (head) {
       tl.fromTo(
         head,
-        { opacity: 0, y: 14 },
-        { opacity: 1, y: 0, duration: 0.72, ease: motionEase, clearProps: "transform,opacity" },
+        { opacity: 0, y: 14, filter: "blur(6px)" },
+        { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.8, ease: motionEase, clearProps: "transform,opacity,filter" },
         0,
       );
     }
     tl.fromTo(
       cards,
-      { opacity: 0, y: 24 },
+      { opacity: 0, y: 22, filter: "blur(8px)" },
       {
         opacity: 1,
         y: 0,
-        duration: 0.82,
-        stagger: 0.05,
-        ease: "power3.out",
-        clearProps: "transform,opacity",
+        filter: "blur(0px)",
+        duration: 0.92,
+        stagger: 0.055,
+        ease: motionEase,
+        clearProps: "transform,opacity,filter",
       },
       0.08,
     );

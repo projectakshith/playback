@@ -20,15 +20,15 @@ export function RouteMotion({ children }: { children: ReactNode }) {
 
     ScrollTrigger.refresh();
 
-    gsap.timeline({ defaults: { ease: "power3.out" } })
+    gsap.timeline({ defaults: { ease: motionEase } })
       .fromTo(
         region.current,
-        { opacity: 0.72, y: 12 },
-        { opacity: 1, y: 0, duration: 0.62, clearProps: "opacity,transform" },
+        { opacity: 0.65, y: 10, filter: "blur(6px)" },
+        { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.72, clearProps: "opacity,transform,filter" },
         0,
       )
-      .fromTo(glass.current, { autoAlpha: 0 }, { autoAlpha: 0.24, duration: 0.26, ease: motionEase }, 0)
-      .to(glass.current, { autoAlpha: 0, duration: 0.36, ease: motionEase, clearProps: "opacity,visibility" }, 0.26);
+      .fromTo(glass.current, { autoAlpha: 0 }, { autoAlpha: 0.24, duration: 0.26 }, 0)
+      .to(glass.current, { autoAlpha: 0, duration: 0.4, clearProps: "opacity,visibility" }, 0.26);
   }, { dependencies: [pathname], revertOnUpdate: true });
 
   return (

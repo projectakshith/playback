@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import Image from "next/image";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { gsap, prefersReducedMotion, useGSAP } from "@/components/motion/gsap";
+import { gsap, motionEase, prefersReducedMotion, useGSAP } from "@/components/motion/gsap";
 import { useScrollFade } from "@/components/motion/use-scroll-fade";
 import { MediaCard } from "@/features/catalog/components/media-card";
 import type { MediaTitle } from "@/features/catalog/types";
@@ -35,10 +35,10 @@ export function StreamingInIndia({ heading = "Streaming in India", platforms }: 
       scrollTrigger: { trigger: sectionRef.current, start: "top 92%", once: true },
     });
     if (head) {
-      tl.fromTo(head, { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.7, ease: "power3.out", clearProps: "opacity,transform" }, 0);
+      tl.fromTo(head, { opacity: 0, y: 14, filter: "blur(6px)" }, { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.78, ease: motionEase, clearProps: "opacity,transform,filter" }, 0);
     }
     if (tiles.length) {
-      tl.fromTo(tiles, { opacity: 0, y: 18, scale: 0.94 }, { opacity: 1, y: 0, scale: 1, duration: 0.68, stagger: 0.035, ease: "power3.out", clearProps: "opacity,transform" }, 0.08);
+      tl.fromTo(tiles, { opacity: 0, y: 18, scale: 0.94, filter: "blur(8px)" }, { opacity: 1, y: 0, scale: 1, filter: "blur(0px)", duration: 0.8, stagger: 0.04, ease: motionEase, clearProps: "opacity,transform,filter" }, 0.08);
     }
   }, { scope: sectionRef });
 

@@ -4,7 +4,7 @@ import { useRef, useState, type CSSProperties } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { Play, User, X } from "lucide-react";
-import { gsap, prefersReducedMotion, useGSAP } from "@/components/motion/gsap";
+import { gsap, motionEase, prefersReducedMotion, useGSAP } from "@/components/motion/gsap";
 import type { MediaTitle, TitleDetails, VideoItem } from "../types";
 import styles from "./title-details-sections.module.css";
 
@@ -48,14 +48,15 @@ export function TitleDetailsSections({ title, details }: TitleDetailsSectionsPro
     if (overview) {
       gsap.fromTo(
         overview.children,
-        { opacity: 0, y: 20 },
+        { opacity: 0, y: 20, filter: "blur(8px)" },
         {
           opacity: 1,
           y: 0,
-          duration: 0.8,
+          filter: "blur(0px)",
+          duration: 0.9,
           stagger: 0.1,
-          ease: "power3.out",
-          clearProps: "opacity,transform",
+          ease: motionEase,
+          clearProps: "opacity,transform,filter",
           scrollTrigger: { trigger: overview, start: "top 90%", once: true },
         },
       );
@@ -65,14 +66,15 @@ export function TitleDetailsSections({ title, details }: TitleDetailsSectionsPro
     if (castCards.length) {
       gsap.fromTo(
         Array.from(castCards).slice(0, 12),
-        { opacity: 0, y: 22 },
+        { opacity: 0, y: 22, filter: "blur(8px)" },
         {
           opacity: 1,
           y: 0,
-          duration: 0.72,
-          stagger: 0.04,
-          ease: "power3.out",
-          clearProps: "opacity,transform",
+          filter: "blur(0px)",
+          duration: 0.85,
+          stagger: 0.045,
+          ease: motionEase,
+          clearProps: "opacity,transform,filter",
           scrollTrigger: { trigger: castCards[0], start: "top 92%", once: true },
         },
       );

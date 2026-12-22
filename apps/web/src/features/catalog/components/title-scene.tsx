@@ -106,30 +106,37 @@ export function TitleScene({
     const backdrop = scene.current?.querySelector("[data-scene-backdrop]");
     const logo = scene.current?.querySelector("[data-scene-logo]");
     const elements = scene.current?.querySelectorAll("[data-scene-reveal]");
-    const tl = gsap.timeline({ defaults: { ease: "power3.out" } });
+    const tl = gsap.timeline({ defaults: { ease: motionEase } });
 
     if (backdrop) {
       tl.fromTo(
         backdrop,
-        { opacity: 0.25, scale: 1.06 },
-        { opacity: 1, scale: 1, duration: 1.2, ease: "power2.out", clearProps: "opacity,transform" },
+        { opacity: 0.25, scale: 1.08, filter: "blur(16px)" },
+        { opacity: 1, scale: 1, filter: "blur(0px)", duration: 1.35, clearProps: "opacity,transform,filter" },
         0,
       );
     }
     if (logo) {
       tl.fromTo(
         logo,
-        { opacity: 0, y: 20, scale: 0.97 },
-        { opacity: 1, y: 0, scale: 1, duration: 0.86, clearProps: "opacity,transform" },
+        { opacity: 0, y: 20, scale: 0.96, filter: "blur(12px)" },
+        { opacity: 1, y: 0, scale: 1, filter: "blur(0px)", duration: 1.05, clearProps: "opacity,transform,filter" },
         0.1,
       );
     }
     if (elements?.length) {
       tl.fromTo(
         elements,
-        { opacity: 0, y: 16 },
-        { opacity: 1, y: 0, duration: 0.78, stagger: 0.065, ease: motionEase, clearProps: "opacity,transform" },
-        0.18,
+        { opacity: 0, y: 16, filter: "blur(8px)" },
+        {
+          opacity: 1,
+          y: 0,
+          filter: "blur(0px)",
+          duration: 0.88,
+          stagger: 0.07,
+          clearProps: "opacity,transform,filter",
+        },
+        0.2,
       );
     }
   }, { scope: scene, dependencies: [title.id], revertOnUpdate: true });
@@ -187,7 +194,7 @@ export function TitleScene({
 
           <div className={styles.heroRow}>
             <div className={styles.content}>
-              <div data-scene-logo>
+              <div className={styles.logoWrap} data-scene-logo>
                 <TitleLogo title={title} className={styles.logo} />
               </div>
 

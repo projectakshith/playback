@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Bookmark } from "lucide-react";
 import Link from "next/link";
-import { gsap, prefersReducedMotion, useGSAP } from "@/components/motion/gsap";
+import { gsap, motionEase, prefersReducedMotion, useGSAP } from "@/components/motion/gsap";
 import { MediaCard } from "@/features/catalog/components/media-card";
 import type { MediaTitle } from "@/features/catalog/types";
 import { useWatchlist } from "./watchlist-store";
@@ -22,8 +22,8 @@ export function WatchlistView() {
     if (!pageRef.current || prefersReducedMotion()) return;
     gsap.fromTo(
       pageRef.current.children,
-      { opacity: 0, y: 16 },
-      { opacity: 1, y: 0, duration: 0.72, stagger: 0.08, ease: "power3.out", clearProps: "opacity,transform" },
+      { opacity: 0, y: 16, filter: "blur(8px)" },
+      { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.84, stagger: 0.08, ease: motionEase, clearProps: "opacity,transform,filter" },
     );
   }, { scope: pageRef });
 

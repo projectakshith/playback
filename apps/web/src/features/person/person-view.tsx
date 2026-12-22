@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Film, Tv } from "lucide-react";
-import { gsap, prefersReducedMotion, useGSAP } from "@/components/motion/gsap";
+import { gsap, motionEase, prefersReducedMotion, useGSAP } from "@/components/motion/gsap";
 import { useScrollFade } from "@/components/motion/use-scroll-fade";
 import type { PersonCredit, PersonDetail } from "@/features/catalog/types";
 import styles from "./person-view.module.css";
@@ -50,23 +50,23 @@ export function PersonView({ person }: { person: PersonDetail }) {
   useGSAP(() => {
     if (!pageRef.current || prefersReducedMotion()) return;
 
-    const intro = gsap.timeline({ defaults: { ease: "power3.out" } });
+    const intro = gsap.timeline({ defaults: { ease: motionEase } });
     const sidebar = pageRef.current.querySelector("[data-person-sidebar]");
     const mainItems = pageRef.current.querySelectorAll("[data-person-reveal]");
 
     if (sidebar) {
       intro.fromTo(
         sidebar,
-        { opacity: 0, y: 24, scale: 0.98 },
-        { opacity: 1, y: 0, scale: 1, duration: 0.85, clearProps: "opacity,transform" },
+        { opacity: 0, y: 22, scale: 0.96, filter: "blur(12px)" },
+        { opacity: 1, y: 0, scale: 1, filter: "blur(0px)", duration: 1.05, clearProps: "opacity,transform,filter" },
         0,
       );
     }
     if (mainItems.length) {
       intro.fromTo(
         mainItems,
-        { opacity: 0, y: 20 },
-        { opacity: 1, y: 0, duration: 0.78, stagger: 0.08, clearProps: "opacity,transform" },
+        { opacity: 0, y: 18, filter: "blur(8px)" },
+        { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.9, stagger: 0.08, clearProps: "opacity,transform,filter" },
         0.08,
       );
     }
@@ -75,13 +75,14 @@ export function PersonView({ person }: { person: PersonDetail }) {
     if (timelineSection) {
       gsap.fromTo(
         timelineSection,
-        { opacity: 0, y: 26 },
+        { opacity: 0, y: 24, filter: "blur(8px)" },
         {
           opacity: 1,
           y: 0,
-          duration: 0.85,
-          ease: "power3.out",
-          clearProps: "opacity,transform",
+          filter: "blur(0px)",
+          duration: 0.95,
+          ease: motionEase,
+          clearProps: "opacity,transform,filter",
           scrollTrigger: { trigger: timelineSection, start: "top 92%", once: true },
         },
       );

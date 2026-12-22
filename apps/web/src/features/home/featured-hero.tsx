@@ -59,37 +59,37 @@ export function FeaturedHero({ titles }: { titles: MediaTitle[] }) {
     const picker = hero.current.querySelector("[data-hero-picker]");
     const scrollHint = hero.current.querySelector("[data-hero-scroll]");
 
-    const intro = gsap.timeline({ defaults: { ease: "power3.out" } });
+    const intro = gsap.timeline({ defaults: { ease: motionEase } });
     if (backdrop) {
       intro.fromTo(
         backdrop,
-        { opacity: 0.25, scale: 1.075 },
-        { opacity: 1, scale: 1, duration: 1.35, ease: "power2.out", clearProps: "opacity,transform" },
+        { opacity: 0.25, scale: 1.09, filter: "blur(18px)" },
+        { opacity: 1, scale: 1, filter: "blur(0px)", duration: 1.45, clearProps: "opacity,transform,filter" },
         0,
       );
     }
     if (logoGroup) {
       intro.fromTo(
         logoGroup,
-        { opacity: 0, y: 28, scale: 0.96 },
-        { opacity: 1, y: 0, scale: 1, duration: 0.95, clearProps: "opacity,transform" },
+        { opacity: 0, y: 26, scale: 0.94, filter: "blur(14px)" },
+        { opacity: 1, y: 0, scale: 1, filter: "blur(0px)", duration: 1.15, clearProps: "opacity,transform,filter" },
         0.16,
       );
     }
     if (picker) {
       intro.fromTo(
         picker,
-        { opacity: 0, y: 18 },
-        { opacity: 1, y: 0, duration: 0.8, clearProps: "opacity,transform" },
+        { opacity: 0, y: 16, filter: "blur(8px)" },
+        { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.92, clearProps: "opacity,transform,filter" },
         0.34,
       );
     }
     if (scrollHint) {
       intro.fromTo(
         scrollHint,
-        { opacity: 0 },
-        { opacity: 1, duration: 0.7, clearProps: "opacity" },
-        0.52,
+        { opacity: 0, filter: "blur(4px)" },
+        { opacity: 1, filter: "blur(0px)", duration: 0.72, clearProps: "opacity,filter" },
+        0.58,
       );
     }
   }, { scope: hero });

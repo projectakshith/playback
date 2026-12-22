@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import Image from "next/image";
-import { gsap, prefersReducedMotion, useGSAP } from "@/components/motion/gsap";
+import { gsap, motionEase, prefersReducedMotion, useGSAP } from "@/components/motion/gsap";
 import { useScrollFade } from "@/components/motion/use-scroll-fade";
 import type { MediaTitle } from "@/features/catalog/types";
 import { MediaCard } from "@/features/catalog/components/media-card";
@@ -43,16 +43,16 @@ export function TabbedShelf({ id, heading, tabs, variant = "poster" }: TabbedShe
     if (header) {
       tl.fromTo(
         header,
-        { opacity: 0, y: 16 },
-        { opacity: 1, y: 0, duration: 0.72, ease: "power3.out", clearProps: "opacity,transform" },
+        { opacity: 0, y: 14, filter: "blur(6px)" },
+        { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.78, ease: motionEase, clearProps: "opacity,transform,filter" },
         0,
       );
     }
     if (cards.length) {
       tl.fromTo(
         cards,
-        { opacity: 0, y: 22 },
-        { opacity: 1, y: 0, duration: 0.78, stagger: 0.045, ease: "power3.out", clearProps: "opacity,transform" },
+        { opacity: 0, y: 20, filter: "blur(8px)" },
+        { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.88, stagger: 0.05, ease: motionEase, clearProps: "opacity,transform,filter" },
         0.1,
       );
     }

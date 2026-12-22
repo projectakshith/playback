@@ -2,7 +2,7 @@
 
 import { useRef } from "react";
 import { Flag, Radio, Trophy } from "lucide-react";
-import { gsap, prefersReducedMotion, useGSAP } from "@/components/motion/gsap";
+import { gsap, motionEase, prefersReducedMotion, useGSAP } from "@/components/motion/gsap";
 import styles from "./sports-view.module.css";
 
 const categories = [
@@ -21,12 +21,12 @@ export function SportsView() {
     if (!pageRef.current || prefersReducedMotion()) return;
     const header = pageRef.current.querySelector("[data-sports-head]");
     const cards = pageRef.current.querySelectorAll("[data-sports-card]");
-    const tl = gsap.timeline({ defaults: { ease: "power3.out" } });
+    const tl = gsap.timeline({ defaults: { ease: motionEase } });
     if (header) {
-      tl.fromTo(header, { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.7, clearProps: "opacity,transform" }, 0);
+      tl.fromTo(header, { opacity: 0, y: 16, filter: "blur(8px)" }, { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.82, clearProps: "opacity,transform,filter" }, 0);
     }
     if (cards.length) {
-      tl.fromTo(cards, { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.72, stagger: 0.055, clearProps: "opacity,transform" }, 0.1);
+      tl.fromTo(cards, { opacity: 0, y: 20, filter: "blur(8px)" }, { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.84, stagger: 0.06, clearProps: "opacity,transform,filter" }, 0.1);
     }
   }, { scope: pageRef });
 

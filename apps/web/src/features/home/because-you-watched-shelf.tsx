@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
-import { gsap, prefersReducedMotion, useGSAP } from "@/components/motion/gsap";
+import { gsap, motionEase, prefersReducedMotion, useGSAP } from "@/components/motion/gsap";
 import { useScrollFade } from "@/components/motion/use-scroll-fade";
 import { MediaCard } from "@/features/catalog/components/media-card";
 import type { MediaTitle } from "@/features/catalog/types";
@@ -99,19 +99,15 @@ export function BecauseYouWatchedShelf({ fallbackSeeds, initialRelated = [] }: B
   useGSAP(() => {
     if (!sectionRef.current || prefersReducedMotion()) return;
     const head = sectionRef.current.querySelector("[data-byw-head]");
+    const cards = Array.from(railRef.current?.children ?? []).slice(0, 8);
+    const tl = gsap.timeline({
+      scrollTrigger: { trigger: sectionRef.current, start: "top 92%", once: true },
+    });
     if (head) {
-      gsap.fromTo(
-        head,
-        { opacity: 0, y: 14 },
-        {
-          opacity: 1,
-          y: 0,
-          duration: 0.72,
-          ease: "power3.out",
-          clearProps: "opacity,transform",
-          scrollTrigger: { trigger: sectionRef.current, start: "top 92%", once: true },
-        },
-      );
+      tl.fromTo(head, { opacity: 0, y: 14, filter: "blur(6px)" }, { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.78, ease: motionEase, clearProps: "opacity,transform,filter" }, 0);
+    }
+    if (cards.length) {
+      tl.fromTo(cards, { opacity: 0, y: 20, filter: "blur(8px)" }, { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.88, stagger: 0.05, ease: motionEase, clearProps: "opacity,transform,filter" }, 0.08);
     }
   }, { scope: sectionRef });
 

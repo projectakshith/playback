@@ -2,7 +2,7 @@
 
 import { Search, X } from "lucide-react";
 import { useRef, useState } from "react";
-import { gsap, prefersReducedMotion, useGSAP } from "@/components/motion/gsap";
+import { gsap, motionEase, prefersReducedMotion, useGSAP } from "@/components/motion/gsap";
 import type { MediaTitle } from "../types";
 import { MediaCard } from "./media-card";
 import styles from "./catalog-view.module.css";
@@ -28,21 +28,21 @@ export function CatalogView({ heading, titles, search = false }: CatalogViewProp
     if (!pageRef.current || prefersReducedMotion()) return;
     const head = pageRef.current.querySelectorAll("[data-catalog-head]");
     const cards = Array.from(pageRef.current.querySelectorAll("[data-catalog-grid] > *")).slice(0, 18);
-    const tl = gsap.timeline({ defaults: { ease: "power3.out" } });
+    const tl = gsap.timeline({ defaults: { ease: motionEase } });
 
     if (head.length) {
       tl.fromTo(
         head,
-        { opacity: 0, y: 16 },
-        { opacity: 1, y: 0, duration: 0.7, stagger: 0.06, clearProps: "opacity,transform" },
+        { opacity: 0, y: 16, filter: "blur(8px)" },
+        { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.82, stagger: 0.065, clearProps: "opacity,transform,filter" },
         0,
       );
     }
     if (cards.length) {
       tl.fromTo(
         cards,
-        { opacity: 0, y: 20 },
-        { opacity: 1, y: 0, duration: 0.72, stagger: 0.028, clearProps: "opacity,transform" },
+        { opacity: 0, y: 20, filter: "blur(8px)" },
+        { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.84, stagger: 0.032, clearProps: "opacity,transform,filter" },
         0.1,
       );
     }
