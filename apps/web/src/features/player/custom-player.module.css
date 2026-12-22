@@ -1,0 +1,374 @@
+.player {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: #000;
+  overflow: hidden;
+  user-select: none;
+  font-family: var(--font-ui);
+}
+
+.hideCursor {
+  cursor: none;
+}
+
+.video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+}
+
+.chrome {
+  position: absolute;
+  left: 0;
+  right: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .35s var(--motion-ease);
+}
+
+.visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.topBar {
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 24px var(--gutter) 54px;
+  background: linear-gradient(180deg, #000000c8 0%, transparent 100%);
+}
+
+.backBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: #f5f3ef;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 8px 16px 8px 12px;
+  border-radius: 999px;
+  background: #14161c78;
+  backdrop-filter: blur(14px);
+  transition: background .2s var(--motion-ease);
+}
+
+.backBtn:hover {
+  background: #ffffff24;
+}
+
+.demoBadge {
+  font-size: 11.5px;
+  font-weight: 550;
+  color: #f5f3efb8;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #14161c88;
+  backdrop-filter: blur(12px);
+}
+
+.centerPlay {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  width: 82px;
+  height: 82px;
+  border: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #f5f3ef;
+  color: #0c0d11;
+  box-shadow: 0 18px 48px #00000080;
+  transition: transform .28s var(--motion-ease);
+}
+
+.centerPlay svg {
+  margin-left: 3px;
+}
+
+.centerPlay:hover {
+  transform: translate(-50%, -50%) scale(1.06);
+}
+
+.skipBtn {
+  position: absolute;
+  right: var(--gutter);
+  bottom: 118px;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 20px;
+  border: 0;
+  border-radius: 999px;
+  background: #f5f3ef;
+  color: #0c0d11;
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: capitalize;
+  box-shadow: 0 12px 32px #00000075;
+  transition: transform .2s var(--motion-ease);
+}
+
+.skipBtn:hover {
+  transform: translateY(-2px);
+}
+
+.bottomBar {
+  bottom: 0;
+  padding: 64px var(--gutter) 24px;
+  background: linear-gradient(0deg, #000000e0 0%, #00000066 56%, transparent 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.timelineWrap {
+  position: relative;
+  padding: 12px 0;
+  cursor: pointer;
+}
+
+.track {
+  position: relative;
+  height: 4px;
+  border-radius: 999px;
+  background: #ffffff28;
+  transition: height .18s var(--motion-ease);
+}
+
+.timelineWrap:hover .track {
+  height: 6px;
+}
+
+.buffered {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 999px;
+  background: #ffffff44;
+}
+
+.marker {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 999px;
+  background: #f4d35eb3;
+  z-index: 1;
+}
+
+.played {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 999px;
+  background: #f5f3ef;
+  z-index: 2;
+}
+
+.thumb {
+  position: absolute;
+  top: 50%;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #fff;
+  transform: translate(-50%, -50%) scale(0);
+  z-index: 3;
+  transition: transform .18s var(--motion-ease);
+}
+
+.timelineWrap:hover .thumb {
+  transform: translate(-50%, -50%) scale(1);
+}
+
+.hoverPill {
+  position: absolute;
+  bottom: 24px;
+  transform: translateX(-50%);
+  padding: 4px 9px;
+  border-radius: 6px;
+  background: #14161ce8;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.controlRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #f5f3efd9;
+  transition: background .2s var(--motion-ease), color .2s var(--motion-ease);
+}
+
+.btn:hover {
+  background: #ffffff1f;
+  color: #fff;
+}
+
+.activeBtn {
+  color: #f4d35e;
+}
+
+.volumeWrap {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.volumeWrap input[type="range"] {
+  width: 78px;
+  accent-color: #f5f3ef;
+  cursor: pointer;
+}
+
+.time {
+  margin-left: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #f5f3ef;
+}
+
+.time span {
+  color: #f5f3ef80;
+  font-weight: 500;
+}
+
+.settingsWrap {
+  position: relative;
+}
+
+.menu {
+  position: absolute;
+  right: 0;
+  bottom: 48px;
+  width: 268px;
+  padding: 14px;
+  border-radius: 14px;
+  background: #111319e8;
+  backdrop-filter: blur(22px);
+  box-shadow: 0 20px 50px #000000a6;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.menuSection {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.menuSection > span {
+  font-size: 10.5px;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+}
+
+.chipRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.menuSection button {
+  padding: 6px 11px;
+  border: 0;
+  border-radius: 8px;
+  background: #ffffff0e;
+  color: #e4e4e7;
+  font-size: 12px;
+  font-weight: 550;
+  text-align: left;
+  transition: background .18s var(--motion-ease), color .18s var(--motion-ease);
+}
+
+.menuSection button:hover {
+  background: #ffffff1f;
+  color: #fff;
+}
+
+.menuSection button[aria-pressed="true"] {
+  background: #f5f3ef;
+  color: #0c0d11;
+}
+
+.dropOverlay {
+  position: absolute;
+  inset: 24px;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  border-radius: 18px;
+  border: 2px dashed #ffffff66;
+  background: #0c0d11d9;
+  backdrop-filter: blur(10px);
+  font-size: 18px;
+  font-weight: 600;
+  color: #fff;
+  pointer-events: none;
+}
+
+.spinner {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 42px;
+  height: 42px;
+  margin: -21px 0 0 -21px;
+  border-radius: 50%;
+  border: 2.5px solid #ffffff24;
+  border-top-color: #f5f3ef;
+  animation: spin 0.8s linear infinite;
+}
+
+.errorBanner {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  padding: 12px 20px;
+  border-radius: 999px;
+  background: #181a20e6;
+  color: #f3f2f0;
+  font-size: 13px;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (max-width: 700px) {
+  .volumeWrap input[type="range"] {
+    display: none;
+  }
+
+  .demoBadge {
+    display: none;
+  }
+}
