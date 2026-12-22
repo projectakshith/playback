@@ -60,8 +60,8 @@
   overflow-x: auto;
   scrollbar-width: none;
   scroll-snap-type: x proximity;
-  padding: 8px 2px 14px;
-  margin: -8px -2px -14px;
+  padding: 8px 2px 14px 10px;
+  margin: -8px -2px -14px -10px;
   gap: 18px;
 }
 
@@ -82,8 +82,8 @@
 }
 
 .ranked {
-  grid-auto-columns: 256px;
-  gap: 22px;
+  grid-auto-columns: 248px;
+  gap: 26px;
 }
 
 .navButton {
@@ -145,7 +145,7 @@
   }
 
   .ranked {
-    grid-auto-columns: 214px;
+    grid-auto-columns: 218px;
     gap: 18px;
   }
 
