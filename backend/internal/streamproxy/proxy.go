@@ -233,7 +233,14 @@ func (p *Proxy) serveManifest(w http.ResponseWriter, r *http.Request, t ticket, 
 		return
 	}
 
-	base, err := url.Parse(t.URL)
+	// Redirectors (e.g. jmp2.uk FAST-TV links) move manifests to another CDN
+	// host; resolve relative segment/variant references against the final URL
+	// rather than the original redirecting URL.
+	manifestURL := t.URL
+	if resp.Request != nil && resp.Request.URL != nil {
+		manifestURL = resp.Request.URL.String()
+	}
+	base, err := url.Parse(manifestURL)
 	if err != nil {
 		http.Error(w, "invalid manifest base url", http.StatusBadGateway)
 		return
