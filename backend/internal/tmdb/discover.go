@@ -14,11 +14,12 @@ import (
 )
 
 type regionalShelfSpec struct {
-	id     string
-	title  string
-	kind   string
-	reason string
-	params url.Values
+	id        string
+	title     string
+	kind      string
+	reason    string
+	mediaType string // defaults to "movie"
+	params    url.Values
 }
 
 var regionalSpecs = []regionalShelfSpec{
@@ -202,6 +203,103 @@ var regionalSpecs = []regionalShelfSpec{
 			"sort_by":              {"popularity.desc"},
 		},
 	},
+	{
+		id:        "provider-crunchyroll",
+		title:     "On Crunchyroll",
+		kind:      "provider",
+		reason:    "provider:crunchyroll",
+		mediaType: "tv",
+		params: url.Values{
+			"language":             {"en-US"},
+			"watch_region":         {"IN"},
+			"with_watch_providers": {"283"},
+			"sort_by":              {"popularity.desc"},
+		},
+	},
+	{
+		id:     "provider-mubi",
+		title:  "On MUBI",
+		kind:   "provider",
+		reason: "provider:mubi",
+		params: url.Values{
+			"language":             {"en-US"},
+			"watch_region":         {"IN"},
+			"with_watch_providers": {"11"},
+			"sort_by":              {"popularity.desc"},
+		},
+	},
+	{
+		id:     "provider-tubi",
+		title:  "On Tubi TV",
+		kind:   "provider",
+		reason: "provider:tubi",
+		params: url.Values{
+			"language":             {"en-US"},
+			"watch_region":         {"IN"},
+			"with_watch_providers": {"73"},
+			"sort_by":              {"popularity.desc"},
+		},
+	},
+	{
+		id:     "provider-netflix-kids",
+		title:  "On Netflix Kids",
+		kind:   "provider",
+		reason: "provider:netflix-kids",
+		params: url.Values{
+			"language":             {"en-US"},
+			"watch_region":         {"IN"},
+			"with_watch_providers": {"175"},
+			"sort_by":              {"popularity.desc"},
+		},
+	},
+	{
+		id:     "provider-sunnxt",
+		title:  "On Sun NXT",
+		kind:   "provider",
+		reason: "provider:sunnxt",
+		params: url.Values{
+			"language":             {"en-US"},
+			"watch_region":         {"IN"},
+			"with_watch_providers": {"309"},
+			"sort_by":              {"popularity.desc"},
+		},
+	},
+	{
+		id:     "provider-hoichoi",
+		title:  "On Hoichoi",
+		kind:   "provider",
+		reason: "provider:hoichoi",
+		params: url.Values{
+			"language":             {"en-US"},
+			"watch_region":         {"IN"},
+			"with_watch_providers": {"315"},
+			"sort_by":              {"popularity.desc"},
+		},
+	},
+	{
+		id:     "provider-aha",
+		title:  "On aha",
+		kind:   "provider",
+		reason: "provider:aha",
+		params: url.Values{
+			"language":             {"en-US"},
+			"watch_region":         {"IN"},
+			"with_watch_providers": {"532"},
+			"sort_by":              {"popularity.desc"},
+		},
+	},
+	{
+		id:     "provider-lionsgate",
+		title:  "On Lionsgate Play",
+		kind:   "provider",
+		reason: "provider:lionsgate",
+		params: url.Values{
+			"language":             {"en-US"},
+			"watch_region":         {"IN"},
+			"with_watch_providers": {"561"},
+			"sort_by":              {"popularity.desc"},
+		},
+	},
 }
 
 type providerListResponse struct {
@@ -238,7 +336,7 @@ func (c *Client) FetchRegionalShelves(ctx context.Context) ([]model.Shelf, []mod
 		wg.Add(1)
 		go func(idx int, s regionalShelfSpec) {
 			defer wg.Done()
-			titles := c.fetchDiscoverMovies(ctx, s.params, 12)
+			titles := c.fetchDiscover(ctx, s.mediaType, s.params, 12)
 			if len(titles) == 0 {
 				return
 			}
@@ -276,8 +374,12 @@ func (c *Client) FetchRegionalShelves(ctx context.Context) ([]model.Shelf, []mod
 	return shelves, providers
 }
 
-func (c *Client) fetchDiscoverMovies(ctx context.Context, params url.Values, limit int) []model.MediaTitle {
-	resp, err := c.doGET(ctx, "/discover/movie", params)
+func (c *Client) fetchDiscover(ctx context.Context, mediaType string, params url.Values, limit int) []model.MediaTitle {
+	kind := "movie"
+	if mediaType == "tv" {
+		kind = "tv"
+	}
+	resp, err := c.doGET(ctx, "/discover/"+kind, params)
 	if err != nil {
 		return nil
 	}
@@ -291,12 +393,19 @@ func (c *Client) fetchDiscoverMovies(ctx context.Context, params url.Values, lim
 	out := make([]model.MediaTitle, 0, min(limit, len(payload.Results)))
 	for _, item := range payload.Results {
 		title := strings.TrimSpace(item.Title)
+		if title == "" {
+			title = strings.TrimSpace(item.Name)
+		}
 		if title == "" || item.PosterPath == "" || item.BackdropPath == "" {
 			continue
 		}
+		release := item.ReleaseDate
+		if release == "" {
+			release = item.FirstAirDate
+		}
 		year := 0
-		if len(item.ReleaseDate) >= 4 {
-			year, _ = strconv.Atoi(item.ReleaseDate[:4])
+		if len(release) >= 4 {
+			year, _ = strconv.Atoi(release[:4])
 		}
 		genres := make([]string, 0, 2)
 		for _, gid := range item.GenreIDs {
@@ -308,17 +417,25 @@ func (c *Client) fetchDiscoverMovies(ctx context.Context, params url.Values, lim
 			}
 		}
 		if len(genres) == 0 {
-			genres = []string{"Movie"}
+			if kind == "tv" {
+				genres = []string{"Series"}
+			} else {
+				genres = []string{"Movie"}
+			}
 		}
 
+		mediaKind := model.KindMovie
+		if kind == "tv" {
+			mediaKind = model.KindSeries
+		}
 		imgSet := c.resolver.BuildTMDBSet(item.PosterPath, item.BackdropPath, "")
 		out = append(out, model.MediaTitle{
-			ID:          "movie-" + strconv.Itoa(item.ID),
+			ID:          kind + "-" + strconv.Itoa(item.ID),
 			TMDBID:      item.ID,
 			Title:       title,
-			Kind:        model.KindMovie,
+			Kind:        mediaKind,
 			Year:        year,
-			ReleaseDate: item.ReleaseDate,
+			ReleaseDate: release,
 			Genres:      genres,
 			Synopsis:    strings.TrimSpace(item.Overview),
 			Artwork:     imgSet.Hero,
@@ -338,44 +455,59 @@ func (c *Client) fetchDiscoverMovies(ctx context.Context, params url.Values, lim
 }
 
 func (c *Client) fetchIndiaProviders(ctx context.Context) []model.ProviderSummary {
-	q := url.Values{
-		"language":     {"en-US"},
-		"watch_region": {"IN"},
+	ordered := []struct {
+		providerID int
+		shelfID    string
+		label      string
+	}{
+		{8, "provider-netflix", "Netflix"},
+		{119, "provider-prime", "Amazon Prime Video"},
+		{350, "provider-apple", "Apple TV"},
+		{2336, "provider-hotstar", "JioHotstar"},
+		{283, "provider-crunchyroll", "Crunchyroll"},
+		{232, "provider-zee5", "Zee5"},
+		{11, "provider-mubi", "MUBI"},
+		{237, "provider-sonyliv", "Sony Liv"},
+		{73, "provider-tubi", "Tubi TV"},
+		{175, "provider-netflix-kids", "Netflix Kids"},
+		{309, "provider-sunnxt", "Sun Nxt"},
+		{315, "provider-hoichoi", "Hoichoi"},
+		{532, "provider-aha", "aha"},
+		{561, "provider-lionsgate", "Lionsgate Play"},
 	}
-	resp, err := c.doGET(ctx, "/watch/providers/movie", q)
-	if err != nil {
-		return nil
-	}
-	defer resp.Body.Close()
 
-	var payload providerListResponse
-	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
-		return nil
-	}
-
-	// Highlight major streaming platforms available in India with proxied w154 logos.
-	wanted := map[int]string{
-		8: "provider-netflix", 119: "provider-prime", 350: "provider-apple",
-		122: "provider-hotstar", 2336: "provider-hotstar", 237: "provider-sonyliv",
-		220: "provider-jiocinema", 232: "provider-zee5",
-	}
-
-	out := make([]model.ProviderSummary, 0, 8)
-	seen := make(map[string]bool)
-	for _, p := range payload.Results {
-		targetShelf, ok := wanted[p.ProviderID]
-		if !ok || seen[p.ProviderName] {
+	byID := make(map[int]string)
+	for _, ep := range []string{"/watch/providers/movie", "/watch/providers/tv"} {
+		q := url.Values{
+			"language":     {"en-US"},
+			"watch_region": {"IN"},
+		}
+		resp, err := c.doGET(ctx, ep, q)
+		if err != nil {
 			continue
 		}
-		seen[p.ProviderName] = true
-		out = append(out, model.ProviderSummary{
-			ID:   targetShelf,
-			Name: p.ProviderName,
-			Logo: c.resolver.TMDBURL(images.SizeProviderLogo, p.LogoPath),
-		})
-		if len(out) == 8 {
-			break
+		var payload providerListResponse
+		if err := json.NewDecoder(resp.Body).Decode(&payload); err == nil {
+			for _, p := range payload.Results {
+				if p.LogoPath != "" && byID[p.ProviderID] == "" {
+					byID[p.ProviderID] = p.LogoPath
+				}
+			}
 		}
+		resp.Body.Close()
+	}
+
+	out := make([]model.ProviderSummary, 0, len(ordered))
+	for _, item := range ordered {
+		logoPath := byID[item.providerID]
+		if logoPath == "" {
+			continue
+		}
+		out = append(out, model.ProviderSummary{
+			ID:   item.shelfID,
+			Name: item.label,
+			Logo: c.resolver.TMDBURL(images.SizeProviderLogo, logoPath),
+		})
 	}
 	return out
 }
