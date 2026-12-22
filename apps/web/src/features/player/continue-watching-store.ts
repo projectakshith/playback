@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 
 export interface ContinueWatchingItem {
   id: string;
@@ -75,6 +75,15 @@ function writeItems(items: ContinueWatchingItem[]) {
 
 export function useContinueWatching(): ContinueWatchingItem[] {
   return parseItems(useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot));
+}
+
+/** Live view of a single title/episode's saved progress (null if none). */
+export function useWatchProgress(id: string, episodeKey = ""): ContinueWatchingItem | null {
+  const raw = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  return useMemo(
+    () => parseItems(raw).find((item) => sameEntry(item, { id, episodeKey })) ?? null,
+    [raw, id, episodeKey],
+  );
 }
 
 function sameEntry(item: ContinueWatchingItem, entry: { id: string; episodeKey?: string }) {
