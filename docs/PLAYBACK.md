@@ -227,7 +227,7 @@ keep their AniLight/AniDap caption tracks (no IMDb lookup path).
 | GET | `/api/playback/events/{id}?…` | Same request, streamed as `application/x-ndjson`: one line per provider state change `{type:"provider",provider,status,sources,latencyMs,error}` (`querying`, `ok`, `empty`, `error`, `skipped`), then `{type:"done",plan:{…}}`. |
 | GET | `/api/playback/providers` | Provider health/circuit snapshot. |
 | GET | `/api/titles/{id}/seasons/{season}` | TV season episodes from TMDB (`{season, episodes:[…]}`); used by detail page. |
-| GET | `/api/sports?refresh=1` | Merged sports snapshot: channels from Famelack (inline streams), Nuvio 24/7 networks (`source:"nuvio", resolvable:true`) and IPTV-org sports M3U (`source:"iptv-org"`); events from CDNLiveTV fixtures + Nuvio live sports (`source:"nuvio", resolvable:true`). Wrapped inline streams only. |
+| GET | `/api/sports?refresh=1` | Merged sports snapshot: channels from Famelack (inline streams), Nuvio 24/7 networks (`source:"nuvio", resolvable:true`, artwork in `poster`) and IPTV-org sports M3U (`source:"iptv-org"`, `poster` from `tvg-logo`); events from CDNLiveTV fixtures + Nuvio live events (`source:"nuvio"`, `poster`/`background`, resolved wrapped `streams`; zero-stream events filtered out). Snapshot cached 3 min, warmed at startup, served stale-while-revalidate unless `refresh=1`. |
 | GET | `/api/sports/streams?id=<nuvioId>` | Resolve direct HLS mirrors for one Nuvio live event/network on demand (`{id, streams:[wrapped…]}`); validates `nuvio_sport_*` ids, cached 60 s server-side, capped at 14 mirrors. |
 | GET/HEAD | `/api/playback/proxy?t=…` | Signed media relay. |
 | GET | `/api/subtitles/proxy?t=…` | Signed external-subtitle relay: fetches upstream SRT/VTT, converts to WebVTT, serves `text/vtt`. |
@@ -443,11 +443,18 @@ subtitles 200 `text/vtt` with CORS.
 - **Anime sources**: AniLight (MP4 variants) and AniDap (multi-server sub/dub HLS with VTT
   captions) run in parallel for `anime-*` titles; captions from both are shared across every
   Sub/Dub source.
-- **Sports page** (`apps/web/src/features/sports`): fetches `/api/sports`, shows channels
-  from Famelack + Nuvio 24/7 networks + IPTV-org and live events from CDNLiveTV + Nuvio.
-  Nuvio events/networks show “Watch live” and resolve streams lazily via
-  `GET /api/sports/streams?id=…`; channels/events open the same player overlay with
-  `backHref="/sports"`. Filters: channel search/country, sport category tabs.
+- **Sports page** (`apps/web/src/features/sports`): redesigned like the home page —
+  a cinematic hero carousel of live events (auto-advancing, arrows/dots, Watch live),
+  then shelves: **Live now** (playable events with artwork), **Top sports** channels
+  (curated Sky/ESPN/DAZN/Eurosport/… priority), **Indian sports** (India-region/cricket/
+  Kabaddi channels + live India/cricket events), **F1 & motorsport** (F1/racing channels +
+  motorsport events), an **All sports channels** poster-card grid with search/country
+  filters and Load more, and a **Fixtures** grid with sport category pills. Channel cards
+  prefer Nuvio/IPTV artwork and fall back to monogram tiles. Nuvio live events carry
+  resolved streams in `/api/sports` (wrapped by the proxy, zero-stream events filtered
+  out); Nuvio channels resolve lazily via `GET /api/sports/streams?id=…`. The snapshot
+  cache is warmed at server startup and served stale-while-revalidate, so the page opens
+  instantly while refresh happens in the background.
 
 ## 9. Known limitations / notes
 
