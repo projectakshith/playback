@@ -1,0 +1,120 @@
+package debrid
+
+import (
+	"testing"
+
+	"github.com/playback/backend/internal/playback"
+)
+
+func TestParseReleaseAndScore(t *testing.T) {
+	movie := playback.ResolveRequest{Kind: "movie", ID: 1179380}
+	remux := indexerStream{
+		Name:        "[TORRENT] Comet 2160p",
+		Description: "📄 Dune Part Two 2024 Hybrid 2160p UHD Blu-ray Remux DoVi HDR10+ HEVC TrueHD 7.1 Atmos.mkv\n📹 hevc • DV • HDR10+ • 10bit | 🔊 Atmos • TrueHD • 7.1\n⭐ BluRay REMUX\n💾 64.3 GB",
+		InfoHash:    "e3be973683959813767e5a914a89c4d34dd564eb",
+		BehaviorHints: struct {
+			Filename  string `json:"filename"`
+			VideoSize int64  `json:"videoSize"`
+		}{Filename: "Dune Part Two 2024 Hybrid 2160p UHD Blu-ray Remux DoVi HDR10+ HEVC TrueHD 7.1 Atmos.mkv", VideoSize: 69054203359},
+	}
+	parsed, ok := parseRelease(remux, "Comet", movie)
+	if !ok {
+		t.Fatal("expected remux stream to parse")
+	}
+	if parsed.Resolution != 2160 || !parsed.Remux || !parsed.DV || !parsed.TrueHD || !parsed.HEVC {
+		t.Fatalf("unexpected flags: %+v", parsed)
+	}
+	if parsed.SizeGB < 60 || parsed.SizeGB > 70 {
+		t.Fatalf("size parse failed: %v", parsed.SizeGB)
+	}
+	scoreRelease(&parsed, 2160, true)
+
+	web := indexerStream{
+		Name:     "Torrentio 1080p",
+		Title:    "Dune Part Two 2024 1080p WEB-DL H264 AAC",
+		InfoHash: "00ea04ed2103da30ca83db62dbe5a3f5e6e5281c",
+		BehaviorHints: struct {
+			Filename  string `json:"filename"`
+			VideoSize int64  `json:"videoSize"`
+		}{Filename: "Dune.Part.Two.2024.1080p.WEB-DL.H264.AAC.mp4"},
+	}
+	parsedWeb, ok := parseRelease(web, "Torrentio", movie)
+	if !ok {
+		t.Fatal("expected web stream to parse")
+	}
+	scoreRelease(&parsedWeb, 2160, true)
+	if parsed.Score <= parsedWeb.Score {
+		t.Fatalf("expected 2160p remux (%d) to outrank 1080p web (%d)", parsed.Score, parsedWeb.Score)
+	}
+}
+
+func TestParseReleaseFiltersTrailersAndWrongEpisode(t *testing.T) {
+	req := playback.ResolveRequest{Kind: "tv", ID: 1396, Season: 1, Episode: 1}
+	trailer := indexerStream{
+		Name:     "Trailer",
+		Title:    "Breaking Bad S01E01 Official Trailer",
+		InfoHash: "a584351126afcf50d32be068f3c9a62550d41ecc",
+	}
+	if _, ok := parseRelease(trailer, "Torrentio", req); ok {
+		t.Fatal("trailer should be filtered")
+	}
+	wrongEpisode := indexerStream{
+		Name:     "4k",
+		Title:    "Breaking Bad S01E02 Cat's in the Bag",
+		InfoHash: "a584351126afcf50d32be068f3c9a62550d41ecc",
+		BehaviorHints: struct {
+			Filename  string `json:"filename"`
+			VideoSize int64  `json:"videoSize"`
+		}{Filename: "Breaking Bad S01E02.mkv"},
+	}
+	if _, ok := parseRelease(wrongEpisode, "Torrentio", req); ok {
+		t.Fatal("wrong episode should be filtered")
+	}
+	matching := indexerStream{
+		Name:     "4k",
+		Title:    "Breaking Bad S01 2160P H265",
+		InfoHash: "a584351126afcf50d32be068f3c9a62550d41ecc",
+		BehaviorHints: struct {
+			Filename  string `json:"filename"`
+			VideoSize int64  `json:"videoSize"`
+		}{Filename: "Breaking Bad S01E01 Pilot.mkv"},
+	}
+	if _, ok := parseRelease(matching, "Torrentio", req); !ok {
+		t.Fatal("matching episode should pass")
+	}
+}
+
+func TestPickCachedFilePrefersEpisode(t *testing.T) {
+	req := playback.ResolveRequest{Kind: "tv", Season: 1, Episode: 2}
+	files := []torboxFile{
+		{ID: 1, Name: "Show.S01E01.mkv", Size: 4 << 30},
+		{ID: 2, Name: "Show.S01E02.mkv", Size: 3 << 30},
+		{ID: 3, Name: "Show.S01E02.srt", Size: 40 << 10},
+	}
+	file, ok := pickCachedFile(files, Release{Resolution: 1080}, req)
+	if !ok || file.ID != 2 {
+		t.Fatalf("expected S01E02 video file (id 2), got %+v ok=%v", file, ok)
+	}
+}
+
+func TestCanDirectPlay(t *testing.T) {
+	if !canDirectPlay("movie.2024.1080p.WEB-DL.H264.AAC.mp4", "", Release{AVC: true, AAC: true}) {
+		t.Fatal("h264/aac mp4 should be direct playable")
+	}
+	if canDirectPlay("movie.remux.mkv", "", Release{Remux: true, HEVC: true, TrueHD: true}) {
+		t.Fatal("HEVC remux MKV must not be marked direct playable")
+	}
+	if canDirectPlay("movie.2160p.DV.mp4", "", Release{AVC: true, DV: true}) {
+		t.Fatal("DV file must not be marked direct playable for web")
+	}
+}
+
+func TestParseIndexers(t *testing.T) {
+	parsed := ParseIndexers("Torrentio=https://torrentio.strem.fun/stream,https://example.com/stream")
+	if len(parsed) != 2 || parsed[0].Name != "Torrentio" || parsed[1].Name != "example.com" {
+		t.Fatalf("unexpected parse result: %+v", parsed)
+	}
+	if len(ParseIndexers("")) != 2 {
+		t.Fatal("empty config should return defaults")
+	}
+}

@@ -33,6 +33,7 @@ type Client struct {
 	expiresAt         time.Time
 	detailCache       map[string]cachedDetail
 	seasonCache       map[string]cachedSeason
+	externalCache     map[string]cachedExternal
 	personCache       map[int]cachedPerson
 	searchCache       map[string]cachedSearch
 	regionalShelves   []model.Shelf
@@ -50,6 +51,11 @@ type cachedSeason struct {
 	expiresAt time.Time
 }
 
+type cachedExternal struct {
+	imdbID    string
+	expiresAt time.Time
+}
+
 type cachedPerson struct {
 	data      *model.PersonDetail
 	expiresAt time.Time
@@ -62,15 +68,16 @@ type cachedSearch struct {
 
 func NewClient(readToken, apiKey string, resolver *images.Resolver, ttl time.Duration) *Client {
 	return &Client{
-		readToken:   readToken,
-		apiKey:      apiKey,
-		resolver:    resolver,
-		http:        &http.Client{Timeout: 10 * time.Second},
-		ttl:         ttl,
-		detailCache: make(map[string]cachedDetail),
-		seasonCache: make(map[string]cachedSeason),
-		personCache: make(map[int]cachedPerson),
-		searchCache: make(map[string]cachedSearch),
+		readToken:     readToken,
+		apiKey:        apiKey,
+		resolver:      resolver,
+		http:          &http.Client{Timeout: 10 * time.Second},
+		ttl:           ttl,
+		detailCache:   make(map[string]cachedDetail),
+		seasonCache:   make(map[string]cachedSeason),
+		externalCache: make(map[string]cachedExternal),
+		personCache:   make(map[int]cachedPerson),
+		searchCache:   make(map[string]cachedSearch),
 	}
 }
 
