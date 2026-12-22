@@ -49,6 +49,9 @@ type Event struct {
 	// Poster/Background are optional card/hero artwork for live events.
 	Poster        string              `json:"poster,omitempty"`
 	Background    string              `json:"background,omitempty"`
+	HomeScore     string              `json:"homeScore,omitempty"`
+	AwayScore     string              `json:"awayScore,omitempty"`
+	LeagueLogo    string              `json:"leagueLogo,omitempty"`
 	Streams       []string            `json:"streams,omitempty"`
 	StreamLabels  []string            `json:"streamLabels,omitempty"`
 	StreamHeaders []map[string]string `json:"-"`
@@ -160,12 +163,12 @@ func (c *Client) fetchSnapshot(ctx context.Context) (Snapshot, error) {
 
 	var (
 		famelackCh, iptvCh, nuvioCh      []Channel
-		cdnEvents, nuvioEvents           []Event
+		cdnEvents, nuvioEvents, espnEv   []Event
 		famelackErr, iptvErr, nuvioChErr error
-		cdnErr, nuvioErr                 error
+		cdnErr, nuvioErr, espnErr        error
 		wg                               sync.WaitGroup
 	)
-	wg.Add(5)
+	wg.Add(6)
 	go func() {
 		defer wg.Done()
 		famelackCh, famelackErr = c.fetchChannels(ctx)
@@ -186,14 +189,18 @@ func (c *Client) fetchSnapshot(ctx context.Context) (Snapshot, error) {
 		defer wg.Done()
 		nuvioEvents, nuvioErr = c.fetchNuvioEvents(ctx)
 	}()
+	go func() {
+		defer wg.Done()
+		espnEv, espnErr = c.fetchESPNEvents(ctx)
+	}()
 	wg.Wait()
 
 	channels := mergeChannels(famelackCh, nuvioCh, iptvCh)
-	events := make([]Event, 0, len(cdnEvents)+len(nuvioEvents))
-	events = append(events, cdnEvents...)
-	events = append(events, nuvioEvents...)
+	// Prefer playable Nuvio events over duplicate schedule/score entries from
+	// CDNLiveTV or ESPN, then keep the richest remaining schedule.
+	events := mergeEvents(nuvioEvents, espnEv, cdnEvents)
 
-	warnings := make([]string, 0, 6)
+	warnings := make([]string, 0, 7)
 	if famelackErr != nil {
 		warnings = append(warnings, "famelack: "+famelackErr.Error())
 	}
@@ -208,6 +215,9 @@ func (c *Client) fetchSnapshot(ctx context.Context) (Snapshot, error) {
 	}
 	if cdnErr != nil {
 		warnings = append(warnings, "cdnlivetv: "+cdnErr.Error())
+	}
+	if espnErr != nil {
+		warnings = append(warnings, "espn: "+espnErr.Error())
 	}
 	if len(events) == 0 {
 		// Keep serving the last successful schedule when every feed resets
@@ -283,6 +293,38 @@ func mergeChannels(groups ...[]Channel) []Channel {
 		}
 	}
 	return out
+}
+
+// mergeEvents combines event feeds in priority order and drops duplicate
+// matchups (same teams/title) so a playable Nuvio stream hides the matching
+// scoreboard/fixture copy.
+func mergeEvents(groups ...[]Event) []Event {
+	out := make([]Event, 0)
+	seen := make(map[string]bool)
+	for _, group := range groups {
+		for _, event := range group {
+			key := canonicalEventName(event.Event)
+			if key == "" {
+				key = strings.ToLower(event.ID)
+			}
+			if key == "" || seen[key] {
+				continue
+			}
+			seen[key] = true
+			out = append(out, event)
+		}
+	}
+	return out
+}
+
+func canonicalEventName(name string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(name) {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
 }
 
 func countCategories(events []Event) []CategoryCount {
