@@ -11,10 +11,10 @@ export function TitleDetail({ title, related }: { title: MediaTitle; related: Me
       related={related}
       backHref={title.kind === "movie" ? "/movies" : "/shows"}
       backLabel="Browse"
-      playLabel="Watch now"
       playControl={
-        <Link href={`/watch/${title.id}`} className={styles.playButton} aria-label="Watch now">
-          <Play size={29} strokeWidth={1.5} fill="currentColor" aria-hidden />
+        <Link href={`/watch/${title.id}`} className={styles.playButton}>
+          <Play size={16} strokeWidth={2} fill="currentColor" aria-hidden />
+          <span>Watch now</span>
         </Link>
       }
     />

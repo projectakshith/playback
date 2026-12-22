@@ -18,23 +18,72 @@ interface TitleSceneProps {
   backHref: string;
   backLabel: string;
   playControl: ReactNode;
-  playLabel: string;
   status?: string;
 }
 
-export function TitleScene({ title, related, backHref, backLabel, playControl, playLabel, status }: TitleSceneProps) {
+export function TitleScene({ title, related, backHref, backLabel, playControl, status }: TitleSceneProps) {
   const scene = useRef<HTMLElement>(null);
 
+  // Subtle living backdrop drift + gentle cursor parallax matching the homepage.
+  useGSAP(() => {
+    if (!scene.current || prefersReducedMotion()) return;
+
+    const image = scene.current.querySelector<HTMLElement>("[data-scene-img]");
+    const cursorLayer = scene.current.querySelector<HTMLElement>("[data-scene-cursor]");
+
+    if (image) {
+      gsap.fromTo(
+        image,
+        { scale: 1.025, xPercent: -0.6, yPercent: -0.4 },
+        {
+          scale: 1.065,
+          xPercent: 0.7,
+          yPercent: 0.5,
+          duration: 22,
+          ease: "sine.inOut",
+          repeat: -1,
+          yoyo: true,
+        },
+      );
+    }
+
+    if (cursorLayer && window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
+      gsap.set(cursorLayer, { scale: 1.035 });
+      const moveX = gsap.quickTo(cursorLayer, "x", { duration: 1.5, ease: "power2.out" });
+      const moveY = gsap.quickTo(cursorLayer, "y", { duration: 1.5, ease: "power2.out" });
+
+      const onMove = (event: globalThis.PointerEvent) => {
+        const nx = event.clientX / window.innerWidth - 0.5;
+        const ny = event.clientY / window.innerHeight - 0.5;
+        moveX(-nx * 18);
+        moveY(-ny * 10);
+      };
+
+      const onLeave = () => {
+        moveX(0);
+        moveY(0);
+      };
+
+      window.addEventListener("pointermove", onMove, { passive: true });
+      document.addEventListener("pointerleave", onLeave);
+      return () => {
+        window.removeEventListener("pointermove", onMove);
+        document.removeEventListener("pointerleave", onLeave);
+      };
+    }
+  }, { scope: scene, dependencies: [title.id] });
+
+  // Staggered entrance when not arriving via shared-element view transition.
   useGSAP(() => {
     if (prefersReducedMotion() || isOpeningFilm()) return;
     const elements = scene.current?.querySelectorAll("[data-scene-reveal]");
     if (!elements?.length) return;
 
-    gsap.fromTo(elements, { opacity: 0, y: 10 }, {
+    gsap.fromTo(elements, { opacity: 0, y: 14 }, {
       opacity: 1,
       y: 0,
-      duration: 0.66,
-      stagger: 0.09,
+      duration: 0.78,
+      stagger: 0.08,
       ease: motionEase,
       clearProps: "opacity,transform",
     });
@@ -43,50 +92,63 @@ export function TitleScene({ title, related, backHref, backLabel, playControl, p
   return (
     <main className={styles.scene} ref={scene}>
       <div className={styles.backdrop}>
-        <Image
-          src={title.artwork}
-          alt=""
-          fill
-          priority
-          unoptimized
-          sizes="100vw"
-          style={{ objectPosition: title.artworkPosition }}
-        />
+        <div className={styles.backdropCursor} data-scene-cursor>
+          <Image
+            src={title.artwork}
+            alt=""
+            fill
+            priority
+            unoptimized
+            sizes="100vw"
+            style={{ objectPosition: title.artworkPosition }}
+            data-scene-img
+          />
+        </div>
       </div>
       <div className={styles.shade} aria-hidden="true" />
       <div className={styles.inner}>
         <div className={styles.top} data-film-reveal="back">
           <Link href={backHref} className={styles.back}>
-            <ArrowLeft size={17} strokeWidth={1.8} aria-hidden />
+            <ArrowLeft size={15} strokeWidth={1.8} aria-hidden />
             <span>{backLabel}</span>
           </Link>
         </div>
-        <div className={styles.controls}>
-          <div className={styles.playArea} data-scene-reveal data-film-reveal="play">
-            {playControl}
-            <span className={styles.playLabel}>{playLabel}</span>
-            {status && <span className={styles.status}>{status}</span>}
-          </div>
-          <div className={styles.watchlist} data-scene-reveal data-film-reveal="watchlist">
-            <WatchlistButton titleId={title.id} />
-          </div>
-        </div>
+
         <div className={styles.lower}>
-          <div className={styles.content} data-scene-reveal>
-            <p className={styles.genres} data-film-reveal="genres">{title.genres.join(" / ")}</p>
+          <div className={styles.content}>
+            <p className={styles.genres} data-scene-reveal data-film-reveal="genres">
+              {title.genres.map((genre, index) => (
+                <span key={genre}>
+                  {index > 0 && <span className={styles.genreDot} aria-hidden>·</span>}
+                  {genre}
+                </span>
+              ))}
+            </p>
             <TitleLogo title={title} className={styles.logo} />
-            <div data-film-reveal="copy">
+            <div data-scene-reveal data-film-reveal="copy">
               <TitleMeta title={title} showGenres={false} />
               <p className={styles.synopsis}>{title.synopsis}</p>
             </div>
+            <div className={styles.actions}>
+              <div data-scene-reveal data-film-reveal="play">{playControl}</div>
+              <div className={styles.watchlist} data-scene-reveal data-film-reveal="watchlist">
+                <WatchlistButton titleId={title.id} />
+              </div>
+              {status && <span className={styles.status} data-scene-reveal>{status}</span>}
+            </div>
           </div>
+
           <section className={styles.related} aria-label="More to explore" data-scene-reveal>
             <div className={styles.relatedHeading} data-film-reveal="related">
               <h2>More to explore</h2>
               <span aria-hidden="true" />
             </div>
             <div className={styles.cards} data-lenis-prevent-horizontal data-film-reveal-cards>
-              {related.map((item) => <MediaCard key={item.id} title={item} variant="poster" />)}
+              {related.map((item) => (
+                <div key={item.id} className={styles.cardSlot}>
+                  <MediaCard title={item} variant="poster" />
+                </div>
+              ))}
             </div>
           </section>
         </div>

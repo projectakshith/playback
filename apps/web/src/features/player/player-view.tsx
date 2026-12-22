@@ -40,16 +40,15 @@ export function PlayerView({ title, related }: { title: MediaTitle; related: Med
       related={related}
       backHref={`/title/${title.id}`}
       backLabel="Back to details"
-      playLabel="Player preview"
       status="No playback source connected"
       playControl={
         <button
           type="button"
           className={sceneStyles.playButton}
-          aria-label="Player preview"
           onClick={() => setPreview(true)}
         >
-          <Play size={29} strokeWidth={1.5} fill="currentColor" aria-hidden />
+          <Play size={16} strokeWidth={2} fill="currentColor" aria-hidden />
+          <span>Player preview</span>
         </button>
       }
     />
