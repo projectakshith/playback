@@ -8,6 +8,10 @@
   background: transparent;
 }
 
+.heroInteractive {
+  cursor: pointer;
+}
+
 .backdrop {
   position: absolute;
   inset: 0;
@@ -256,6 +260,13 @@
 .watchlist > button:hover {
   background: #ffffff26;
   transform: translateY(-2px);
+}
+
+.trailerControls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
 }
 
 .muteBtn {

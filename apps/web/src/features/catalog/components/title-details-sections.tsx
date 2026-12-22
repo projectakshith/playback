@@ -3,7 +3,7 @@
 import { useRef, useState, type CSSProperties } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Play, User, X } from "lucide-react";
+import { Play, User, Volume2, VolumeX, X } from "lucide-react";
 import { gsap, motionEase, prefersReducedMotion, useGSAP } from "@/components/motion/gsap";
 import type { MediaTitle, TitleDetails, VideoItem } from "../types";
 import styles from "./title-details-sections.module.css";
@@ -38,8 +38,36 @@ export function TitleDetailsSections({ title, details }: TitleDetailsSectionsPro
     details.media.videos.length > 0 ? "videos" : details.media.backdrops.length > 0 ? "backdrops" : "posters",
   );
   const [playingVideo, setPlayingVideo] = useState<VideoItem | null>(null);
+  const [modalPaused, setModalPaused] = useState(false);
+  const [modalMuted, setModalMuted] = useState(false);
   const [showAllCast, setShowAllCast] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const modalIframeRef = useRef<HTMLIFrameElement>(null);
+
+  const sendModalCommand = (func: string) => {
+    modalIframeRef.current?.contentWindow?.postMessage(
+      JSON.stringify({ event: "command", func, args: [] }),
+      "*",
+    );
+  };
+
+  const toggleModalPlay = () => {
+    const nextPaused = !modalPaused;
+    setModalPaused(nextPaused);
+    sendModalCommand(nextPaused ? "pauseVideo" : "playVideo");
+  };
+
+  const toggleModalMute = () => {
+    const nextMuted = !modalMuted;
+    setModalMuted(nextMuted);
+    sendModalCommand(nextMuted ? "mute" : "unMute");
+  };
+
+  const openTrailer = (video: VideoItem) => {
+    setModalPaused(false);
+    setModalMuted(false);
+    setPlayingVideo(video);
+  };
 
   useGSAP(() => {
     if (!wrapRef.current || prefersReducedMotion()) return;
@@ -120,7 +148,7 @@ export function TitleDetailsSections({ title, details }: TitleDetailsSectionsPro
             {details.certification && <span className={styles.cert}>{details.certification}</span>}
             {details.status && <span className={styles.pill}>{details.status}</span>}
             {trailer && (
-              <button type="button" className={styles.trailerBtn} onClick={() => setPlayingVideo(trailer)}>
+              <button type="button" className={styles.trailerBtn} onClick={() => openTrailer(trailer)}>
                 <Play size={12} fill="currentColor" aria-hidden />
                 <span>Trailer</span>
               </button>
@@ -250,7 +278,7 @@ export function TitleDetailsSections({ title, details }: TitleDetailsSectionsPro
           {activeTab === "videos" && (
             <div className={styles.mediaRow} data-lenis-prevent-horizontal>
               {details.media.videos.map((video) => (
-                <button key={video.id} type="button" className={styles.videoCard} onClick={() => setPlayingVideo(video)}>
+                <button key={video.id} type="button" className={styles.videoCard} onClick={() => openTrailer(video)}>
                   <Image
                     src={`https://i.ytimg.com/vi/${video.key}/hqdefault.jpg`}
                     alt=""
@@ -301,23 +329,45 @@ export function TitleDetailsSections({ title, details }: TitleDetailsSectionsPro
         </section>
       )}
 
-      {/* Trailer modal */}
+      {/* Clean chromeless trailer modal — click anywhere to pause/play */}
       {playingVideo && (
         <div className={styles.modal} role="dialog" aria-modal="true" aria-label={playingVideo.name} onClick={() => setPlayingVideo(null)}>
           <div className={styles.modalInner} onClick={(e) => e.stopPropagation()}>
             <div className={styles.modalTop}>
               <span>{playingVideo.name}</span>
-              <button type="button" className={styles.modalClose} aria-label="Close trailer" onClick={() => setPlayingVideo(null)}>
-                <X size={18} aria-hidden />
-              </button>
+              <div className={styles.modalActions}>
+                <button
+                  type="button"
+                  className={styles.modalClose}
+                  aria-label={modalMuted ? "Unmute trailer" : "Mute trailer"}
+                  onClick={toggleModalMute}
+                >
+                  {modalMuted ? <VolumeX size={16} aria-hidden /> : <Volume2 size={16} aria-hidden />}
+                </button>
+                <button type="button" className={styles.modalClose} aria-label="Close trailer" onClick={() => setPlayingVideo(null)}>
+                  <X size={18} aria-hidden />
+                </button>
+              </div>
             </div>
             <div className={styles.iframeWrap}>
               <iframe
-                src={`https://www.youtube-nocookie.com/embed/${playingVideo.key}?autoplay=1&rel=0`}
+                ref={modalIframeRef}
+                src={`https://www.youtube-nocookie.com/embed/${playingVideo.key}?enablejsapi=1&autoplay=1&controls=0&disablekb=1&fs=0&modestbranding=1&rel=0&playsinline=1&iv_load_policy=3`}
                 title={playingVideo.name}
                 allow="autoplay; encrypted-media; picture-in-picture"
-                allowFullScreen
               />
+              <button
+                type="button"
+                className={`${styles.videoClickSurface} ${modalPaused ? styles.videoPaused : ""}`}
+                onClick={toggleModalPlay}
+                aria-label={modalPaused ? "Play trailer" : "Pause trailer"}
+              >
+                {modalPaused && (
+                  <span className={styles.modalPlayPill} aria-hidden="true">
+                    <Play size={26} fill="currentColor" />
+                  </span>
+                )}
+              </button>
             </div>
           </div>
         </div>

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowLeft, Star, Volume2, VolumeX } from "lucide-react";
+import { ArrowLeft, Play, Star, Volume2, VolumeX } from "lucide-react";
 import type { MediaTitle } from "../types";
 import { MediaCard } from "./media-card";
 import { TitleLogo } from "./title-logo";
@@ -36,6 +36,7 @@ export function TitleScene({
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [showTrailer, setShowTrailer] = useState(false);
   const [trailerReady, setTrailerReady] = useState(false);
+  const [trailerPaused, setTrailerPaused] = useState(false);
   const [muted, setMuted] = useState(true);
 
   useEffect(() => {
@@ -44,13 +45,31 @@ export function TitleScene({
     return () => window.clearTimeout(timer);
   }, [trailerKey]);
 
+  const sendTrailerCommand = (func: string) => {
+    iframeRef.current?.contentWindow?.postMessage(
+      JSON.stringify({ event: "command", func, args: [] }),
+      "*",
+    );
+  };
+
   const toggleMute = () => {
     const nextMuted = !muted;
     setMuted(nextMuted);
-    iframeRef.current?.contentWindow?.postMessage(
-      JSON.stringify({ event: "command", func: nextMuted ? "mute" : "unMute", args: [] }),
-      "*",
-    );
+    sendTrailerCommand(nextMuted ? "mute" : "unMute");
+  };
+
+  const toggleTrailerPlayback = () => {
+    if (!showTrailer || !trailerReady) return;
+    const nextPaused = !trailerPaused;
+    setTrailerPaused(nextPaused);
+    sendTrailerCommand(nextPaused ? "pauseVideo" : "playVideo");
+  };
+
+  const handleHeroClick = (event: React.MouseEvent<HTMLElement>) => {
+    if (!showTrailer || !trailerReady) return;
+    const target = event.target as HTMLElement;
+    if (target.closest("a, button")) return;
+    toggleTrailerPlayback();
   };
 
   useGSAP(() => {
@@ -142,7 +161,7 @@ export function TitleScene({
   }, { scope: scene, dependencies: [title.id], revertOnUpdate: true });
 
   const trailerSrc = trailerKey
-    ? `https://www.youtube-nocookie.com/embed/${trailerKey}?enablejsapi=1&autoplay=1&mute=1&controls=0&loop=1&playlist=${trailerKey}&modestbranding=1&rel=0&playsinline=1&iv_load_policy=3`
+    ? `https://www.youtube-nocookie.com/embed/${trailerKey}?enablejsapi=1&autoplay=1&mute=1&controls=0&disablekb=1&fs=0&modestbranding=1&rel=0&playsinline=1&iv_load_policy=3`
     : "";
 
   const rating = title.voteAverage && title.voteAverage > 0 ? title.voteAverage.toFixed(1) : null;
@@ -154,7 +173,11 @@ export function TitleScene({
 
   return (
     <div ref={scene}>
-      <section className={styles.hero}>
+      <section
+        className={`${styles.hero} ${showTrailer && trailerReady ? styles.heroInteractive : ""}`}
+        onClick={handleHeroClick}
+        title={showTrailer && trailerReady ? (trailerPaused ? "Click to play trailer" : "Click to pause trailer") : undefined}
+      >
         <div className={styles.backdrop} data-scene-backdrop>
           <div className={styles.backdropCursor} data-scene-cursor>
             <Image
@@ -230,15 +253,28 @@ export function TitleScene({
             </div>
 
             {showTrailer && trailerReady && (
-              <button
-                type="button"
-                className={styles.muteBtn}
-                onClick={toggleMute}
-                aria-label={muted ? "Unmute trailer" : "Mute trailer"}
-                title={muted ? "Unmute trailer" : "Mute trailer"}
-              >
-                {muted ? <VolumeX size={18} strokeWidth={1.8} aria-hidden /> : <Volume2 size={18} strokeWidth={1.8} aria-hidden />}
-              </button>
+              <div className={styles.trailerControls}>
+                {trailerPaused && (
+                  <button
+                    type="button"
+                    className={styles.muteBtn}
+                    onClick={toggleTrailerPlayback}
+                    aria-label="Play trailer preview"
+                    title="Play trailer"
+                  >
+                    <Play size={17} fill="currentColor" aria-hidden />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={styles.muteBtn}
+                  onClick={toggleMute}
+                  aria-label={muted ? "Unmute trailer" : "Mute trailer"}
+                  title={muted ? "Unmute trailer" : "Mute trailer"}
+                >
+                  {muted ? <VolumeX size={18} strokeWidth={1.8} aria-hidden /> : <Volume2 size={18} strokeWidth={1.8} aria-hidden />}
+                </button>
+              </div>
             )}
           </div>
         </div>
