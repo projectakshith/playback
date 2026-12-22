@@ -38,8 +38,14 @@ backend (Go + chi)
   leaking tokens in URLs.
 - Provider priority (source order in plans):
   VOD: `debrid (optional, when keys configured) → cyneva → punkflix → playapi → movenerds → novahd → movix → rivo → yenime → flikhub`.
-  Anime (`anime-<anilistId>`): `anilight` only (other adapters are skipped for anime and
-  AniLight is skipped for movie/TV).
+  Anime (`anime-<anilistId>`): `anilight → anidap` (other adapters are skipped for anime
+  and anime-only adapters are skipped for movie/TV).
+- External subtitle lookup (`internal/subtitles`, keyless OpenSubtitles v3) runs in parallel
+  with providers and is merged into every source; signed subtitle URLs are converted to
+  WebVTT by the backend.
+- Sports (`internal/sports`) aggregates CDNLiveTV fixtures, Nuvio Live Sports live events and
+  24/7 networks, Famelack sports channels and IPTV-org's sports playlist; Nuvio streams are
+  resolved on demand and all streams are wrapped by the stream proxy.
 
 ---
 
@@ -64,7 +70,11 @@ backend/
     │   ├── movix.go                      # Movix (movie only)
     │   ├── rivo.go                       # Rivo (session-gated, fails gracefully)
     │   ├── yenime.go                     # YeniMe + FlikHub (DASH filtered; 4s timeouts)
-    │   └── anilight.go                   # Anime only: AniList id → slug → Sub/Dub MP4 + VTT captions
+    │   ├── anilight.go                   # Anime only: AniList id → slug → Sub/Dub MP4 + VTT captions
+    │   └── anidap.go                     # Anime only: AniList id → GraphQL slug → sub/dub HLS servers + VTT tracks
+    ├── subtitles/
+    │   ├── service.go                    # External subtitle sources (OpenSubtitles v3) + signed VTT proxy
+    │   └── vtt.go                        # SRT → WebVTT conversion
     ├── streamproxy/
     │   ├── proxy.go                      # signed wrap/open, upstream forward, manifest/PNG handling
     │   ├── rewrite.go                    # recursive HLS playlist rewriting
@@ -72,7 +82,8 @@ backend/
     │   └── proxy_test.go
     ├── debrid/
     │   ├── client.go                     # Optional TorBox/Real-Debrid resolver (Enabled only with credentials)
-    │   ├── indexer.go                    # Torrentio/Comet Stremio addon fetch, release parser + remux ranking
+    │   ├── indexer.go                    # Torrentio/Comet/StremThru addon fetch, release parser + remux ranking
+    │   ├── direct_sources.go             # Direct indexers: ThePirateBay (movies) + EZTV (TV episodes)
     │   ├── torbox.go                     # checkcached, createtorrent, mylist, requestdl, createstream
     │   ├── realdebrid.go                 # instantAvailability, addMagnet, selectFiles, unrestrict
     │   └── indexer_test.go
@@ -81,11 +92,13 @@ backend/
     │   ├── http.go/range.go/types.go       # API + byte ranges + CORS/token
     │   └── remux.go                        # ffmpeg HLS fMP4 remux sessions
     ├── sports/
-    │   └── client.go                     # CDNLiveTV fixtures + Famelack sports channels (retry/stale cache)
+    │   ├── client.go                     # Snapshot cache, merge, CDNLiveTV fixtures + Famelack channels
+    │   ├── nuvio.go                      # Nuvio Live Sports events/networks + on-demand stream resolver
+    │   └── iptv.go                       # IPTV-org sports category M3U parser
     ├── httpapi/
     │   ├── server.go                     # router + wiring
     │   ├── handlers_playback.go          # plan, NDJSON events, providers health, proxy route
-    │   ├── handlers_sports.go            # /api/sports with wrapped channel streams
+    │   ├── handlers_sports.go            # /api/sports + /api/sports/streams (wrapped channel/event streams)
     │   ├── middleware.go                 # CORS; timeout+compress skipped for proxy path
     │   └── (catalog/home/anime/images handlers; handleTitleSeason)
     ├── tmdb/, anilist/, images/, feed/, catalog/, model/, config/
@@ -119,8 +132,9 @@ decode errors) count toward circuit opening.
 | **Rivo** | `https://f.rivo.st/api/source/movie/{tmdb}?server=1..3` | `Origin/Referer: https://f.rivo.st` | Browser-session gated; currently 403 → circuit opens after 2 failures; kept for recovery. 5 s timeout. |
 | **YeniMe** | `https://proxy.yenime.net/movie?id=&mode=json&sources=zendaya&hevc=1` · `/tv?...` | `Origin/Referer: https://player.cinezo.live` | Origin currently hangs/522. Filters unsupported DASH; 4 s timeout. |
 | **FlikHub** | `https://proxy1.flikhub.net/movie?id=&mode=json&sources=berlin&hevc=1` · `/tv?...` | `Origin/Referer: https://player.cinezo.live` | Origin currently times out; 4 s timeout. |
-| **Debrid (optional)** | Torrentio `https://torrentio.strem.fun/stream/...json` + Comet `https://comet.feels.legal/stream/...json`, then TorBox `https://api.torbox.app/v1/api/*` or Real-Debrid `https://api.real-debrid.com/rest/1.0/*` | Provider API key (`TORBOX_API_KEY` or `REALDEBRID_TOKEN`); TMDB→IMDb lookup via backend | Only active when configured; `Enabled()` false otherwise and skipped silently. Ranks cached releases (remux/2160 priority, target quality env), direct MP4 when browser-safe, TorBox `stream/createstream` HLS for remux/HEVC/TrueHD (Pro plan), RD direct MP4. See [`REMUX_STREAMING.md`](REMUX_STREAMING.md). |
+| **Debrid (optional)** | Torrentio `https://torrentio.strem.fun/stream/...json` + Comet `https://comet.feels.legal/stream/...json` + StremThru Torz (`https://stremthru.13377001.xyz/stremio/torz/<b64>/stream/...json`), plus direct ThePirateBay (`apibay.org`, movies) and EZTV (`eztvx.to`, TV episodes) indexers; then TorBox `https://api.torbox.app/v1/api/*` or Real-Debrid `https://api.real-debrid.com/rest/1.0/*` | Provider API key (`TORBOX_API_KEY` or `REALDEBRID_TOKEN`) only needed for debrid playback; TMDB→IMDb lookup via backend | Debrid resolver only active when configured; `Enabled()` false otherwise and skipped silently. Free torrent search (`/api/torrents/search`) always queries the configured Stremio addons + TPB/EZTV without any key. Ranks releases by quality, remux, seeders, then size. Direct MP4 when browser-safe, TorBox `stream/createstream` HLS for remux/HEVC/TrueHD (Pro plan), RD direct MP4. See [`REMUX_STREAMING.md`](REMUX_STREAMING.md). |
 | **AniLight** | `GET https://api.anilight.live/api/anime/check-exists?anilistId=<id>` → `POST /sources/session` → `GET /sources?slug=&episode=&language=sub\|dub` (fallback `/search?q=`) | `Origin/Referer: https://anilight.live` + `x-source-session` | **Anime only**. Returns 1080/720/480/360 MP4 variants per audio mode (Sub preferred, Dub next), VTT caption tracks (`/api/proxy/captions?token=`), direct `media.satella.online/e/<token>` with Range/CORS. Verified Dandadan + 2026 season titles. |
+| **AniDap** | `POST https://graphql.anidap.lol/graphql` (`anime(anilistId:)` → slug) · `GET https://chad.anidap.lol/rest/api/servers?id=&epNum=` · `/sources?id=&epNum=&type=sub\|dub&providerId=<nero\|yuki\|sora…>` | `Origin/Referer: https://anidap.lol/` (API) + per-slot headers (e.g. `Referer: https://animex.one/` for nero) | **Anime only**. Multiple sub/dub server slots per episode; sources can be HLS manifests or progressive; per-track VTT captions. URL transforms ported for shiro/vivibebe/playeng/mochi/beep. Verified DAN DA DAN S2 E1: 5 playable slots (nero/yuki/sora), streams + captions through proxy. |
 
 ### Source normalization
 
@@ -151,14 +165,25 @@ decode errors) count toward circuit opening.
 - Fan-out is parallel; each adapter derives a shorter context timeout (4–12 s).
   The service's own resolver timeout is 15 s.
 
-### Shared subtitles
+### Shared subtitles + external subtitle sources
 
-After all providers resolve, the service collects unique subtitle tracks by URL
-from all results, ensures unique IDs (provider IDs are only unique per source),
-preserves each track's own upstream headers, then attaches that shared working
-list to every source that has no subtitles. Thus switching sources never loses
-captions. Broken provider subtitle endpoints (Cyneva/Movenerds at probe time)
-are excluded at the adapter level.
+After all providers resolve (in parallel with an OpenSubtitles v3 lookup keyed by
+the title's IMDb id), the service:
+1. Collects unique subtitle tracks by URL from every provider result, preserving each
+   track's own upstream headers, and unique IDs (provider IDs are only unique per source).
+2. Adds external tracks from `internal/subtitles`: keyless OpenSubtitles v3
+   (`https://opensubtitles-v3.strem.io/subtitles/{movie/<imdb>|series/<imdb>:<s>:<e>}.json`),
+   keeping the first (most relevant) track per language, English first, up to 30 languages.
+   External URLs point at the local signed proxy `/api/subtitles/proxy?t=…`, which downloads
+   the SRT/VTT, converts SubRip to WebVTT (`internal/subtitles/vtt.go`), and serves
+   `text/vtt` with CORS + `Cache-Control: public, max-age=86400`.
+3. Merges its own provider subtitles first, then every missing shared/external track, into
+   **every** source (not just sources with zero subtitles). Switching source or Sub/Dub keeps
+   the whole caption library; IDs are de-duplicated per source.
+
+Broken provider subtitle endpoints (Cyneva/Movenerds at probe time) are excluded at the
+adapter level. External lookup failures are ignored and never block playback; anime titles
+keep their AniLight/AniDap caption tracks (no IMDb lookup path).
 
 ---
 
@@ -202,8 +227,11 @@ are excluded at the adapter level.
 | GET | `/api/playback/events/{id}?…` | Same request, streamed as `application/x-ndjson`: one line per provider state change `{type:"provider",provider,status,sources,latencyMs,error}` (`querying`, `ok`, `empty`, `error`, `skipped`), then `{type:"done",plan:{…}}`. |
 | GET | `/api/playback/providers` | Provider health/circuit snapshot. |
 | GET | `/api/titles/{id}/seasons/{season}` | TV season episodes from TMDB (`{season, episodes:[…]}`); used by detail page. |
-| GET | `/api/sports?refresh=1` | Live fixtures (CDNLiveTV) + public sports channels (Famelack, wrapped streams). |
+| GET | `/api/sports?refresh=1` | Merged sports snapshot: channels from Famelack (inline streams), Nuvio 24/7 networks (`source:"nuvio", resolvable:true`) and IPTV-org sports M3U (`source:"iptv-org"`); events from CDNLiveTV fixtures + Nuvio live sports (`source:"nuvio", resolvable:true`). Wrapped inline streams only. |
+| GET | `/api/sports/streams?id=<nuvioId>` | Resolve direct HLS mirrors for one Nuvio live event/network on demand (`{id, streams:[wrapped…]}`); validates `nuvio_sport_*` ids, cached 60 s server-side, capped at 14 mirrors. |
 | GET/HEAD | `/api/playback/proxy?t=…` | Signed media relay. |
+| GET | `/api/subtitles/proxy?t=…` | Signed external-subtitle relay: fetches upstream SRT/VTT, converts to WebVTT, serves `text/vtt`. |
+| GET | `/api/torrents/search?id=movie-<tmdb>\|tv-<tmdb>[&season=&episode=&limit=&quality=]` | Free torrent release search: Torrentio + Comet + StremThru + ThePirateBay (movies) + EZTV (TV episodes). No debrid key needed. |
 | GET | `/health` | Service health. |
 
 `PlaybackPlan`:
@@ -346,8 +374,10 @@ Data saver, Subtitles, Exposure.
   Torrentio/Comet releases; daemon handles streaming + local ffmpeg HLS remux.
 - Optional debrid: `TORBOX_API_KEY`, `REALDEBRID_TOKEN`,
   `DEBRID_TARGET_QUALITY` (default 2160), `DEBRID_PREFER_REMUX` (default true),
-  `DEBRID_INDEXERS` (`Name=URLPrefix,...`; defaults Torrentio + Comet). With no
-  keys the `debrid` resolver is skipped and the provider ledger does not show it.
+  `DEBRID_INDEXERS` (`Name=URLPrefix,...`; defaults Torrentio + Comet + StremThru;
+  ThePirateBay and EZTV direct indexers are always queried by the free torrent
+  search). With no keys the `debrid` resolver is skipped and the provider ledger
+  does not show it. External subtitles need no key (OpenSubtitles v3 mirror).
 - Frontend: `NEXT_PUBLIC_API_URL` (default `http://localhost:8080`).
 
 ---
@@ -406,9 +436,18 @@ subtitles 200 `text/vtt` with CORS.
 - **Subtitles**: all embedded tracks from the active source plus optional local VTT/SRT upload;
   caption toggle prefers English; selection is remembered by language/label and remapped when
   switching sources (e.g. AniLight Sub → Dub) instead of turning off.
-- **Sports page** (`apps/web/src/features/sports`): fetches `/api/sports`, shows live fixtures
-  with category filters and 160+ playable sports channels (search/country filters); Watch opens
-  the same player overlay using the wrapped HLS channel stream and `backHref="/sports"`.
+- **Subtitles (multi-source)**: provider embedded subtitles from every working source plus
+  OpenSubtitles v3 external tracks (English first, up to 30 languages) are merged into every
+  source; external tracks are converted SRT→WebVTT by the backend proxy. Local `.vtt`/`.srt`
+  upload still overrides as the custom track.
+- **Anime sources**: AniLight (MP4 variants) and AniDap (multi-server sub/dub HLS with VTT
+  captions) run in parallel for `anime-*` titles; captions from both are shared across every
+  Sub/Dub source.
+- **Sports page** (`apps/web/src/features/sports`): fetches `/api/sports`, shows channels
+  from Famelack + Nuvio 24/7 networks + IPTV-org and live events from CDNLiveTV + Nuvio.
+  Nuvio events/networks show “Watch live” and resolve streams lazily via
+  `GET /api/sports/streams?id=…`; channels/events open the same player overlay with
+  `backHref="/sports"`. Filters: channel search/country, sport category tabs.
 
 ## 9. Known limitations / notes
 
@@ -418,13 +457,21 @@ subtitles 200 `text/vtt` with CORS.
   KKPhim/Cyneva entries return upstream 502/404; fallback handles.
 - YeniMe returns DASH; current web player only plays HLS/MP4, so unsupported
   DASH sources are filtered.
-- Subtitles from Cyneva/Movenerds returned 502 at probe; only working tracks
-  from Punkflix/PlayAPI are exposed (shared across sources). Subtitle timing
-  across different releases may vary slightly.
+- Provider subtitle endpoints from Cyneva/Movenerds returned 502 at probe and are
+  excluded; working provider tracks (e.g. Punkflix/PlayAPI/AniLight/AniDap) plus
+  OpenSubtitles v3 external tracks are shared across sources. External tracks are
+  matched by IMDb id and title release, so timing can vary slightly; pick another
+  track or upload a local corrected subtitle if needed.
+- Some Nuvio mirrors return `503 {"error":"playback-unavailable","reason":"profile-capacity"}`
+  when the free upstream profile is saturated; the player fails over across the
+  other resolved mirrors. Nuvio stream ids validate `nuvio_sport_*`; metadata/catalog
+  calls are cached 3 min and resolved stream lists 60 s.
+- IPTV-org/Famelack channels can be geo-blocked or offline without server-side
+  probing; failures fall back within a channel's stream list.
 - Proxy token secret is per-process; backend restart invalidates issued proxy
   URLs (reload page to get a fresh plan). Plans cached 5 min per process.
-- Torrent streaming is intentionally not part of the backend; do not run
-  BitTorrent swarms server-side for copyrighted titles.
+- Local torrent streaming is opt-in via the loopback-only `torrentd` daemon on the
+  user's machine (not the cloud backend); see [`REMUX_STREAMING.md`](REMUX_STREAMING.md).
 - The default demo/preview player streams were removed; titles with no provider sources show
   an unavailable state instead of playing placeholder content.
 - **Wrong-content guard**: the watch page passes the TMDB runtime hint (`runtime=` query) and
