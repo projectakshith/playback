@@ -3,6 +3,7 @@
 import { Search, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { gsap, motionEase, prefersReducedMotion, useGSAP } from "@/components/motion/gsap";
+import { SegmentLoader } from "@/components/ui/segment-loader";
 import type { MediaTitle } from "../types";
 import { MediaCard } from "./media-card";
 import styles from "./catalog-view.module.css";
@@ -135,9 +136,13 @@ export function CatalogView({ heading, titles, search = false }: CatalogViewProp
         <div className={styles.grid} data-catalog-grid>
           {results.map((title) => <MediaCard key={title.id} title={title} variant="poster" />)}
         </div>
-      ) : !isWaitingForLive ? (
+      ) : isWaitingForLive ? (
+        <div style={{ display: "grid", placeItems: "center", minHeight: 220 }}>
+          <SegmentLoader size="md" label="Searching" />
+        </div>
+      ) : (
         <p className={styles.empty}>No titles match your search.</p>
-      ) : null}
+      )}
     </main>
   );
 }

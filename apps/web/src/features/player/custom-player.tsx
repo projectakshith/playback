@@ -22,6 +22,7 @@ import {
   VolumeX,
   X,
 } from "lucide-react";
+import { SegmentLoader } from "@/components/ui/segment-loader";
 import type { MediaTitle } from "@/features/catalog/types";
 import type { PlaybackPlan, SubtitleTrack } from "./types";
 import { srtToVttBlobUrl, useHlsPlayer } from "./use-hls-player";
@@ -505,10 +506,6 @@ export function CustomPlayer({
   const isUnavailable = plan !== null && sources.length === 0;
   const noPlayableSources = allFailed !== null;
   const activeProviders = PLAYBACK_PROVIDERS.filter((provider) => (isAnimeTitle ? provider.anime : !provider.anime));
-  const activeProviderCount = activeProviders.length;
-  const answeredCount = Object.values(providerProgress).filter(
-    (item) => item.status !== "queued" && item.status !== "querying",
-  ).length;
   const foundSourcesCount = Object.values(providerProgress).reduce(
     (sum, item) => sum + (item.status === "ok" ? (item.sources ?? 0) : 0),
     0,
@@ -608,7 +605,11 @@ export function CustomPlayer({
       <input ref={fileInputRef} type="file" accept=".vtt,.srt" hidden onChange={handleFileInput} />
 
       {dragActive && <div className={styles.dropOverlay}>Drop .vtt or .srt subtitle file</div>}
-      {buffering && <div className={styles.spinner} aria-label="Buffering" />}
+      {buffering && (
+        <div className={styles.bufferLoader}>
+          <SegmentLoader size="md" label="Buffering" />
+        </div>
+      )}
       {bannerError && <div className={styles.errorBanner}>{bannerError}</div>}
       {toast && <div className={styles.toast} role="status">{toast}</div>}
 
@@ -626,8 +627,8 @@ export function CustomPlayer({
               ].filter(Boolean).join(" · ")}
             </p>
 
-            <div className={styles.resolvingTrack} aria-hidden>
-              <span style={{ width: `${Math.max(6, (answeredCount / Math.max(1, activeProviderCount)) * 100)}%` }} />
+            <div className={styles.resolvingLoader}>
+              <SegmentLoader size="md" label="Finding streams" />
             </div>
 
             {activeProviders.length > 0 && (

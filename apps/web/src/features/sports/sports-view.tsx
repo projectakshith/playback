@@ -6,6 +6,7 @@ import { Globe2, Play, RefreshCw, Search } from "lucide-react";
 import type { MediaTitle } from "@/features/catalog/types";
 import { getApiBase } from "@/features/catalog/api";
 import { gsap, motionEase, prefersReducedMotion, useGSAP } from "@/components/motion/gsap";
+import { SegmentLoader } from "@/components/ui/segment-loader";
 import { CustomPlayer } from "@/features/player/custom-player";
 import type { PlaybackPlan } from "@/features/player/types";
 import styles from "./sports-view.module.css";
@@ -261,7 +262,7 @@ export function SportsView() {
 
       {loading && !data ? (
         <div className={styles.state}>
-          <div className={styles.loadingTrack} aria-hidden />
+          <SegmentLoader size="md" label="Loading sports feeds" />
           <p>Loading sports feeds…</p>
         </div>
       ) : error && !data ? (

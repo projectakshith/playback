@@ -1,0 +1,73 @@
+.loader {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.segment {
+  display: block;
+  width: 18px;
+  height: 11px;
+  border-radius: 1.5px;
+  border: 1px solid #f5f2eb18;
+  background: transparent;
+  transform: skewX(-18deg);
+  animation: segment-sweep 1.45s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: background-color, border-color, box-shadow;
+}
+
+.sm {
+  gap: 4px;
+}
+
+.sm .segment {
+  width: 11px;
+  height: 7px;
+  border-radius: 1px;
+}
+
+.lg {
+  gap: 7px;
+}
+
+.lg .segment {
+  width: 22px;
+  height: 13px;
+}
+
+/* White leading pulse with ruby-red wake matching the Playback palette. */
+@keyframes segment-sweep {
+  0%, 56%, 100% {
+    background-color: transparent;
+    border-color: #f5f2eb18;
+    box-shadow: none;
+  }
+  8% {
+    background-color: #f5f2eb;
+    border-color: #f5f2eb;
+    box-shadow: 0 0 12px #f5f2eb66;
+  }
+  18% {
+    background-color: #d92638;
+    border-color: #d92638;
+    box-shadow: 0 0 12px #d9263880;
+  }
+  30% {
+    background-color: #d9263880;
+    border-color: #d9263866;
+    box-shadow: none;
+  }
+  42% {
+    background-color: #d9263838;
+    border-color: #d9263838;
+    box-shadow: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .segment {
+    animation: none;
+    background-color: #d9263855;
+    border-color: #d9263888;
+  }
+}

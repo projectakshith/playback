@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Play, Star } from "lucide-react";
+import { SegmentLoader } from "@/components/ui/segment-loader";
 import { useScrollFade } from "@/components/motion/use-scroll-fade";
 import { prefetchPlaybackPlan } from "@/features/player/playback-cache";
 import { fetchSeasonEpisodes } from "../api";
@@ -147,14 +148,8 @@ export function SeasonEpisodes({ titleId, titleName, titleYear, seasons }: Seaso
           </button>
         </div>
       ) : episodes === null ? (
-        <div className={styles.episodeRail} aria-label="Loading episodes">
-          {Array.from({ length: 6 }).map((_, index) => (
-            <div key={index} className={styles.skeletonCard}>
-              <span className={styles.skeletonStill} />
-              <span className={styles.skeletonLine} />
-              <span className={`${styles.skeletonLine} ${styles.skeletonShort}`} />
-            </div>
-          ))}
+        <div className={styles.state} aria-label="Loading episodes">
+          <SegmentLoader size="md" label="Loading episodes" />
         </div>
       ) : episodes.length === 0 ? (
         <p className={styles.state}>No episodes are listed for this season yet.</p>

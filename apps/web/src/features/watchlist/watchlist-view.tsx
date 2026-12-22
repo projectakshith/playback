@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Bookmark } from "lucide-react";
 import Link from "next/link";
 import { gsap, motionEase, prefersReducedMotion, useGSAP } from "@/components/motion/gsap";
+import { SegmentLoader } from "@/components/ui/segment-loader";
 import { MediaCard } from "@/features/catalog/components/media-card";
 import type { MediaTitle } from "@/features/catalog/types";
 import { useWatchlist } from "./watchlist-store";
@@ -68,7 +69,9 @@ export function WatchlistView() {
           {titles.map((title) => <MediaCard title={title} key={title.id} variant="poster" />)}
         </div>
       ) : loading ? (
-        <p className={styles.empty}>Loading your list…</p>
+        <div className={ownStyles.empty}>
+          <SegmentLoader size="md" label="Loading your list" />
+        </div>
       ) : (
         <div className={ownStyles.empty}>
           <Bookmark size={32} strokeWidth={1.4} aria-hidden />

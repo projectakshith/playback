@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { gsap, motionEase, prefersReducedMotion, useGSAP } from "@/components/motion/gsap";
+import { SegmentLoader } from "@/components/ui/segment-loader";
 import { useScrollFade } from "@/components/motion/use-scroll-fade";
 import { MediaCard } from "@/features/catalog/components/media-card";
 import type { MediaTitle } from "@/features/catalog/types";
@@ -188,10 +189,8 @@ export function BecauseYouWatchedShelf({ fallbackSeeds, initialRelated = [] }: B
       </div>
 
       {isLoading ? (
-        <div className={styles.skeletonRow} aria-hidden="true">
-          {Array.from({ length: 7 }).map((_, i) => (
-            <span key={i} className={styles.skeletonCard} />
-          ))}
+        <div style={{ display: "grid", placeItems: "center", minHeight: 210 }}>
+          <SegmentLoader size="md" label="Loading recommendations" />
         </div>
       ) : items.length > 0 ? (
         <div key={activeId} className={styles.rail} ref={railRef} style={maskStyle} data-lenis-prevent-horizontal>
