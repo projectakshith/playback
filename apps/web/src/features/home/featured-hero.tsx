@@ -232,7 +232,6 @@ export function FeaturedHero({ titles }: { titles: MediaTitle[] }) {
                   aria-label={`Details for ${title.title}`}
                   aria-hidden={!isActive}
                   tabIndex={isActive ? 0 : -1}
-                  title="View details"
                   data-reveal-logo
                   data-active={isActive ? "true" : undefined}
                 >

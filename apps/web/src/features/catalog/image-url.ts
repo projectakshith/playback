@@ -37,7 +37,7 @@ export function useSlowConnection(): boolean {
 // one TMDB slot size when Save-Data or 2G/3G is explicitly active.
 export function adaptTMDBImage(src: string, slot: "poster" | "backdrop" | "hero", slow: boolean): string {
   if (!src || !slow) return src;
-  if (slot === "hero") return src.replace("/tmdb/original/", "/tmdb/w780/").replace("/tmdb/w1280/", "/tmdb/w780/");
-  if (slot === "backdrop") return src.replace("/tmdb/w1280/", "/tmdb/w780/").replace("/tmdb/w780/", "/tmdb/w500/");
+  if (slot === "hero") return src.replace("/tmdb/original/", "/tmdb/w1280/");
+  if (slot === "backdrop") return src.replace("/tmdb/w1280/", "/tmdb/w780/");
   return src.replace("/tmdb/w500/", "/tmdb/w342/");
 }

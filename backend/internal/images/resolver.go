@@ -100,9 +100,9 @@ func (r *Resolver) BuildTMDBSet(posterPath, backdropPath, logoPath string) model
 		set.EpisodeStill = r.TMDBURL(SizeEpisodeStill, backdropPath)
 	}
 	if logoPath != "" {
-		set.Logo = r.TMDBURL(SizeLogo, logoPath) // w500 avoids multi-MB original PNG logos
-		set.LogoInline = r.TMDBURL(SizeLogoInline, logoPath)
-		set.LogoSmall = r.TMDBURL(SizeLogoSmall, logoPath)
+		set.Logo = r.TMDBURL(SizeOriginal, logoPath) // original for tack-sharp Retina logos
+		set.LogoInline = r.TMDBURL(SizeLogo, logoPath)
+		set.LogoSmall = r.TMDBURL(SizeLogoInline, logoPath)
 	}
 	return set
 }

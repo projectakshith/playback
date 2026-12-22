@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, Pause, Play, Star, Volume2, VolumeX } from "lucide-react";
 import type { MediaTitle } from "../types";
 import { MediaCard } from "./media-card";
+import { adaptTMDBImage, useSlowConnection } from "../image-url";
 import { TitleLogo } from "./title-logo";
 import { WatchlistButton } from "@/features/watchlist/watchlist-button";
 import { prefetchPlaybackPlan } from "@/features/player/playback-cache";
@@ -47,6 +48,7 @@ export function TitleScene({
   const [trailerPaused, setTrailerPaused] = useState(false);
   const [muted, setMuted] = useState(true);
 
+  const slowNet = useSlowConnection();
   const isSeries = title.kind === "series" || title.id.startsWith("tv-");
   const handleLogoReady = useCallback(() => setLogoReady(true), []);
 
@@ -215,14 +217,15 @@ export function TitleScene({
     title.genres.slice(0, 3).join(", "),
   ].filter(Boolean);
 
-  const heroSrc =
-    title.images?.hero ||
+  const rawHeroSrc =
     title.images?.heroOriginal ||
+    title.images?.hero ||
     title.backdrop ||
     title.artwork ||
     title.images?.poster ||
     title.poster ||
     "";
+  const heroSrc = adaptTMDBImage(rawHeroSrc, "hero", slowNet);
 
   return (
     <div ref={scene}>

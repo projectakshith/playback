@@ -175,7 +175,7 @@ export function CinematicBackdrop({ titles, activeIndex, onActiveReady }: Cinema
             const isActive = index === activeIndex;
             const isNext = primedNext && index === nextIndex;
             const isLoaded = Boolean(loadedIds[title.id]);
-            const rawHeroSrc = title.images?.hero || title.backdrop || title.artwork || "";
+            const rawHeroSrc = title.images?.heroOriginal || title.images?.hero || title.backdrop || title.artwork || "";
             const heroSrc = adaptTMDBImage(rawHeroSrc, "hero", slowNet);
             const shouldMount = Boolean(heroSrc) && (isActive || isNext || isLoaded);
 
