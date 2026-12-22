@@ -54,6 +54,7 @@ export function TitleDetailsSections({ title, details }: TitleDetailsSectionsPro
             )}
           </div>
           {details.tagline && <p className={styles.tagline}>{details.tagline}</p>}
+          {title.synopsis && <p className={styles.overviewText}>{title.synopsis}</p>}
 
           {details.crew && details.crew.length > 0 && (
             <div className={styles.crewGrid}>

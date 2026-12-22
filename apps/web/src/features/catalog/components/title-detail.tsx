@@ -12,11 +12,15 @@ interface TitleDetailProps {
 }
 
 export function TitleDetail({ title, details, related }: TitleDetailProps) {
+  const trailer = details?.media.videos.find((v) => v.type === "Trailer") ?? details?.media.videos[0];
+
   return (
     <>
       <TitleScene
+        key={title.id}
         title={title}
         related={related.slice(0, 4)}
+        trailerKey={trailer?.site === "YouTube" ? trailer.key : undefined}
         backHref={title.kind === "movie" ? "/movies" : "/shows"}
         backLabel="Browse"
         playControl={

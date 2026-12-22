@@ -1,9 +1,9 @@
 "use client";
 
-import { useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Volume2, VolumeX } from "lucide-react";
 import type { MediaTitle } from "../types";
 import { MediaCard } from "./media-card";
 import { TitleLogo } from "./title-logo";
@@ -19,10 +19,31 @@ interface TitleSceneProps {
   backLabel: string;
   playControl: ReactNode;
   status?: string;
+  trailerKey?: string;
 }
 
-export function TitleScene({ title, related, backHref, backLabel, playControl, status }: TitleSceneProps) {
+export function TitleScene({ title, related, backHref, backLabel, playControl, status, trailerKey }: TitleSceneProps) {
   const scene = useRef<HTMLElement>(null);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const [showTrailer, setShowTrailer] = useState(false);
+  const [trailerReady, setTrailerReady] = useState(false);
+  const [muted, setMuted] = useState(true);
+
+  // Start the muted background trailer softly after 3 seconds on the page.
+  useEffect(() => {
+    if (!trailerKey || prefersReducedMotion()) return;
+    const timer = window.setTimeout(() => setShowTrailer(true), 3000);
+    return () => window.clearTimeout(timer);
+  }, [trailerKey]);
+
+  const toggleMute = () => {
+    const nextMuted = !muted;
+    setMuted(nextMuted);
+    iframeRef.current?.contentWindow?.postMessage(
+      JSON.stringify({ event: "command", func: nextMuted ? "mute" : "unMute", args: [] }),
+      "*",
+    );
+  };
 
   // Subtle living backdrop drift + gentle cursor parallax matching the homepage.
   useGSAP(() => {
@@ -89,6 +110,10 @@ export function TitleScene({ title, related, backHref, backLabel, playControl, s
     });
   }, { scope: scene, dependencies: [title.id], revertOnUpdate: true });
 
+  const trailerSrc = trailerKey
+    ? `https://www.youtube-nocookie.com/embed/${trailerKey}?enablejsapi=1&autoplay=1&mute=1&controls=0&loop=1&playlist=${trailerKey}&modestbranding=1&rel=0&playsinline=1&iv_load_policy=3`
+    : "";
+
   return (
     <main className={styles.scene} ref={scene}>
       <div className={styles.backdrop}>
@@ -104,6 +129,17 @@ export function TitleScene({ title, related, backHref, backLabel, playControl, s
             data-scene-img
           />
         </div>
+        {showTrailer && trailerSrc && (
+          <div className={`${styles.trailerLayer} ${trailerReady ? styles.trailerVisible : ""}`} aria-hidden="true">
+            <iframe
+              ref={iframeRef}
+              src={trailerSrc}
+              title={`${title.title} trailer preview`}
+              allow="autoplay; encrypted-media"
+              onLoad={() => window.setTimeout(() => setTrailerReady(true), 600)}
+            />
+          </div>
+        )}
       </div>
       <div className={styles.shade} aria-hidden="true" />
       <div className={styles.inner}>
@@ -117,7 +153,7 @@ export function TitleScene({ title, related, backHref, backLabel, playControl, s
         <div className={styles.lower}>
           <div className={styles.content}>
             <p className={styles.genres} data-scene-reveal data-film-reveal="genres">
-              {title.genres.map((genre, index) => (
+              {title.genres.slice(0, 3).map((genre, index) => (
                 <span key={genre}>
                   {index > 0 && <span className={styles.genreDot} aria-hidden>·</span>}
                   {genre}
@@ -134,6 +170,17 @@ export function TitleScene({ title, related, backHref, backLabel, playControl, s
               <div className={styles.watchlist} data-scene-reveal data-film-reveal="watchlist">
                 <WatchlistButton titleId={title.id} />
               </div>
+              {showTrailer && trailerReady && (
+                <button
+                  type="button"
+                  className={styles.muteButton}
+                  onClick={toggleMute}
+                  aria-label={muted ? "Unmute trailer" : "Mute trailer"}
+                  title={muted ? "Unmute trailer" : "Mute trailer"}
+                >
+                  {muted ? <VolumeX size={17} strokeWidth={1.8} aria-hidden /> : <Volume2 size={17} strokeWidth={1.8} aria-hidden />}
+                </button>
+              )}
               {status && <span className={styles.status} data-scene-reveal>{status}</span>}
             </div>
           </div>
