@@ -1,0 +1,380 @@
+# Playback — Playback Engine Documentation
+
+Maintained in this repository. Covers provider resolution, the signed stream proxy,
+frontend player behavior (bandwidth adaptation, captions, resume, fallback), API
+contracts, configuration, verification, and known limitations.
+
+> External reverse-engineering research for the wider streaming ecosystem lives
+> separately under `~/Documents/pstream-re/`; this file is the source of truth for
+> how the Playback app itself works.
+
+---
+
+## 1. Architecture
+
+```text
+apps/web (Next.js / React / hls.js)
+  PlayerView ──NDJSON progress──► GET /api/playback/events/{id}
+      │                          GET /api/playback/{id}
+      │                          GET /api/playback/providers
+      ▼
+backend (Go + chi)
+  internal/httpapi
+      ├─ playback.Service ──► internal/providers/*
+      │     parallel fan-out, priority merge, dedupe, health circuits,
+      │     5-min live-only plan cache
+      ├─ streamproxy.Proxy ──► upstream CDNs
+      │     HMAC-signed tokens, per-source headers, HLS rewrite,
+      │     Range pass-through, PNG tsDa → MPEG-TS unwrapping
+      └─ tmdb / anilist / images / feed / catalog (metadata + home)
+```
+
+- The browser **never receives raw upstream stream URLs or provider headers**.
+  Every source and subtitle URL in a plan is wrapped through
+  `http://<PUBLIC_BASE_URL>/api/playback/proxy?t=<payload>.<hmac>`.
+- The stream proxy carries the provider's required `Origin`/`Referer`/`User-Agent`
+  inside the signed payload and applies them on every manifest, segment, and
+  subtitle request. This bypasses CORS and player-header restrictions without
+  leaking tokens in URLs.
+- Provider priority (source order in plans):
+  `cyneva → punkflix → playapi → movenerds → novahd → vuflix → movix → rivo → yenime → flikhub`.
+
+---
+
+## 2. Backend layout
+
+```text
+backend/
+├── cmd/server/main.go                    # HTTP server; WriteTimeout disabled for streaming
+└── internal/
+    ├── playback/
+    │   ├── request.go                    # ParseTitleID (movie-<tmdb>/tv-<tmdb>, title/year/season/episode)
+    │   ├── service.go                    # fan-out, merge, dedupe, shared subtitles, live plan cache
+    │   ├── health.go                     # circuit breaker + EWMA latency + health snapshot
+    │   └── (Service.Plan / PlanWithProgress)
+    ├── providers/
+    │   ├── client.go                     # shared HTTP client, JSON/HTML guards, header helpers
+    │   ├── cyneva.go                     # Cyneva aggregator API
+    │   ├── punkflix.go                   # Punkflix JSON (movie + episode)
+    │   ├── playapi.go                    # PlayAPI CastleTV + OneTouchTV (parallel)
+    │   ├── movenerds.go                  # Movenerds relay aggregator
+    │   ├── novahd.go                     # NovaHD Falcon HLS
+    │   ├── vuflix.go                     # Vuflix / chillflix.pw
+    │   ├── movix.go                      # Movix (movie only)
+    │   ├── rivo.go                       # Rivo (session-gated, fails gracefully)
+    │   └── yenime.go                     # YeniMe + FlikHub (DASH filtered; 4s timeouts)
+    ├── streamproxy/
+    │   ├── proxy.go                      # signed wrap/open, upstream forward, manifest/PNG handling
+    │   ├── rewrite.go                    # recursive HLS playlist rewriting
+    │   ├── unwrap.go                     # PNG tsDa/TSDA chunk → raw MPEG-TS
+    │   └── proxy_test.go
+    ├── httpapi/
+    │   ├── server.go                     # router + wiring
+    │   ├── handlers_playback.go          # plan, NDJSON events, providers health, proxy route
+    │   ├── middleware.go                 # CORS; timeout+compress skipped for proxy path
+    │   └── (catalog/home/anime/images handlers)
+    ├── tmdb/, anilist/, images/, feed/, catalog/, model/, config/
+```
+
+---
+
+## 3. Provider adapters
+
+Each adapter implements `playback.SourceResolver`:
+
+```go
+type SourceResolver interface {
+	Name() string
+	Resolve(ctx context.Context, req ResolveRequest) ([]model.StreamSource, []model.SkipSegment, error)
+}
+```
+
+`ErrNoSources` denotes a normal "nothing for this title" miss (does not trip the
+circuit breaker). Hard errors (HTTP non-2xx, timeouts, HTML challenge pages,
+decode errors) count toward circuit opening.
+
+| Provider | Endpoints | Required upstream headers | Notes / verified behavior (2026-12-22) |
+|---|---|---|---|
+| **Cyneva** | `GET https://api.cyneva.space/api/v1/streams/movie/{tmdb}` · `/tv/{tmdb}?season=&episode=` | `Origin: https://cyneva.space`, `Referer: https://cyneva.space/` | Aggregator: VidRock, VidPrime, Hexa, CineJoy, KKPhim, FlixHQ 4K. Relative `/api/v1/proxy/hls/...` URLs absolutized. 10 s adapter timeout. Subtitle endpoint was 502 → subtitles dropped here. Some entries (CineJoy Light 2160p, KKPhim) upstream 502/404. |
+| **Punkflix** | `https://punkflix.net/movie/{tmdb}.json` · `/tv/{tmdb}/{s}/{e}.json` | `Origin/Referer: https://player.cinezo.live` (also required by media CDN) | Genuine 4K H.264 (e.g. Dune 3840x2160, Spider-Man 3840x2024); VTT subtitles (English verified 200). fMP4 segments disguised as `.jpg`. 6 s timeout. |
+| **PlayAPI** | `https://tmdb-embed-api.stayawayx.workers.dev/api/streams/{castletv\|onetouchtv}/movie/{tmdb}` · `/{provider}/tv/{tmdb}?s=&e=` | UA (streams carry their own headers) | Both providers queried in parallel, 12 s timeout each. CastleTV HLS index playlists on `img1.fcxmb.com`/`img1.hscow.com`; OneTouchTV. Multi-language streams; VTT subtitles (verified 200). |
+| **Movenerds** | `https://api.movenerds.space/api/stream?tmdbId=&type=movie\|tv&title=&language=en&year=&season=&episode=` | `Origin: https://movenerds.space`, `Referer: https://movenerds.space/` | Relay URLs `https://api.movenerds.space/api/proxy/master.m3u8?url=…&headers=…`; variants/segments stay on the relay. 1.7 MB variant playlist supported (proxy cap 8 MiB). 8 s timeout. Subtitle proxy returned 502 → dropped. |
+| **NovaHD** | `https://novahd.cc/api/sources?type=movie\|show&tmdbId=[&season=&episode=]` | none | Falcon 1080p `novahd.cc/api/hls/index.m3u8?e=` → MPEG-TS. 6 s timeout. |
+| **Vuflix** | `https://www.chillflix.pw/api/cinepro/sources?type=movie\|tv&tmdbId=[&season&episode]&fresh=1` | `clientPlaybackHeaders` per source (`Referer: https://www.chillflix.pw/`) | Cineverse MP4 720p + HLS 1080p. Currently flaky/slow; 6 s timeout, circuit handles. |
+| **Movix** | `https://api.movix.tokyo/api/purstream/movie/{tmdb}/stream` | none | Movies only; TV returns `ErrNoSources`. 6 s timeout. pulse 1080p m3u8 → TS. |
+| **Rivo** | `https://f.rivo.st/api/source/movie/{tmdb}?server=1..3` | `Origin/Referer: https://f.rivo.st` | Browser-session gated; currently 403 → circuit opens after 2 failures; kept for recovery. 5 s timeout. |
+| **YeniMe** | `https://proxy.yenime.net/movie?id=&mode=json&sources=zendaya&hevc=1` · `/tv?...` | `Origin/Referer: https://player.cinezo.live` | Origin currently hangs/522. Filters unsupported DASH; 4 s timeout. |
+| **FlikHub** | `https://proxy1.flikhub.net/movie?id=&mode=json&sources=berlin&hevc=1` · `/tv?...` | `Origin/Referer: https://player.cinezo.live` | Origin currently times out; 4 s timeout. |
+
+### Source normalization
+
+- `model.StreamSource`: `{id, label, type:"hls"|"mp4"|"dash", url, quality, headers?, subtitles?, demo?}`.
+  Non-HLS/MP4/DASH types are normalized by URL; DASH is filtered out where the
+  player can't play it.
+- `model.SubtitleTrack`: `{id,label,language,url,format,headers?}` — `Headers` is
+  internal until the proxy wraps the URL, then cleared.
+- Sources keep provider ranking order (within-provider order preserved). The
+  service dedupes by stream URL.
+
+### Health + circuit breaker (`internal/playback/health.go`)
+
+- Tracks per provider: successes, failures, empty (`ErrNoSources`), consecutive
+  failures, EWMA latency, last error/time.
+- Circuit opens after **2 consecutive hard failures** → skipped for **60 s**,
+  doubling per consecutive failure up to **10 min**. After cooldown a single
+  half-open probe is allowed; success resets.
+- `GET /api/playback/providers` returns `{providers:[{name,priority,available,circuit,cooldownUntilMs,cooldownRemainingS,consecutiveFailures,successes,failures,empty,ewmaLatencyMs,lastError,lastSuccessAtMs}]}`.
+
+### Caching and concurrency
+
+- Plans cached in memory for **5 minutes** keyed by `movie:<tmdb>` or
+  `tv:<tmdb>:<season>:<episode>`.
+- Preview fallback plans are never cached; only live plans with ≥1 source are.
+- Cached plans are cloned deeply (source headers, subtitle headers, slices) so
+  handler-side proxy wrapping never mutates cache entries.
+- Fan-out is parallel; each adapter derives a shorter context timeout (4–12 s).
+  The service's own resolver timeout is 15 s.
+
+### Shared subtitles
+
+After all providers resolve, the service collects unique subtitle tracks by URL
+from all results, ensures unique IDs (provider IDs are only unique per source),
+preserves each track's own upstream headers, then attaches that shared working
+list to every source that has no subtitles. Thus switching sources never loses
+captions. Broken provider subtitle endpoints (Cyneva/Movenerds at probe time)
+are excluded at the adapter level.
+
+---
+
+## 4. Stream proxy (`internal/streamproxy`)
+
+- `Wrap(rawURL, headers)` creates
+  `<PUBLIC_BASE_URL>/api/playback/proxy?t=<base64url(json{u,h})>.<hmac>`.
+  Deterministic for the same URL+headers. Random process secret generated at
+  startup; restarting the backend invalidates previously issued proxy URLs
+  (plans are re-fetched on page reload).
+- `GET|HEAD /api/playback/proxy?t=…`:
+  - Verifies token/signature and scheme (`http`/`https`).
+  - Copies stored headers, sets default browser UA if absent, forces
+    `Accept-Encoding: identity`, forwards `Range`/`If-Range`.
+  - Non-2xx upstream => `502` to client; logs host.
+  - Manifests (`content-type` mpegurl/m3u8 or URL ending `.m3u8`/`.m3u`):
+    reads up to 8 MiB, checks `#EXTM3U` prefix; if it's an HTML challenge it
+    passes through as octet-stream; otherwise rewrites **every** URI: all
+    `URI="…"` attributes (`EXT-X-MEDIA`, `EXT-X-MAP`, `EXT-X-KEY`, `I-FRAME-STREAM-INF`, …)
+    and every non-comment line, resolving relative references against the
+    playlist's upstream base URL, wrapping each into a new proxy URL with the
+    same headers. Served as `application/vnd.apple.mpegurl`, `no-store`.
+  - PNG segments: if Content-Type image/png or path `.png`, reads up to 64 MiB
+    and extracts `tsDa`/`TSDA` chunks into raw MPEG-TS (`video/mp2t`), or passes
+    the original PNG through. Used for VidRock/Cyneva and DaddyLive-style
+    disguised TS segments.
+  - Other media: streams body with upstream Content-Type/Length/Content-Range,
+    status (206 preserved), `Accept-Ranges: bytes`, CORS `*`, `Cache-Control:
+    private, max-age=600`.
+- Proxy path is excluded from the API timeout (20 s) and gzip compression
+  middleware; `http.Server.WriteTimeout` is 0 so large progressive MP4 ranges
+  are not cut off.
+
+---
+
+## 5. HTTP API
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/api/playback/{id}?title=&year=&season=&episode=` | Resolve and return `PlaybackPlan`. `id` = `movie-<tmdb>` / `tv-<tmdb>`. TV defaults season/episode to 1/1; hints improve provider lookups (Movenerds title/year). |
+| GET | `/api/playback/events/{id}?…` | Same request, streamed as `application/x-ndjson`: one line per provider state change `{type:"provider",provider,status,sources,latencyMs,error}` (`querying`, `ok`, `empty`, `error`, `skipped`), then `{type:"done",plan:{…}}`. |
+| GET | `/api/playback/providers` | Provider health/circuit snapshot. |
+| GET/HEAD | `/api/playback/proxy?t=…` | Signed media relay. |
+| GET | `/health` | Service health. |
+
+`PlaybackPlan`:
+
+```json
+{
+  "titleId": "movie-693134",
+  "mode": "live",
+  "sources": [
+    {
+      "id": "cyneva-vidrock-Nova-1080p",
+      "label": "Cyneva · VidRock HLS · VidRock Nova (1080p)",
+      "type": "hls",
+      "url": "http://localhost:8080/api/playback/proxy?t=…",
+      "quality": "1080p",
+      "subtitles": [
+        { "id": "english", "label": "English", "language": "eng", "url": "http://localhost:8080/api/playback/proxy?t=…", "format": "vtt" }
+      ]
+    }
+  ],
+  "skipSegments": []
+}
+```
+
+`skipSegments` is always an array (`[]` when none). `mode` is `"live"` when at
+least one provider returned a source, otherwise `"preview"` with public demo
+streams.
+
+---
+
+## 6. Frontend player (`apps/web/src/features/player`)
+
+### Files
+
+| File | Role |
+|---|---|
+| `player-view.tsx` + `.module.css` | Query hints (title/year/TV season+episode from `/watch/[id]?season=&episode=`), NDJSON progress stream, live provider grid loading screen (status per provider, elapsed timer), JSON fallback, preview fallback, remount per title/episode. |
+| `bandwidth.ts` | `NetworkMode` persisted in `localStorage["playback.networkMode"]`; `navigator.connection` (`effectiveType`, `downlink`, `saveData`, change events) via `useSyncExternalStore`. Profiles: Auto / Data saver / High quality + constrained tier. |
+| `use-hls-player.ts` | hls.js setup, ABR cap, buffer config, retry limits, stall/start watchdog, native MP4/native HLS fallback, resume position, level/bitrate reporting, audio tracks. |
+| `custom-player.tsx` + `.module.css` | Full player UI: source chip/picker, data-saver chip, quality/speed/audio/sleep/source/network/subtitles settings pages, captions, auto-fallback toast, exposure slider, keyboard shortcuts, PiP/fullscreen. |
+| `continue-watching-store.ts` | localStorage-backed resume store (`playback:continue-watching`), episode-key aware `getWatchProgress`/`saveWatchProgress`. |
+| `types.ts` | `StreamSource`, `SubtitleTrack`, `PlaybackPlan`, `QualityOption`, `AudioOption`. |
+
+### Bandwidth modes
+
+| Mode | Max height | Buffer (max / maxMax / back) | ABR estimate | Notes |
+|---|---|---|---|---|
+| Data saver | 480p (360p on 2g/saveData/<0.5 Mbps) | 12 s / 30 s / 20 s | clamped 0.35–1.5 Mbps | Always on regardless of connection |
+| Auto (connection weak: 3g, saveData, downlink <2 Mbps) | 480p (360p very slow) | 12 s / 30 s / 20 s | clamped 0.35–1.5 Mbps | Label “Low bandwidth” |
+| Auto (downlink <5 Mbps) | 720p | 20 s / 45 s / 45 s | 1.2–3.5 Mbps | Label “Constrained” |
+| Auto (normal/unknown connection) | 1080p | 30 s / 60 s / 90 s | 5 Mbps | Label “Auto” |
+| High quality | 2160p | 30 s / 90 s / 120 s | 8 Mbps | Allows 4K |
+
+`applyNetworkProfile(hls, profile)` sets `capLevelToPlayerSize`, mutates buffer/
+ABR config live, and maps `maxHeight` to `autoLevelCapping` (highest level with
+`height <= cap`; if all levels exceed cap, caps to the lowest level). Mode
+changes and `navigator.connection` change events re-apply without recreating the
+player.
+
+### Playback reliability
+
+- HLS config: worker enabled, `capLevelToPlayerSize`, profile buffers,
+  `startFragPrefetch` disabled in low-bandwidth mode.
+- Autoplay: tries unmuted `play()`, falls back to muted play; all `play()`
+  calls catch rejections (source switch aborts cannot surface as unhandled
+  `AbortError`).
+- Fatal error handling: network errors retry `startLoad()` up to 2 times;
+  media errors call `recoverMediaError()` once; then `onSourceFailed(reason)`.
+- **Watchdog**: every 2 s checks playback progress. If not started within 12 s
+  → fail `"timed out starting"`; if playing but no timeupdate progress for 10 s
+  → fail `"playback stalled"`. Cleaned up on unmount/source change.
+- Native MP4/native HLS: one network reload retry, then fail with reason.
+- `streamError` spinner cleared on `onPlaying` and `onCanPlay`.
+
+### Source selection & auto-fallback
+
+- Top-bar source chip: `index/total · source label · current height (or declared quality) · live bitrate`
+  — click opens the source picker (settings page "Source").
+- Source picker lists all plan sources with quality and `CC N` caption count;
+  manual selection preserves the current position.
+- On `onSourceFailed`, the failed source id is recorded, current time is saved
+  as `resumeAt`, next untried source in priority order is selected, toast shows
+  `"<old>" failed (<reason>). Trying "<new>"…`; if none remain, an all-failed
+  banner is shown. Manual pick retries a source and clears its failure.
+- Plan sources are ordered by provider priority (Cyneva, Punkflix, PlayAPI,
+  Movenerds, NovaHD, Vuflix, Movix, Rivo, YeniMe, FlikHub).
+
+### Captions
+
+- `<track kind="subtitles">` elements are rendered for the active source's
+  embedded tracks plus an optional local file; track order is
+  `[...embedded, custom]`.
+- Captions menu (Settings → Subtitles) lists Off, every embedded track
+  (`label · LANGUAGE`), local upload option; drag-drop `.vtt`/`.srt` still
+  converts SRT to VTT client-side.
+- Caption dock button toggles captions; when turning on it prefers the last
+  used track, then an English track (`/english/i` label or `en` language),
+  otherwise the first. Source picker shows `CC N`.
+- textTracks are kept in sync with the selected option (`showing` for selected,
+  `disabled` for others); switching source with a stale selection falls back
+  to off (derived effective selection, no state effect loops).
+- Working subtitle sources at probe: Punkflix and PlayAPI. Shared subtitle list
+  is attached to every source by the backend (see §3).
+
+### Resume / continue watching
+
+- On mount, `CustomPlayer` looks up `getWatchProgress(title.id, episodeKey)`
+  (`episodeKey = s<season>e<episode>` for series, `""` for movies); positions
+  >5 s are applied as `startPosition` to the first source.
+- `resumeAt` state is updated before any source switch (manual or fallback) and
+  applied on the new source's `loadedmetadata` (clamped to duration - 1 s).
+- Progress saved every 5 s while playing (`currentTime >= 10`), including
+  season/episode/episodeKey; entries >95% complete are removed from the
+  continue-watching shelf. Store is localStorage key `playback:continue-watching`.
+
+### Keyboard & controls
+
+Space/K play-pause, J/← back 10 s, L/→ forward 10 s, M mute, F fullscreen,
+C toggle captions, Esc close panels. Settings pages: Quality (Auto shows live
+height · bitrate), Speed, Audio (hls.js audio tracks), Sleep timer, Source,
+Data saver, Subtitles, Exposure.
+
+---
+
+## 7. Configuration
+
+- Backend `.env`: `PORT` (default 8080), `PUBLIC_BASE_URL` (used to build proxy
+  URLs), `ALLOWED_ORIGINS` (CORS), `TMDB_READ_TOKEN`/`TMDB_API_KEY`,
+  `PROXY_IMAGES`. `PORT`/`PUBLIC_BASE_URL` default `8080`/`http://localhost:<port>`.
+  Proxy signing secret is generated per process (not persisted).
+- Frontend: `NEXT_PUBLIC_API_URL` (default `http://localhost:8080`).
+
+---
+
+## 8. Run & verify
+
+```bash
+# backend
+cd backend
+go test ./...
+go run ./cmd/server
+
+# web
+cd apps/web
+npx next dev          # http://localhost:3000
+npx tsc --noEmit
+npm run lint -- --quiet
+npx next build
+
+# open watch pages
+http://localhost:3000/watch/movie-693134
+http://localhost:3000/watch/tv-1396?season=1&episode=1
+```
+
+API checks:
+
+```bash
+curl 'http://localhost:8080/api/playback/movie-693134?title=Dune%3A+Part+Two&year=2024' | jq '{mode, n:(.sources|length), skipSegments, first:.sources[0]}'
+curl -N 'http://localhost:8080/api/playback/events/movie-693134?title=Dune%3A+Part+Two&year=2024'
+curl 'http://localhost:8080/api/playback/providers' | jq '.providers'
+```
+
+Latest verified snapshot (2026-12-22): Dune: Part Two → 21–27 live sources
+depending on provider health; Breaking Bad S01E01 → 12–17 sources; NDJSON
+emitted querying/ok/error lines for all 10 providers and a done plan in ~4–6 s
+cold (cached thereafter). Verified through the local proxy: Cyneva Hexa Alpha
+fMP4 (206 init/segment), Cyneva VidRock Nova PNG tsDa → 154 KB–1.68 MB
+`video/mp2t`, Punkflix fMP4 disguised as `.jpg` (206), Movenerds relay variant
+→ fMP4, NovaHD MPEG-TS, Movix MPEG-TS, PlayAPI TS, plus Punkflix/PlayAPI VTT
+subtitles 200 `text/vtt` with CORS.
+
+---
+
+## 9. Known limitations / notes
+
+- Rivo is 403 (session-gated); YeniMe/FlikHub origins hang/time out → circuit
+  breaker opens and skips them; Vuflix intermittently slow (6 s timeout).
+- Movix has no verified TV endpoint (soft empty); CineJoy Light 2160p and some
+  KKPhim/Cyneva entries return upstream 502/404; fallback handles.
+- YeniMe returns DASH; current web player only plays HLS/MP4, so unsupported
+  DASH sources are filtered.
+- Subtitles from Cyneva/Movenerds returned 502 at probe; only working tracks
+  from Punkflix/PlayAPI are exposed (shared across sources). Subtitle timing
+  across different releases may vary slightly.
+- Proxy token secret is per-process; backend restart invalidates issued proxy
+  URLs (reload page to get a fresh plan). Plans cached 5 min per process.
+- Torrent streaming is intentionally not part of the backend; do not run
+  BitTorrent swarms server-side for copyrighted titles.
+- Catflix (`catflix.mov`) was researched (SvelteKit; Cap proof-of-work gated
+  `edge.catflix.mov` API; Remux/HEVC Main 10 quality UI) but is not wired in
+  because its source API requires solving Cap verification. Research notes are
+  in `~/Documents/pstream-re/docs/34-catflix.md`.

@@ -10,9 +10,15 @@ A cross-platform streaming application that brings multiple media sources into a
 | `apps/macos` | SwiftUI and AVPlayer |
 | `apps/desktop` | Rust, GPUI and libmpv for Windows |
 | `apps/android-tv` | Kotlin, Compose for TV and Media3 |
-| `backend` | Hono, TypeScript, Cloudflare Workers and D1 |
+| `backend` | Go + chi (providers, playback engine, signed stream proxy, TMDB/AniList feeds) |
 | `packages/api-contract` | Shared OpenAPI specification |
 | `packages/sdk-*` | API clients for each supported language |
 | `packages/design-tokens` | Shared visual design values |
 
 The backend aggregates supported providers, manages shared user data and resolves playback sources. Clients can also integrate providers directly when supported, and playback uses direct streams wherever possible.
+
+## Documentation
+
+- [`docs/PLAYBACK.md`](docs/PLAYBACK.md) — playback engine docs: provider adapters, health/circuit breaker, signed stream proxy (HLS rewrite + PNG→TS unwrapping), HTTP/NDJSON API, player bandwidth adaptation, captions, resume, auto-fallback, run/verify commands, limitations.
+- [`backend/README.md`](backend/README.md) — backend structure and running locally.
+- [`apps/web/README.md`](apps/web/README.md) — web app and player features.
