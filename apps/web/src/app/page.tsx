@@ -16,6 +16,12 @@ const indiaLabels: Record<string, string> = {
   "popular-in-india": "Popular in India",
   "hindi-cinema": "Hindi",
   "tamil-cinema": "Tamil",
+  "telugu-cinema": "Telugu",
+  "malayalam-cinema": "Malayalam",
+  "kannada-cinema": "Kannada",
+  "bengali-cinema": "Bengali",
+  "marathi-cinema": "Marathi",
+  "punjabi-cinema": "Punjabi",
 };
 
 export default async function HomePage() {
