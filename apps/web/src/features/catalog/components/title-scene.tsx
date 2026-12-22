@@ -7,7 +7,6 @@ import { ArrowLeft, Volume2, VolumeX } from "lucide-react";
 import type { MediaTitle } from "../types";
 import { MediaCard } from "./media-card";
 import { TitleLogo } from "./title-logo";
-import { TitleMeta } from "./title-meta";
 import { WatchlistButton } from "@/features/watchlist/watchlist-button";
 import { gsap, isOpeningFilm, motionEase, prefersReducedMotion, useGSAP } from "@/components/motion/gsap";
 import styles from "./title-scene.module.css";
@@ -15,14 +14,15 @@ import styles from "./title-scene.module.css";
 interface TitleSceneProps {
   title: MediaTitle;
   related: MediaTitle[];
-  backHref: string;
-  backLabel: string;
   playControl: ReactNode;
+  backHref?: string;
+  backLabel?: string;
+  tagline?: string;
   status?: string;
   trailerKey?: string;
 }
 
-export function TitleScene({ title, related, backHref, backLabel, playControl, status, trailerKey }: TitleSceneProps) {
+export function TitleScene({ title, related, playControl, backHref, backLabel, tagline, status, trailerKey }: TitleSceneProps) {
   const scene = useRef<HTMLElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [showTrailer, setShowTrailer] = useState(false);
@@ -114,6 +114,12 @@ export function TitleScene({ title, related, backHref, backLabel, playControl, s
     ? `https://www.youtube-nocookie.com/embed/${trailerKey}?enablejsapi=1&autoplay=1&mute=1&controls=0&loop=1&playlist=${trailerKey}&modestbranding=1&rel=0&playsinline=1&iv_load_policy=3`
     : "";
 
+  const metaParts = [
+    title.year > 0 ? String(title.year) : "",
+    title.duration ?? "",
+    title.genres.slice(0, 2).join(", "),
+  ].filter(Boolean);
+
   return (
     <main className={styles.scene} ref={scene}>
       <div className={styles.backdrop}>
@@ -136,49 +142,53 @@ export function TitleScene({ title, related, backHref, backLabel, playControl, s
               src={trailerSrc}
               title={`${title.title} trailer preview`}
               allow="autoplay; encrypted-media"
-              onLoad={() => window.setTimeout(() => setTrailerReady(true), 600)}
+              onLoad={() => window.setTimeout(() => setTrailerReady(true), 1400)}
             />
           </div>
         )}
       </div>
       <div className={styles.shade} aria-hidden="true" />
       <div className={styles.inner}>
-        <div className={styles.top} data-film-reveal="back">
-          <Link href={backHref} className={styles.back}>
-            <ArrowLeft size={15} strokeWidth={1.8} aria-hidden />
-            <span>{backLabel}</span>
-          </Link>
+        <div className={styles.top}>
+          {backHref && backLabel && (
+            <Link href={backHref} className={styles.back} data-film-reveal="back">
+              <ArrowLeft size={15} strokeWidth={1.8} aria-hidden />
+              <span>{backLabel}</span>
+            </Link>
+          )}
         </div>
 
         <div className={styles.lower}>
           <div className={styles.content}>
-            <p className={styles.genres} data-scene-reveal data-film-reveal="genres">
-              {title.genres.slice(0, 3).map((genre, index) => (
-                <span key={genre}>
-                  {index > 0 && <span className={styles.genreDot} aria-hidden>·</span>}
-                  {genre}
+            <TitleLogo title={title} className={styles.logo} />
+
+            <div className={styles.meta} data-scene-reveal data-film-reveal="genres">
+              {metaParts.map((part, index) => (
+                <span key={part}>
+                  {index > 0 && <span className={styles.metaDot} aria-hidden>·</span>}
+                  {part}
                 </span>
               ))}
-            </p>
-            <TitleLogo title={title} className={styles.logo} />
-            <div data-scene-reveal data-film-reveal="copy">
-              <TitleMeta title={title} showGenres={false} />
-              <p className={styles.synopsis}>{title.synopsis}</p>
             </div>
+
+            {tagline && (
+              <p className={styles.tagline} data-scene-reveal data-film-reveal="copy">{tagline}</p>
+            )}
+
             <div className={styles.actions}>
               <div data-scene-reveal data-film-reveal="play">{playControl}</div>
               <div className={styles.watchlist} data-scene-reveal data-film-reveal="watchlist">
-                <WatchlistButton titleId={title.id} />
+                <WatchlistButton titleId={title.id} compact />
               </div>
               {showTrailer && trailerReady && (
                 <button
                   type="button"
-                  className={styles.muteButton}
+                  className={styles.circleBtn}
                   onClick={toggleMute}
                   aria-label={muted ? "Unmute trailer" : "Mute trailer"}
                   title={muted ? "Unmute trailer" : "Mute trailer"}
                 >
-                  {muted ? <VolumeX size={17} strokeWidth={1.8} aria-hidden /> : <Volume2 size={17} strokeWidth={1.8} aria-hidden />}
+                  {muted ? <VolumeX size={16} strokeWidth={1.8} aria-hidden /> : <Volume2 size={16} strokeWidth={1.8} aria-hidden />}
                 </button>
               )}
               {status && <span className={styles.status} data-scene-reveal>{status}</span>}
