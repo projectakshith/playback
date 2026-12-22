@@ -38,24 +38,23 @@ export function MediaShelf({ id, heading, titles, href, variant = "landscape" }:
     if (head) {
       tl.fromTo(
         head,
-        { opacity: 0, y: 14, filter: "blur(6px)" },
-        { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.8, ease: motionEase, clearProps: "transform,opacity,filter" },
+        { opacity: 0, y: 14 },
+        { opacity: 1, y: 0, duration: 0.72, ease: motionEase, clearProps: "transform,opacity" },
         0,
       );
     }
     tl.fromTo(
       cards,
-      { opacity: 0, y: 22, filter: "blur(8px)" },
+      { opacity: 0, y: 20 },
       {
         opacity: 1,
         y: 0,
-        filter: "blur(0px)",
-        duration: 0.92,
-        stagger: 0.055,
+        duration: 0.82,
+        stagger: 0.045,
         ease: motionEase,
-        clearProps: "transform,opacity,filter",
+        clearProps: "transform,opacity",
       },
-      0.08,
+      0.06,
     );
   }, { scope: shelf });
 

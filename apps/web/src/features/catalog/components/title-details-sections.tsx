@@ -76,15 +76,14 @@ export function TitleDetailsSections({ title, details }: TitleDetailsSectionsPro
     if (overview) {
       gsap.fromTo(
         overview.children,
-        { opacity: 0, y: 20, filter: "blur(8px)" },
+        { opacity: 0, y: 18 },
         {
           opacity: 1,
           y: 0,
-          filter: "blur(0px)",
-          duration: 0.9,
-          stagger: 0.1,
+          duration: 0.78,
+          stagger: 0.08,
           ease: motionEase,
-          clearProps: "opacity,transform,filter",
+          clearProps: "opacity,transform",
           scrollTrigger: { trigger: overview, start: "top 90%", once: true },
         },
       );
@@ -94,15 +93,14 @@ export function TitleDetailsSections({ title, details }: TitleDetailsSectionsPro
     if (castCards.length) {
       gsap.fromTo(
         Array.from(castCards).slice(0, 12),
-        { opacity: 0, y: 22, filter: "blur(8px)" },
+        { opacity: 0, y: 20 },
         {
           opacity: 1,
           y: 0,
-          filter: "blur(0px)",
-          duration: 0.85,
-          stagger: 0.045,
+          duration: 0.76,
+          stagger: 0.035,
           ease: motionEase,
-          clearProps: "opacity,transform,filter",
+          clearProps: "opacity,transform",
           scrollTrigger: { trigger: castCards[0], start: "top 92%", once: true },
         },
       );

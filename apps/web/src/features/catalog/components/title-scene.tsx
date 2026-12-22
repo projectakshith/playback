@@ -130,32 +130,31 @@ export function TitleScene({
     if (backdrop) {
       tl.fromTo(
         backdrop,
-        { opacity: 0.25, scale: 1.08, filter: "blur(16px)" },
-        { opacity: 1, scale: 1, filter: "blur(0px)", duration: 1.35, clearProps: "opacity,transform,filter" },
+        { opacity: 0.12, scale: 1.05 },
+        { opacity: 1, scale: 1, duration: 1.2, clearProps: "opacity,transform" },
         0,
       );
     }
     if (logo) {
       tl.fromTo(
         logo,
-        { opacity: 0, y: 20, scale: 0.96, filter: "blur(12px)" },
-        { opacity: 1, y: 0, scale: 1, filter: "blur(0px)", duration: 1.05, clearProps: "opacity,transform,filter" },
+        { opacity: 0, y: 18, scale: 0.96, filter: "blur(8px)" },
+        { opacity: 1, y: 0, scale: 1, filter: "blur(0px)", duration: 0.95, clearProps: "opacity,transform,filter" },
         0.1,
       );
     }
     if (elements?.length) {
       tl.fromTo(
         elements,
-        { opacity: 0, y: 16, filter: "blur(8px)" },
+        { opacity: 0, y: 14 },
         {
           opacity: 1,
           y: 0,
-          filter: "blur(0px)",
-          duration: 0.88,
-          stagger: 0.07,
-          clearProps: "opacity,transform,filter",
+          duration: 0.78,
+          stagger: 0.06,
+          clearProps: "opacity,transform",
         },
-        0.2,
+        0.18,
       );
     }
   }, { scope: scene, dependencies: [title.id], revertOnUpdate: true });

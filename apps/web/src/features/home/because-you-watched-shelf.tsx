@@ -104,10 +104,10 @@ export function BecauseYouWatchedShelf({ fallbackSeeds, initialRelated = [] }: B
       scrollTrigger: { trigger: sectionRef.current, start: "top 92%", once: true },
     });
     if (head) {
-      tl.fromTo(head, { opacity: 0, y: 14, filter: "blur(6px)" }, { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.78, ease: motionEase, clearProps: "opacity,transform,filter" }, 0);
+      tl.fromTo(head, { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.7, ease: motionEase, clearProps: "opacity,transform" }, 0);
     }
     if (cards.length) {
-      tl.fromTo(cards, { opacity: 0, y: 20, filter: "blur(8px)" }, { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.88, stagger: 0.05, ease: motionEase, clearProps: "opacity,transform,filter" }, 0.08);
+      tl.fromTo(cards, { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.78, stagger: 0.04, ease: motionEase, clearProps: "opacity,transform" }, 0.06);
     }
   }, { scope: sectionRef });
 

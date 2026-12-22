@@ -23,10 +23,10 @@ export function SportsView() {
     const cards = pageRef.current.querySelectorAll("[data-sports-card]");
     const tl = gsap.timeline({ defaults: { ease: motionEase } });
     if (header) {
-      tl.fromTo(header, { opacity: 0, y: 16, filter: "blur(8px)" }, { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.82, clearProps: "opacity,transform,filter" }, 0);
+      tl.fromTo(header, { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.7, clearProps: "opacity,transform" }, 0);
     }
     if (cards.length) {
-      tl.fromTo(cards, { opacity: 0, y: 20, filter: "blur(8px)" }, { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.84, stagger: 0.06, clearProps: "opacity,transform,filter" }, 0.1);
+      tl.fromTo(cards, { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.74, stagger: 0.05, clearProps: "opacity,transform" }, 0.08);
     }
   }, { scope: pageRef });
 

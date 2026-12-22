@@ -23,12 +23,12 @@ export function RouteMotion({ children }: { children: ReactNode }) {
     gsap.timeline({ defaults: { ease: motionEase } })
       .fromTo(
         region.current,
-        { opacity: 0.65, y: 10, filter: "blur(6px)" },
-        { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.72, clearProps: "opacity,transform,filter" },
+        { opacity: 0.7, y: 10 },
+        { opacity: 1, y: 0, duration: 0.62, clearProps: "opacity,transform" },
         0,
       )
-      .fromTo(glass.current, { autoAlpha: 0 }, { autoAlpha: 0.24, duration: 0.26 }, 0)
-      .to(glass.current, { autoAlpha: 0, duration: 0.4, clearProps: "opacity,visibility" }, 0.26);
+      .fromTo(glass.current, { autoAlpha: 0 }, { autoAlpha: 0.22, duration: 0.24 }, 0)
+      .to(glass.current, { autoAlpha: 0, duration: 0.36, clearProps: "opacity,visibility" }, 0.24);
   }, { dependencies: [pathname], revertOnUpdate: true });
 
   return (

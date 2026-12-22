@@ -61,35 +61,37 @@ export function FeaturedHero({ titles }: { titles: MediaTitle[] }) {
 
     const intro = gsap.timeline({ defaults: { ease: motionEase } });
     if (backdrop) {
+      // Pure compositor opacity/scale avoids full-viewport Gaussian blur frame drops on Retina screens.
       intro.fromTo(
         backdrop,
-        { opacity: 0.25, scale: 1.09, filter: "blur(18px)" },
-        { opacity: 1, scale: 1, filter: "blur(0px)", duration: 1.45, clearProps: "opacity,transform,filter" },
+        { opacity: 0.08, scale: 1.06 },
+        { opacity: 1, scale: 1, duration: 1.35, clearProps: "opacity,transform" },
         0,
       );
     }
     if (logoGroup) {
+      // Keep the subtle focus-pull blur strictly on the compact logo node where it stays <1ms/frame.
       intro.fromTo(
         logoGroup,
-        { opacity: 0, y: 26, scale: 0.94, filter: "blur(14px)" },
-        { opacity: 1, y: 0, scale: 1, filter: "blur(0px)", duration: 1.15, clearProps: "opacity,transform,filter" },
-        0.16,
+        { opacity: 0, y: 24, scale: 0.95, filter: "blur(8px)" },
+        { opacity: 1, y: 0, scale: 1, filter: "blur(0px)", duration: 1.05, clearProps: "opacity,transform,filter" },
+        0.14,
       );
     }
     if (picker) {
       intro.fromTo(
         picker,
-        { opacity: 0, y: 16, filter: "blur(8px)" },
-        { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.92, clearProps: "opacity,transform,filter" },
-        0.34,
+        { opacity: 0, y: 14 },
+        { opacity: 1, y: 0, duration: 0.85, clearProps: "opacity,transform" },
+        0.3,
       );
     }
     if (scrollHint) {
       intro.fromTo(
         scrollHint,
-        { opacity: 0, filter: "blur(4px)" },
-        { opacity: 1, filter: "blur(0px)", duration: 0.72, clearProps: "opacity,filter" },
-        0.58,
+        { opacity: 0 },
+        { opacity: 1, duration: 0.65, clearProps: "opacity" },
+        0.5,
       );
     }
   }, { scope: hero });

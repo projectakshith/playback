@@ -22,8 +22,8 @@ export function WatchlistView() {
     if (!pageRef.current || prefersReducedMotion()) return;
     gsap.fromTo(
       pageRef.current.children,
-      { opacity: 0, y: 16, filter: "blur(8px)" },
-      { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.84, stagger: 0.08, ease: motionEase, clearProps: "opacity,transform,filter" },
+      { opacity: 0, y: 14 },
+      { opacity: 1, y: 0, duration: 0.72, stagger: 0.065, ease: motionEase, clearProps: "opacity,transform" },
     );
   }, { scope: pageRef });
 

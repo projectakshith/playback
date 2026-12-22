@@ -43,17 +43,17 @@ export function TabbedShelf({ id, heading, tabs, variant = "poster" }: TabbedShe
     if (header) {
       tl.fromTo(
         header,
-        { opacity: 0, y: 14, filter: "blur(6px)" },
-        { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.78, ease: motionEase, clearProps: "opacity,transform,filter" },
+        { opacity: 0, y: 14 },
+        { opacity: 1, y: 0, duration: 0.7, ease: motionEase, clearProps: "opacity,transform" },
         0,
       );
     }
     if (cards.length) {
       tl.fromTo(
         cards,
-        { opacity: 0, y: 20, filter: "blur(8px)" },
-        { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.88, stagger: 0.05, ease: motionEase, clearProps: "opacity,transform,filter" },
-        0.1,
+        { opacity: 0, y: 18 },
+        { opacity: 1, y: 0, duration: 0.78, stagger: 0.04, ease: motionEase, clearProps: "opacity,transform" },
+        0.08,
       );
     }
   }, { scope: sectionRef });

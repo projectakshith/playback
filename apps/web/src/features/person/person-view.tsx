@@ -57,17 +57,17 @@ export function PersonView({ person }: { person: PersonDetail }) {
     if (sidebar) {
       intro.fromTo(
         sidebar,
-        { opacity: 0, y: 22, scale: 0.96, filter: "blur(12px)" },
-        { opacity: 1, y: 0, scale: 1, filter: "blur(0px)", duration: 1.05, clearProps: "opacity,transform,filter" },
+        { opacity: 0, y: 18, scale: 0.97 },
+        { opacity: 1, y: 0, scale: 1, duration: 0.88, clearProps: "opacity,transform" },
         0,
       );
     }
     if (mainItems.length) {
       intro.fromTo(
         mainItems,
-        { opacity: 0, y: 18, filter: "blur(8px)" },
-        { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.9, stagger: 0.08, clearProps: "opacity,transform,filter" },
-        0.08,
+        { opacity: 0, y: 16 },
+        { opacity: 1, y: 0, duration: 0.78, stagger: 0.07, clearProps: "opacity,transform" },
+        0.06,
       );
     }
 
@@ -75,14 +75,13 @@ export function PersonView({ person }: { person: PersonDetail }) {
     if (timelineSection) {
       gsap.fromTo(
         timelineSection,
-        { opacity: 0, y: 24, filter: "blur(8px)" },
+        { opacity: 0, y: 20 },
         {
           opacity: 1,
           y: 0,
-          filter: "blur(0px)",
-          duration: 0.95,
+          duration: 0.82,
           ease: motionEase,
-          clearProps: "opacity,transform,filter",
+          clearProps: "opacity,transform",
           scrollTrigger: { trigger: timelineSection, start: "top 92%", once: true },
         },
       );

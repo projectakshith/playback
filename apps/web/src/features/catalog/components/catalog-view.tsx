@@ -74,17 +74,17 @@ export function CatalogView({ heading, titles, search = false }: CatalogViewProp
     if (head.length) {
       tl.fromTo(
         head,
-        { opacity: 0, y: 16, filter: "blur(8px)" },
-        { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.82, stagger: 0.065, clearProps: "opacity,transform,filter" },
+        { opacity: 0, y: 14 },
+        { opacity: 1, y: 0, duration: 0.72, stagger: 0.055, clearProps: "opacity,transform" },
         0,
       );
     }
     if (cards.length) {
       tl.fromTo(
         cards,
-        { opacity: 0, y: 20, filter: "blur(8px)" },
-        { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.84, stagger: 0.032, clearProps: "opacity,transform,filter" },
-        0.1,
+        { opacity: 0, y: 18 },
+        { opacity: 1, y: 0, duration: 0.74, stagger: 0.025, clearProps: "opacity,transform" },
+        0.08,
       );
     }
   }, { scope: pageRef });
