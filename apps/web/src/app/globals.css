@@ -7,7 +7,7 @@
   --panel: #181a20;
   --line: #ffffff1a;
   --gutter: clamp(20px, 4vw, 64px);
-  --font-ui: "Inter Variable", Arial, sans-serif;
+  --font-ui: var(--font-montserrat), "Montserrat", Arial, sans-serif;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
