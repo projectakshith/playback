@@ -189,7 +189,7 @@ func (m *remuxManager) remuxURL(id, file, token string) string {
 }
 
 func (m *remuxManager) waitReady(ctx context.Context, session *remuxSession, playlistPath string) (bool, error) {
-	timer := time.NewTimer(20 * time.Second)
+	timer := time.NewTimer(45 * time.Second)
 	defer timer.Stop()
 	ticker := time.NewTicker(150 * time.Millisecond)
 	defer ticker.Stop()

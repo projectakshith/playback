@@ -120,6 +120,7 @@ function torrentReleaseSummary(release: TorrentRelease): string {
   if (release.truehd || release.atmos) tags.push("TrueHD/Atmos");
   else if (release.dtshd) tags.push("DTS-HD");
   if (release.sizeGb && release.sizeGb > 0) tags.push(`${release.sizeGb.toFixed(1)} GB`);
+  if (release.seeders && release.seeders > 0) tags.push(`${release.seeders} seeds`);
   return tags.join(" · ") || "Torrent";
 }
 

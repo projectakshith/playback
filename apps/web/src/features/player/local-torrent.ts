@@ -77,6 +77,7 @@ export interface TorrentRelease {
   indexer: string;
   resolution: number;
   sizeGb?: number;
+  seeders?: number;
   remux: boolean;
   bluray: boolean;
   webdl: boolean;

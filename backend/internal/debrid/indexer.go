@@ -55,6 +55,7 @@ type Release struct {
 	Indexer    string   `json:"indexer"`
 	Resolution int      `json:"resolution"`
 	SizeGB     float64  `json:"sizeGb,omitempty"`
+	Seeders    int      `json:"seeders,omitempty"`
 	Remux      bool     `json:"remux"`
 	Bluray     bool     `json:"bluray"`
 	WebDL      bool     `json:"webdl"`
@@ -108,6 +109,7 @@ var (
 	dtshdPattern      = regexp.MustCompile(`(?i)\b(dts[ ._-]?hd|dts[ ._-]?x|dtshd|dts)\b`)
 	aacPattern        = regexp.MustCompile(`(?i)\b(aac|ddp|e[ ._-]?ac[ ._-]?3|ac3)\b`)
 	uhdPattern        = regexp.MustCompile(`(?i)\b(4k|uhd)\b`)
+	seedersPattern    = regexp.MustCompile(`👤\s*(\d+)`)
 )
 
 func parseRelease(stream indexerStream, indexerName string, req playback.ResolveRequest) (Release, bool) {
@@ -223,6 +225,9 @@ func parseRelease(stream indexerStream, indexerName string, req playback.Resolve
 	if release.SizeGB == 0 && stream.BehaviorHints.VideoSize > 0 {
 		release.SizeGB = float64(stream.BehaviorHints.VideoSize) / 1e9
 	}
+	if match := seedersPattern.FindStringSubmatch(raw); len(match) > 1 {
+		release.Seeders, _ = strconv.Atoi(match[1])
+	}
 	return release, true
 }
 
@@ -268,6 +273,10 @@ func scoreRelease(release *Release, targetQuality int, preferRemux bool) {
 	}
 	if release.AAC {
 		score += 60
+	}
+	// Availability matters for streaming: favor releases with more seeders.
+	if release.Seeders > 0 {
+		score += min(release.Seeders, 1000)
 	}
 	release.Score = score
 }

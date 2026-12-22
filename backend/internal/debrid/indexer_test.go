@@ -138,3 +138,22 @@ func TestParseReleaseTrackers(t *testing.T) {
 		t.Fatalf("unexpected trackers: %+v", release.Trackers)
 	}
 }
+
+func TestParseReleaseSeeders(t *testing.T) {
+	stream := indexerStream{
+		Name:     "Torrentio",
+		Title:    "Dune: Part Two (2024) 2160p\n👤 694 💾 85.37 GB ⚙️ EXT",
+		InfoHash: "eee7f700c17bb89a63d0991ebb5f0b20de1b1d69",
+	}
+	release, ok := parseRelease(stream, "Torrentio", playback.ResolveRequest{Kind: "movie"})
+	if !ok || release.Seeders != 694 {
+		t.Fatalf("seeders = %d ok=%v", release.Seeders, ok)
+	}
+	scoreRelease(&release, 2160, true)
+	low := release
+	low.Seeders = 0
+	scoreRelease(&low, 2160, true)
+	if release.Score <= low.Score {
+		t.Fatalf("expected seed bonus: %d <= %d", release.Score, low.Score)
+	}
+}
