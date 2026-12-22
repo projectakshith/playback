@@ -5,15 +5,16 @@ import Link from "next/link";
 import {
   ArrowLeft,
   Captions,
+  Check,
+  ChevronLeft,
+  ChevronRight,
   FastForward,
   Keyboard,
   Maximize,
   Minimize,
-  Minus,
   Pause,
   PictureInPicture2,
   Play,
-  Plus,
   RotateCcw,
   RotateCw,
   Settings,
@@ -93,6 +94,7 @@ export function CustomPlayer({ title, plan }: CustomPlayerProps) {
   const [fullscreen, setFullscreen] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsPage, setSettingsPage] = useState<"root" | "quality" | "speed" | "sleep" | "audio" | "source">("root");
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [hoverTime, setHoverTime] = useState<{ x: number; time: number } | null>(null);
   const [dragActive, setDragActive] = useState(false);
@@ -254,6 +256,7 @@ export function CustomPlayer({ title, plan }: CustomPlayerProps) {
           break;
         case "escape":
           setSettingsOpen(false);
+          setSettingsPage("root");
           setShortcutsOpen(false);
           break;
         default:
@@ -403,125 +406,153 @@ export function CustomPlayer({ title, plan }: CustomPlayerProps) {
         </button>
       )}
 
-      {/* Settings panel floating above the right dock */}
+      {/* Compact drill-in Settings sheet */}
       {settingsOpen && (
         <div className={styles.settingsPanel} role="dialog" aria-label="Playback settings">
-          <div className={styles.panelHead}>
-            <span>Settings</span>
-            <button type="button" onClick={() => setSettingsOpen(false)} aria-label="Close settings">
-              <X size={16} aria-hidden />
-            </button>
-          </div>
-
-          {qualities.length > 0 && (
-            <div className={styles.panelSection}>
-              <div className={styles.sectionLabel}>
-                <span>Quality</span>
-                <em>{activeQualityLabel}</em>
+          {settingsPage === "root" ? (
+            <>
+              <div className={styles.panelHead}>
+                <span>Playback</span>
+                <button type="button" onClick={() => setSettingsOpen(false)} aria-label="Close settings">
+                  <X size={15} aria-hidden />
+                </button>
               </div>
-              <div className={styles.pillRow}>
-                {qualities.map((q) => (
+
+              <div className={styles.menuList}>
+                {qualities.length > 0 && (
+                  <button type="button" className={styles.menuRow} onClick={() => setSettingsPage("quality")}>
+                    <span>Quality</span>
+                    <span className={styles.menuValue}>{activeQualityLabel}<ChevronRight size={14} aria-hidden /></span>
+                  </button>
+                )}
+                <button type="button" className={styles.menuRow} onClick={() => setSettingsPage("speed")}>
+                  <span>Speed</span>
+                  <span className={styles.menuValue}>{playbackRate === 1 ? "Normal" : `${playbackRate}×`}<ChevronRight size={14} aria-hidden /></span>
+                </button>
+                {audioTracks.length > 1 && (
+                  <button type="button" className={styles.menuRow} onClick={() => setSettingsPage("audio")}>
+                    <span>Audio</span>
+                    <span className={styles.menuValue}>
+                      {audioTracks.find((t) => t.id === activeAudio)?.name ?? "Default"}
+                      <ChevronRight size={14} aria-hidden />
+                    </span>
+                  </button>
+                )}
+                <button type="button" className={styles.menuRow} onClick={() => setSettingsPage("sleep")}>
+                  <span>Sleep timer</span>
+                  <span className={styles.menuValue}>
+                    {sleepOptions.find((o) => o.minutes === sleepChoice)?.label ?? "Off"}
+                    <ChevronRight size={14} aria-hidden />
+                  </span>
+                </button>
+                {plan.sources.length > 1 && (
+                  <button type="button" className={styles.menuRow} onClick={() => setSettingsPage("source")}>
+                    <span>Source</span>
+                    <span className={styles.menuValue}>{activeSource?.type.toUpperCase()}<ChevronRight size={14} aria-hidden /></span>
+                  </button>
+                )}
+                <button type="button" className={styles.menuRow} onClick={() => fileInputRef.current?.click()}>
+                  <span>Subtitles</span>
+                  <span className={styles.menuValue}>{customSub ? "Loaded" : "Add file"}<ChevronRight size={14} aria-hidden /></span>
+                </button>
+              </div>
+
+              <div className={styles.sliderRow}>
+                <div className={styles.sliderHead}>
+                  <span>Exposure</span>
+                  <em>{brightness}%</em>
+                </div>
+                <input
+                  type="range"
+                  min={60}
+                  max={160}
+                  step={5}
+                  value={brightness}
+                  aria-label="Exposure"
+                  onChange={(e) => setBrightness(Number(e.target.value))}
+                />
+              </div>
+            </>
+          ) : (
+            <>
+              <div className={styles.panelHead}>
+                <button type="button" className={styles.subBack} onClick={() => setSettingsPage("root")}>
+                  <ChevronLeft size={16} aria-hidden />
+                  <span>
+                    {settingsPage === "quality" ? "Quality"
+                      : settingsPage === "speed" ? "Speed"
+                        : settingsPage === "sleep" ? "Sleep timer"
+                          : settingsPage === "audio" ? "Audio"
+                            : "Source"}
+                  </span>
+                </button>
+                <button type="button" onClick={() => { setSettingsOpen(false); setSettingsPage("root"); }} aria-label="Close settings">
+                  <X size={15} aria-hidden />
+                </button>
+              </div>
+
+              <div className={styles.menuList}>
+                {settingsPage === "quality" && qualities.map((q) => (
                   <button
                     key={q.index}
                     type="button"
-                    aria-pressed={q.index === activeQuality}
-                    onClick={() => setQuality(q.index)}
+                    className={styles.optionRow}
+                    onClick={() => { setQuality(q.index); setSettingsPage("root"); }}
                   >
-                    {q.label}
+                    <span>{q.label}</span>
+                    {q.index === activeQuality && <Check size={15} aria-hidden />}
                   </button>
                 ))}
-              </div>
-            </div>
-          )}
 
-          <div className={styles.panelSection}>
-            <div className={styles.sectionLabel}><span>Speed</span></div>
-            <div className={styles.pillRow}>
-              {speeds.map((rate) => (
-                <button
-                  key={rate}
-                  type="button"
-                  aria-pressed={rate === playbackRate}
-                  onClick={() => changeSpeed(rate)}
-                >
-                  {rate === 1 ? "Normal" : `${rate}×`}
-                </button>
-              ))}
-            </div>
-          </div>
+                {settingsPage === "speed" && speeds.map((rate) => (
+                  <button
+                    key={rate}
+                    type="button"
+                    className={styles.optionRow}
+                    onClick={() => { changeSpeed(rate); setSettingsPage("root"); }}
+                  >
+                    <span>{rate === 1 ? "Normal" : `${rate}×`}</span>
+                    {rate === playbackRate && <Check size={15} aria-hidden />}
+                  </button>
+                ))}
 
-          <div className={styles.panelSection}>
-            <div className={styles.sectionLabel}><span>Brightness</span></div>
-            <div className={styles.stepper}>
-              <button
-                type="button"
-                aria-label="Decrease brightness"
-                onClick={() => setBrightness((b) => Math.max(60, b - 10))}
-              >
-                <Minus size={15} aria-hidden />
-              </button>
-              <span>{brightness}%</span>
-              <button
-                type="button"
-                aria-label="Increase brightness"
-                onClick={() => setBrightness((b) => Math.min(160, b + 10))}
-              >
-                <Plus size={15} aria-hidden />
-              </button>
-            </div>
-            <p className={styles.hint}>Lifts dark scenes without affecting subtitles.</p>
-          </div>
+                {settingsPage === "sleep" && sleepOptions.map((opt) => (
+                  <button
+                    key={opt.label}
+                    type="button"
+                    className={styles.optionRow}
+                    onClick={() => { applySleepTimer(opt.minutes); setSettingsPage("root"); }}
+                  >
+                    <span>{opt.label === "End" ? "End of title" : opt.label}</span>
+                    {sleepChoice === opt.minutes && <Check size={15} aria-hidden />}
+                  </button>
+                ))}
 
-          <div className={styles.panelSection}>
-            <div className={styles.sectionLabel}><span>Sleep timer</span></div>
-            <div className={styles.pillRow}>
-              {sleepOptions.map((opt) => (
-                <button
-                  key={opt.label}
-                  type="button"
-                  aria-pressed={sleepChoice === opt.minutes}
-                  onClick={() => applySleepTimer(opt.minutes)}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {audioTracks.length > 1 && (
-            <div className={styles.panelSection}>
-              <div className={styles.sectionLabel}><span>Audio</span></div>
-              <div className={styles.pillRow}>
-                {audioTracks.map((track) => (
+                {settingsPage === "audio" && audioTracks.map((track) => (
                   <button
                     key={track.id}
                     type="button"
-                    aria-pressed={track.id === activeAudio}
-                    onClick={() => setAudioTrack(track.id)}
+                    className={styles.optionRow}
+                    onClick={() => { setAudioTrack(track.id); setSettingsPage("root"); }}
                   >
-                    {track.name}
+                    <span>{track.name}</span>
+                    {track.id === activeAudio && <Check size={15} aria-hidden />}
                   </button>
                 ))}
-              </div>
-            </div>
-          )}
 
-          {plan.sources.length > 1 && (
-            <div className={styles.panelSection}>
-              <div className={styles.sectionLabel}><span>Source</span></div>
-              <div className={styles.pillRow}>
-                {plan.sources.map((src, idx) => (
+                {settingsPage === "source" && plan.sources.map((src, idx) => (
                   <button
                     key={src.id}
                     type="button"
-                    aria-pressed={idx === sourceIndex}
-                    onClick={() => setSourceIndex(idx)}
+                    className={styles.optionRow}
+                    onClick={() => { setSourceIndex(idx); setSettingsPage("root"); }}
                   >
-                    {src.type.toUpperCase()}
+                    <span>{src.label}</span>
+                    {idx === sourceIndex && <Check size={15} aria-hidden />}
                   </button>
                 ))}
               </div>
-            </div>
+            </>
           )}
         </div>
       )}
@@ -625,7 +656,11 @@ export function CustomPlayer({ title, plan }: CustomPlayerProps) {
               className={`${styles.dockBtn} ${settingsOpen ? styles.dockBtnActive : ""}`}
               aria-label="Settings"
               aria-expanded={settingsOpen}
-              onClick={() => { setSettingsOpen((v) => !v); setShortcutsOpen(false); }}
+              onClick={() => {
+                setSettingsOpen((v) => !v);
+                setSettingsPage("root");
+                setShortcutsOpen(false);
+              }}
             >
               <Settings size={17} strokeWidth={1.75} aria-hidden />
             </button>

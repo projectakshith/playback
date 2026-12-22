@@ -205,32 +205,33 @@
   transform: translateY(-2px);
 }
 
-/* Floating Settings panel */
+/* Compact drill-in Settings sheet */
 .settingsPanel {
   position: absolute;
   z-index: 8;
   right: var(--gutter);
   bottom: 112px;
-  width: min(320px, calc(100vw - 32px));
+  width: min(276px, calc(100vw - 32px));
   max-height: calc(100vh - 180px);
   overflow-y: auto;
   scrollbar-width: none;
-  padding: 18px;
-  border-radius: 20px;
-  background: #14161ce8;
-  backdrop-filter: blur(26px);
-  box-shadow: inset 0 1px 0 #ffffff18, 0 24px 64px #000000b3;
+  padding: 14px;
+  border-radius: 18px;
+  background: #101218eb;
+  backdrop-filter: blur(28px);
+  box-shadow: inset 0 1px 0 #ffffff14, 0 24px 64px #000000b8;
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  animation: panel-in .26s var(--motion-ease) both;
+  gap: 10px;
+  animation: panel-in .22s var(--motion-ease) both;
 }
 
 .panelHead {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 14px;
+  padding: 2px 4px 6px;
+  font-size: 13px;
   font-weight: 700;
   color: #f5f3ef;
 }
@@ -238,8 +239,8 @@
 .panelHead button {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   border: 0;
   border-radius: 999px;
   background: transparent;
@@ -252,96 +253,89 @@
   color: #fff;
 }
 
-.panelSection {
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
+.subBack {
+  width: auto !important;
+  padding: 0 6px 0 2px;
+  display: inline-flex !important;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 650;
+  color: #f5f3ef !important;
 }
 
-.sectionLabel {
+.menuList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.menuRow,
+.optionRow {
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: #9da0a7;
-}
-
-.sectionLabel em {
-  font-style: normal;
-  font-weight: 500;
-  letter-spacing: 0;
-  text-transform: none;
-  color: #d4d4d8;
-}
-
-.pillRow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.pillRow button {
+  gap: 12px;
+  padding: 9px 10px;
   border: 0;
-  border-radius: 999px;
-  background: #ffffff0e;
-  color: #e4e4e7d4;
-  font-size: 12px;
-  font-weight: 600;
-  padding: 7px 13px;
-  transition: background .2s var(--motion-ease), color .2s var(--motion-ease);
+  border-radius: 10px;
+  background: transparent;
+  color: #e4e4e7;
+  font-size: 12.5px;
+  font-weight: 550;
+  text-align: left;
+  transition: background .18s var(--motion-ease), color .18s var(--motion-ease);
 }
 
-.pillRow button:hover {
-  background: #ffffff1c;
+.menuRow:hover,
+.optionRow:hover {
+  background: #ffffff12;
   color: #fff;
 }
 
-.pillRow button[aria-pressed="true"] {
-  background: #f5f3ef;
-  color: #0c0d11;
-}
-
-.stepper {
-  display: grid;
-  grid-template-columns: 38px 1fr 38px;
+.menuValue {
+  display: inline-flex;
   align-items: center;
-  padding: 4px;
-  border-radius: 999px;
-  background: #ffffff0c;
-  text-align: center;
-}
-
-.stepper span {
-  font-size: 13px;
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-  color: #f5f3ef;
-}
-
-.stepper button {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border: 0;
-  border-radius: 999px;
-  background: #ffffff0e;
-  color: #f5f3ef;
-  transition: background .2s var(--motion-ease);
-}
-
-.stepper button:hover {
-  background: #ffffff22;
-}
-
-.hint {
-  margin: 0;
-  font-size: 11px;
-  line-height: 1.45;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 500;
   color: #9da0a7;
+}
+
+.optionRow svg {
+  color: #f4d35e;
+  flex-shrink: 0;
+}
+
+.sliderRow {
+  margin-top: 2px;
+  padding: 10px 10px 6px;
+  border-top: 1px solid #ffffff10;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sliderHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 550;
+  color: #d4d4d8;
+}
+
+.sliderHead em {
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  color: #9da0a7;
+}
+
+.sliderRow input[type="range"] {
+  width: 100%;
+  accent-color: #f5f3ef;
+  cursor: pointer;
 }
 
 /* Bottom timeline + grouped frosted docks */
