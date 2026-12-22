@@ -96,7 +96,7 @@ func (s *Server) handleTorrentSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "public, max-age=300")
 	writeJSON(w, http.StatusOK, map[string]any{
-		"source":        "torrentio+comet",
+		"source":        "torrentio+comet+stremthru+thepiratebay+eztv",
 		"imdbId":        imdb,
 		"type":          kind,
 		"season":        season,

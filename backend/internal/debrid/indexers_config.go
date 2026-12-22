@@ -4,7 +4,8 @@ import "strings"
 
 // ParseIndexers parses DEBRID_INDEXERS entries formatted as "Name=URLPrefix"
 // (or a bare URL prefix, in which case the host is used as the name). Empty
-// input returns the built-in Torrentio + Comet defaults.
+// input returns the built-in Torrentio + Comet + StremThru defaults (plus the
+// direct TPB/EZTV APIs which are always queried).
 func ParseIndexers(spec string) []Indexer {
 	spec = strings.TrimSpace(spec)
 	if spec == "" {

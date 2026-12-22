@@ -26,6 +26,10 @@ type Indexer struct {
 var defaultIndexers = []Indexer{
 	{Name: "Torrentio", Prefix: "https://torrentio.strem.fun/stream/"},
 	{Name: "Comet", Prefix: "https://comet.feels.legal/stream/"},
+	// StremThru Torz is a Stremio addon fronting multiple public torrent
+	// indexers (P2P stores only). The path segment is the URL-safe base64
+	// config {"indexers":null,"stores":[{"c":"p2p","t":""}]}.
+	{Name: "StremThru", Prefix: "https://stremthru.13377001.xyz/stremio/torz/eyJpbmRleGVycyI6bnVsbCwic3RvcmVzIjpbeyJjIjoicDJwIiwidCI6IiJ9XX0=/stream/"},
 }
 
 type indexerStream struct {
@@ -291,32 +295,57 @@ func (c *Client) searchIndexers(ctx context.Context, imdb string, req playback.R
 	if len(indexers) == 0 {
 		indexers = defaultIndexers
 	}
-
-	type result struct {
-		streams []indexerStream
-		name    string
-		err     error
-	}
-	results := make([]result, len(indexers))
-	var wg sync.WaitGroup
-	for i, indexer := range indexers {
-		wg.Add(1)
-		go func(index int, source Indexer) {
-			defer wg.Done()
-			streams, err := c.fetchIndexer(ctx, source, path)
-			results[index] = result{streams: streams, name: source.Name, err: err}
-		}(i, indexer)
-	}
-	wg.Wait()
-
-	best := make(map[string]Release)
-	var firstErr error
 	target := c.targetQuality
 	if target <= 0 {
 		target = 2160
 	}
 	preferRemux := c.preferRemux
 
+	type result struct {
+		releases []Release
+		err      error
+	}
+	// Stremio-style addons plus direct indexer APIs (TPB for movies, EZTV for
+	// TV episodes) all fan out in parallel.
+	total := len(indexers) + 2
+	results := make([]result, total)
+	var wg sync.WaitGroup
+	for i, indexer := range indexers {
+		wg.Add(1)
+		go func(index int, source Indexer) {
+			defer wg.Done()
+			streams, err := c.fetchIndexer(ctx, source, path)
+			if err != nil {
+				results[index] = result{err: err}
+				return
+			}
+			parsed := make([]Release, 0, len(streams))
+			for _, stream := range streams {
+				release, ok := parseRelease(stream, source.Name, req)
+				if !ok {
+					continue
+				}
+				scoreRelease(&release, target, preferRemux)
+				parsed = append(parsed, release)
+			}
+			results[index] = result{releases: parsed}
+		}(i, indexer)
+	}
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		releases, err := searchThePirateBay(ctx, c.http, imdb, req, target, preferRemux)
+		results[len(indexers)] = result{releases: releases, err: err}
+	}()
+	go func() {
+		defer wg.Done()
+		releases, err := searchEZTV(ctx, c.http, imdb, req, target, preferRemux)
+		results[len(indexers)+1] = result{releases: releases, err: err}
+	}()
+	wg.Wait()
+
+	best := make(map[string]Release)
+	var firstErr error
 	for _, res := range results {
 		if res.err != nil {
 			if firstErr == nil {
@@ -324,12 +353,7 @@ func (c *Client) searchIndexers(ctx context.Context, imdb string, req playback.R
 			}
 			continue
 		}
-		for _, stream := range res.streams {
-			release, ok := parseRelease(stream, res.name, req)
-			if !ok {
-				continue
-			}
-			scoreRelease(&release, target, preferRemux)
+		for _, release := range res.releases {
 			if existing, exists := best[release.InfoHash]; exists && existing.Score >= release.Score {
 				continue
 			}

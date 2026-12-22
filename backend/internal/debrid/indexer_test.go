@@ -1,6 +1,7 @@
 package debrid
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/playback/backend/internal/playback"
@@ -114,8 +115,60 @@ func TestParseIndexers(t *testing.T) {
 	if len(parsed) != 2 || parsed[0].Name != "Torrentio" || parsed[1].Name != "example.com" {
 		t.Fatalf("unexpected parse result: %+v", parsed)
 	}
-	if len(ParseIndexers("")) != 2 {
-		t.Fatal("empty config should return defaults")
+	if len(ParseIndexers("")) != 3 {
+		t.Fatal("empty config should return torrentio, comet and stremthru defaults")
+	}
+}
+
+func TestParseThePirateBayRelease(t *testing.T) {
+	stream := indexerStream{
+		Name:     "ThePirateBay",
+		Title:    "Dune.Part.Two.2024.2160p.UHD.BluRay.REMUX.DV.HDR.HEVC.TrueHD.7.1.Atmos-FraMeSToR.mkv\n👤 694",
+		InfoHash: "eee7f700c17bb89a63d0991ebb5f0b20de1b1d69",
+	}
+	stream.BehaviorHints.Filename = "Dune.Part.Two.2024.2160p.UHD.BluRay.REMUX.DV.HDR.HEVC.TrueHD.7.1.Atmos-FraMeSToR.mkv"
+	stream.BehaviorHints.VideoSize = 64290000000
+	release, ok := parseRelease(stream, "TPB", playback.ResolveRequest{Kind: "movie"})
+	if !ok {
+		t.Fatal("expected TPB release to parse")
+	}
+	if release.Seeders != 694 || release.Resolution != 2160 || !release.Remux || !release.DV || !release.HEVC || !release.TrueHD {
+		t.Fatalf("unexpected parsed TPB release: %+v", release)
+	}
+	if release.SizeGB < 64 || release.SizeGB > 65 {
+		t.Fatalf("unexpected size: %v", release.SizeGB)
+	}
+}
+
+func TestEZTVEpisodeFilter(t *testing.T) {
+	req := playback.ResolveRequest{Kind: "tv", Season: 1, Episode: 2}
+	row := eztvRow{
+		Hash:      "1697fa425af41580da18a07b3dd0bc6b589c51a0",
+		Filename:  "Show.S01E02.1080p.WEB.h264-GRP.mkv",
+		Seeds:     120,
+		Season:    1,
+		Episode:   2,
+		SizeBytes: 1234567890,
+	}
+	stream := indexerStream{
+		Name:     "EZTV",
+		Title:    fmt.Sprintf("%s\n👤 %d", row.Filename, row.Seeds),
+		InfoHash: row.Hash,
+	}
+	stream.BehaviorHints.Filename = row.Filename
+	release, ok := parseRelease(stream, "EZTV", req)
+	if !ok || release.Seeders != 120 || release.Resolution != 1080 {
+		t.Fatalf("unexpected EZTV release: %+v ok=%v", release, ok)
+	}
+	// A different episode must be filtered by parseRelease.
+	other := indexerStream{
+		Name:     "EZTV",
+		Title:    "Show.S01E03.1080p.WEB.h264-GRP.mkv\n👤 50",
+		InfoHash: row.Hash,
+	}
+	other.BehaviorHints.Filename = "Show.S01E03.1080p.WEB.h264-GRP.mkv"
+	if _, ok := parseRelease(other, "EZTV", req); ok {
+		t.Fatal("expected wrong episode to be rejected")
 	}
 }
 
