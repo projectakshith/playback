@@ -53,9 +53,10 @@ export function ContinueWatchingShelf() {
       <div className={styles.rail} ref={railRef} style={maskStyle} data-lenis-prevent-horizontal>
         {items.map((item) => {
           const pct = Math.min(98, Math.max(3, (item.currentTime / item.duration) * 100));
+          const episodeQuery = item.season ? `?season=${item.season}&episode=${item.episode ?? 1}` : "";
           return (
-            <div key={item.id} className={styles.card}>
-              <Link href={`/watch/${item.id}`} className={styles.artworkLink}>
+            <div key={`${item.id}-${item.episodeKey ?? ""}`} className={styles.card}>
+              <Link href={`/watch/${item.id}${episodeQuery}`} className={styles.artworkLink}>
                 <div className={styles.artwork}>
                   {item.artwork && (
                     <Image src={item.artwork} alt="" fill unoptimized sizes="(max-width: 700px) 78vw, 380px" />
