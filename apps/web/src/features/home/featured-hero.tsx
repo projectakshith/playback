@@ -50,52 +50,6 @@ export function FeaturedHero({ titles }: { titles: MediaTitle[] }) {
     }
   };
 
-  // Cinema opening intro on initial mount (uses wrapper nodes so slide/parallax timelines stay isolated).
-  useGSAP(() => {
-    if (!hero.current || prefersReducedMotion()) return;
-
-    const backdrop = hero.current.querySelector("[data-backdrop-parallax]");
-    const logoGroup = hero.current.querySelector("[data-logo-cursor]");
-    const picker = hero.current.querySelector("[data-hero-picker]");
-    const scrollHint = hero.current.querySelector("[data-hero-scroll]");
-
-    const intro = gsap.timeline({ defaults: { ease: motionEase } });
-    if (backdrop) {
-      // Pure compositor opacity/scale avoids full-viewport Gaussian blur frame drops on Retina screens.
-      intro.fromTo(
-        backdrop,
-        { opacity: 0.08, scale: 1.06 },
-        { opacity: 1, scale: 1, duration: 1.35, clearProps: "opacity,transform" },
-        0,
-      );
-    }
-    if (logoGroup) {
-      // Keep the subtle focus-pull blur strictly on the compact logo node where it stays <1ms/frame.
-      intro.fromTo(
-        logoGroup,
-        { opacity: 0, y: 24, scale: 0.95, filter: "blur(8px)" },
-        { opacity: 1, y: 0, scale: 1, filter: "blur(0px)", duration: 1.05, clearProps: "opacity,transform,filter" },
-        0.14,
-      );
-    }
-    if (picker) {
-      intro.fromTo(
-        picker,
-        { opacity: 0, y: 14 },
-        { opacity: 1, y: 0, duration: 0.85, clearProps: "opacity,transform" },
-        0.3,
-      );
-    }
-    if (scrollHint) {
-      intro.fromTo(
-        scrollHint,
-        { opacity: 0 },
-        { opacity: 1, duration: 0.65, clearProps: "opacity" },
-        0.5,
-      );
-    }
-  }, { scope: hero });
-
   // Gentle scroll-linked parallax depth between the backdrop, title stage, and chevron.
   useGSAP(() => {
     if (!hero.current || prefersReducedMotion()) return;
@@ -223,32 +177,36 @@ export function FeaturedHero({ titles }: { titles: MediaTitle[] }) {
       onPointerUp={handlePointerUp}
       onPointerCancel={() => { swipeStart.current = null; }}
     >
-      <CinematicBackdrop titles={titles} activeIndex={activeIndex} />
+      <div className={styles.backdropIntro}>
+        <CinematicBackdrop titles={titles} activeIndex={activeIndex} />
+      </div>
       <div className={styles.shade} aria-hidden="true" />
       <div className={styles.stage} ref={stage} data-hero-stage>
-        <div className={styles.titleGroup} data-logo-cursor>
-          {titles.map((title, index) => (
-            <Link
-              key={title.id}
-              href={`/title/${title.id}`}
-              transitionTypes={[filmOpenTransition]}
-              className={styles.titleLink}
-              aria-label={`Details for ${title.title}`}
-              aria-hidden={index !== activeIndex}
-              tabIndex={index === activeIndex ? 0 : -1}
-              title="View details"
-              data-reveal-logo
-              data-active={index === activeIndex ? "true" : undefined}
-            >
-              <TitleLogo title={title} className={styles.logo} />
-            </Link>
-          ))}
+        <div className={styles.logoIntro}>
+          <div className={styles.titleGroup} data-logo-cursor>
+            {titles.map((title, index) => (
+              <Link
+                key={title.id}
+                href={`/title/${title.id}`}
+                transitionTypes={[filmOpenTransition]}
+                className={styles.titleLink}
+                aria-label={`Details for ${title.title}`}
+                aria-hidden={index !== activeIndex}
+                tabIndex={index === activeIndex ? 0 : -1}
+                title="View details"
+                data-reveal-logo
+                data-active={index === activeIndex ? "true" : undefined}
+              >
+                <TitleLogo title={title} className={styles.logo} />
+              </Link>
+            ))}
+          </div>
         </div>
-        <div data-hero-picker>
+        <div className={styles.pickerIntro} data-hero-picker>
           <FeaturedPicker titles={titles} activeIndex={activeIndex} onSelect={setActiveIndex} />
         </div>
       </div>
-      <a href="#browse" className={styles.scroll} data-hero-scroll aria-label="Explore more" title="Explore more">
+      <a href="#browse" className={`${styles.scroll} ${styles.scrollIntro}`} data-hero-scroll aria-label="Explore more" title="Explore more">
         <ChevronDown size={21} strokeWidth={1.5} aria-hidden />
       </a>
     </section>
