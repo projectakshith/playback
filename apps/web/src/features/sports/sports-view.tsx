@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { CalendarClock, Globe2, Play, Radio, RefreshCw, Search, Trophy, Tv2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import Image from "next/image";
+import { Globe2, Play, RefreshCw, Search } from "lucide-react";
 import type { MediaTitle } from "@/features/catalog/types";
 import { getApiBase } from "@/features/catalog/api";
+import { gsap, motionEase, prefersReducedMotion, useGSAP } from "@/components/motion/gsap";
 import { CustomPlayer } from "@/features/player/custom-player";
 import type { PlaybackPlan } from "@/features/player/types";
 import styles from "./sports-view.module.css";
@@ -43,8 +45,25 @@ interface SportsResponse {
   warnings?: string[];
 }
 
-const CHANNEL_STEP = 30;
+const CHANNEL_STEP = 24;
 const EVENT_STEP = 18;
+
+function TeamCrest({ src }: { src?: string }) {
+  const [failed, setFailed] = useState(false);
+  if (!src || failed) return null;
+  return (
+    <Image
+      src={src}
+      alt=""
+      width={18}
+      height={18}
+      unoptimized
+      loading="lazy"
+      className={styles.crest}
+      onError={() => setFailed(true)}
+    />
+  );
+}
 
 function sportsTitle(channel: SportsChannel): MediaTitle {
   return {
@@ -74,10 +93,12 @@ function sportsPlan(channel: SportsChannel): PlaybackPlan {
 }
 
 export function SportsView() {
+  const pageRef = useRef<HTMLElement>(null);
   const [data, setData] = useState<SportsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [activeTab, setActiveTab] = useState<"channels" | "fixtures">("channels");
   const [query, setQuery] = useState("");
   const [countryFilter, setCountryFilter] = useState("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
@@ -115,6 +136,18 @@ export function SportsView() {
       controller.abort();
     };
   }, [reloadKey]);
+
+  useGSAP(() => {
+    if (!pageRef.current || prefersReducedMotion()) return;
+    const head = pageRef.current.querySelector("[data-sports-head]");
+    if (head) {
+      gsap.fromTo(
+        head,
+        { opacity: 0, y: 14 },
+        { opacity: 1, y: 0, duration: 0.72, ease: motionEase, clearProps: "opacity,transform" },
+      );
+    }
+  }, { scope: pageRef });
 
   const countries = useMemo(() => {
     const set = new Set<string>();
@@ -177,26 +210,39 @@ export function SportsView() {
   }
 
   return (
-    <main className={`page-shell ${styles.page}`}>
-      <div className={styles.header}>
-        <div>
-          <span className={styles.eyebrow}>
-            <Trophy size={13} aria-hidden /> Live sports
-          </span>
+    <main className={`page-shell ${styles.page}`} ref={pageRef}>
+      <header className={styles.header} data-sports-head>
+        <div className={styles.titleBlock}>
           <h1>Sports</h1>
-          <p>Live fixtures and public sports channels, updated automatically.</p>
+          {data && (
+            <span className={styles.summary}>
+              {data.channels.length} channels · {data.events.length} fixtures
+            </span>
+          )}
         </div>
-        <div className={styles.stats}>
-          <div className={styles.stat}>
-            <Tv2 size={15} aria-hidden />
-            <strong>{data?.channels.length ?? 0}</strong>
-            <span>channels</span>
+
+        <div className={styles.headerActions}>
+          <div className={styles.segmented} role="tablist" aria-label="Sports view">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "channels"}
+              className={activeTab === "channels" ? styles.segActive : undefined}
+              onClick={() => setActiveTab("channels")}
+            >
+              Channels
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "fixtures"}
+              className={activeTab === "fixtures" ? styles.segActive : undefined}
+              onClick={() => setActiveTab("fixtures")}
+            >
+              Fixtures
+            </button>
           </div>
-          <div className={styles.stat}>
-            <CalendarClock size={15} aria-hidden />
-            <strong>{data?.events.length ?? 0}</strong>
-            <span>fixtures</span>
-          </div>
+
           <button
             type="button"
             className={styles.refreshBtn}
@@ -206,196 +252,219 @@ export function SportsView() {
             }}
             disabled={loading}
             aria-label="Refresh sports feeds"
+            title="Refresh"
           >
-            <RefreshCw size={15} aria-hidden className={loading ? styles.spinning : undefined} />
+            <RefreshCw size={15} strokeWidth={1.9} aria-hidden className={loading ? styles.spinning : undefined} />
           </button>
         </div>
-      </div>
+      </header>
 
       {loading && !data ? (
         <div className={styles.state}>
-          <span className={styles.spinner} aria-hidden />
-          <p>Loading live sports…</p>
+          <div className={styles.loadingTrack} aria-hidden />
+          <p>Loading sports feeds…</p>
         </div>
       ) : error && !data ? (
         <div className={styles.state}>
           <p>{error}</p>
-          <button type="button" className={styles.retryBtn} onClick={() => setReloadKey((key) => key + 1)}>
+          <button
+            type="button"
+            className={styles.actionBtn}
+            onClick={() => {
+              setLoading(true);
+              setReloadKey((key) => key + 1);
+            }}
+          >
             Try again
           </button>
         </div>
-      ) : (
-        <>
-          <section className={styles.section} aria-labelledby="sports-channels-title">
-            <div className={styles.sectionHead}>
-              <div>
-                <h2 id="sports-channels-title">Live channels</h2>
-                <p>{filteredChannels.length} channels available</p>
-              </div>
-              <div className={styles.filters}>
-                <label className={styles.searchBox}>
-                  <Search size={15} aria-hidden />
-                  <input
-                    type="search"
-                    placeholder="Search channels or countries"
-                    value={query}
-                    onChange={(event) => {
-                      setQuery(event.target.value);
-                      setChannelLimit(CHANNEL_STEP);
-                    }}
-                  />
-                </label>
-                <label className={styles.selectBox}>
-                  <Globe2 size={14} aria-hidden />
-                  <select
-                    value={countryFilter}
-                    onChange={(event) => {
-                      setCountryFilter(event.target.value);
-                      setChannelLimit(CHANNEL_STEP);
-                    }}
-                    aria-label="Filter channels by country"
-                  >
-                    <option value="all">All countries</option>
-                    {countries.map((country) => (
-                      <option key={country} value={country}>{country.toUpperCase()}</option>
-                    ))}
-                  </select>
-                </label>
-              </div>
+      ) : activeTab === "channels" ? (
+        <section className={styles.section} aria-label="Live channels">
+          <div className={styles.toolbar}>
+            <div className={styles.toolbarHeading}>
+              <h2>Live channels</h2>
+              <span className={styles.count}>{filteredChannels.length}</span>
+              <span className={styles.rule} aria-hidden="true" />
             </div>
 
-            {filteredChannels.length === 0 ? (
-              <p className={styles.empty}>No channels match this filter.</p>
-            ) : (
-              <>
-                <div className={styles.channelGrid}>
-                  {filteredChannels.slice(0, channelLimit).map((channel) => (
-                    <article key={channel.id} className={styles.channelCard}>
-                      <div className={styles.channelAvatar} aria-hidden>
-                        {channel.name.slice(0, 2).toUpperCase()}
-                      </div>
-                      <div className={styles.channelMeta}>
-                        <h3>{channel.name}</h3>
-                        <p>
-                          {channel.country ? channel.country.toUpperCase() : "Global"}
-                          {channel.languages && channel.languages.length > 0
-                            ? ` · ${channel.languages.slice(0, 3).join(", ")}`
-                            : ""}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        className={styles.watchBtn}
-                        onClick={() => setActiveChannel(channel)}
-                      >
-                        <Play size={14} fill="currentColor" aria-hidden />
-                        Watch
-                      </button>
-                    </article>
+            <div className={styles.filters}>
+              <label className={styles.searchField}>
+                <Search size={15} strokeWidth={1.8} aria-hidden />
+                <input
+                  type="search"
+                  placeholder="Search channels"
+                  value={query}
+                  onChange={(event) => {
+                    setQuery(event.target.value);
+                    setChannelLimit(CHANNEL_STEP);
+                  }}
+                />
+              </label>
+
+              <label className={styles.selectField}>
+                <Globe2 size={14} strokeWidth={1.8} aria-hidden />
+                <select
+                  value={countryFilter}
+                  onChange={(event) => {
+                    setCountryFilter(event.target.value);
+                    setChannelLimit(CHANNEL_STEP);
+                  }}
+                  aria-label="Filter channels by country"
+                >
+                  <option value="all">All regions</option>
+                  {countries.map((country) => (
+                    <option key={country} value={country}>{country.toUpperCase()}</option>
                   ))}
-                </div>
-                {channelLimit < filteredChannels.length && (
-                  <div className={styles.moreRow}>
-                    <button
-                      type="button"
-                      className={styles.moreBtn}
-                      onClick={() => setChannelLimit((limit) => limit + CHANNEL_STEP)}
-                    >
-                      Show more channels ({filteredChannels.length - channelLimit} left)
-                    </button>
-                  </div>
-                )}
-              </>
-            )}
-          </section>
-
-          <section className={styles.section} aria-labelledby="sports-events-title">
-            <div className={styles.sectionHead}>
-              <div>
-                <h2 id="sports-events-title">Live fixtures</h2>
-                <p>{filteredEvents.length} events across {categories.length} sports</p>
-              </div>
+                </select>
+              </label>
             </div>
+          </div>
 
-            <div className={styles.categoryPills}>
+          {filteredChannels.length === 0 ? (
+            <p className={styles.empty}>No channels match this filter.</p>
+          ) : (
+            <>
+              <div className={styles.channelList}>
+                {filteredChannels.slice(0, channelLimit).map((channel) => (
+                  <button
+                    key={channel.id}
+                    type="button"
+                    className={styles.channelRow}
+                    onClick={() => setActiveChannel(channel)}
+                  >
+                    <span className={styles.channelMark} aria-hidden="true">
+                      <span className={styles.channelInitials}>
+                        {channel.name.slice(0, 2).toUpperCase()}
+                      </span>
+                      <span className={styles.channelPlay}>
+                        <Play size={13} fill="currentColor" />
+                      </span>
+                    </span>
+                    <span className={styles.channelMeta}>
+                      <strong>{channel.name}</strong>
+                      <em>
+                        {channel.country ? channel.country.toUpperCase() : "Global"}
+                        {channel.languages && channel.languages.length > 0
+                          ? ` · ${channel.languages.slice(0, 2).join(", ")}`
+                          : ""}
+                      </em>
+                    </span>
+                    <span className={styles.liveTag}>
+                      <span className={styles.liveDot} aria-hidden="true" />
+                      Live
+                    </span>
+                  </button>
+                ))}
+              </div>
+
+              {channelLimit < filteredChannels.length && (
+                <div className={styles.moreRow}>
+                  <button
+                    type="button"
+                    className={styles.actionBtn}
+                    onClick={() => setChannelLimit((limit) => limit + CHANNEL_STEP)}
+                  >
+                    Load more ({filteredChannels.length - channelLimit} remaining)
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </section>
+      ) : (
+        <section className={styles.section} aria-label="Live fixtures">
+          <div className={styles.toolbarHeading}>
+            <h2>Fixtures</h2>
+            <span className={styles.count}>{filteredEvents.length}</span>
+            <span className={styles.rule} aria-hidden="true" />
+          </div>
+
+          <div className={styles.categoryBar} role="tablist" aria-label="Filter by sport" data-lenis-prevent-horizontal>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={categoryFilter === "all"}
+              className={`${styles.catBtn} ${categoryFilter === "all" ? styles.catActive : ""}`}
+              onClick={() => {
+                setCategoryFilter("all");
+                setEventLimit(EVENT_STEP);
+              }}
+            >
+              All
+            </button>
+            {categories.map((category) => (
               <button
+                key={category.name}
                 type="button"
-                className={`${styles.pill} ${categoryFilter === "all" ? styles.pillActive : ""}`}
+                role="tab"
+                aria-selected={categoryFilter === category.name}
+                className={`${styles.catBtn} ${categoryFilter === category.name ? styles.catActive : ""}`}
                 onClick={() => {
-                  setCategoryFilter("all");
+                  setCategoryFilter(category.name);
                   setEventLimit(EVENT_STEP);
                 }}
               >
-                All <span>{data?.events.length ?? 0}</span>
+                {category.name}
               </button>
-              {categories.map((category) => (
-                <button
-                  key={category.name}
-                  type="button"
-                  className={`${styles.pill} ${categoryFilter === category.name ? styles.pillActive : ""}`}
-                  onClick={() => {
-                    setCategoryFilter(category.name);
-                    setEventLimit(EVENT_STEP);
-                  }}
-                >
-                  {category.name} <span>{category.count}</span>
-                </button>
-              ))}
-            </div>
+            ))}
+          </div>
 
-            {filteredEvents.length === 0 ? (
-              <p className={styles.empty}>No fixtures right now for this sport.</p>
-            ) : (
-              <>
-                <div className={styles.eventGrid}>
-                  {filteredEvents.slice(0, eventLimit).map((event) => {
-                    const live = (event.status ?? "").toLowerCase() === "live";
-                    const statusLabel = live
-                      ? "Live"
-                      : !event.status || event.status === "NS"
-                        ? (event.time || "Scheduled")
-                        : event.status;
-                    return (
-                      <article key={event.id} className={styles.eventCard}>
-                        <div className={styles.eventTop}>
-                          <span className={styles.eventCategory}>{event.category}</span>
-                          <span className={`${styles.eventStatus} ${live ? styles.live : ""}`}>
-                            <Radio size={11} aria-hidden />
-                            {statusLabel}
-                          </span>
+          {filteredEvents.length === 0 ? (
+            <p className={styles.empty}>No fixtures right now for this sport.</p>
+          ) : (
+            <>
+              <div className={styles.eventGrid}>
+                {filteredEvents.slice(0, eventLimit).map((event) => {
+                  const live = (event.status ?? "").toLowerCase() === "live";
+                  const statusLabel = live
+                    ? "LIVE"
+                    : !event.status || event.status === "NS"
+                      ? (event.time || "Scheduled")
+                      : event.status;
+                  return (
+                    <article key={event.id} className={styles.eventCard}>
+                      <div className={styles.eventTop}>
+                        <span className={styles.eventCategory}>{event.category}</span>
+                        <span className={`${styles.eventStatus} ${live ? styles.isLive : ""}`}>
+                          {live && <span className={styles.liveDot} aria-hidden="true" />}
+                          {statusLabel}
+                        </span>
+                      </div>
+
+                      <h3>{event.event}</h3>
+
+                      {(event.homeTeam || event.awayTeam) && (
+                        <div className={styles.teams}>
+                          <TeamCrest src={event.homeLogo} />
+                          <span>{event.homeTeam || "TBD"}</span>
+                          <em>vs</em>
+                          <span>{event.awayTeam || "TBD"}</span>
+                          <TeamCrest src={event.awayLogo} />
                         </div>
-                        <h3>{event.event}</h3>
-                        {(event.homeTeam || event.awayTeam) && (
-                          <div className={styles.teams}>
-                            {event.homeLogo && <img src={event.homeLogo} alt="" loading="lazy" />}
-                            <span>{event.homeTeam || "TBD"}</span>
-                            <em>vs</em>
-                            <span>{event.awayTeam || "TBD"}</span>
-                            {event.awayLogo && <img src={event.awayLogo} alt="" loading="lazy" />}
-                          </div>
-                        )}
-                        <p className={styles.eventMeta}>
-                          {[event.tournament, event.country, event.time].filter(Boolean).join(" · ") || "Live schedule"}
-                        </p>
-                      </article>
-                    );
-                  })}
+                      )}
+
+                      <p className={styles.eventMeta}>
+                        {[event.tournament, event.country].filter(Boolean).join(" · ") || "Match schedule"}
+                      </p>
+                    </article>
+                  );
+                })}
+              </div>
+
+              {eventLimit < filteredEvents.length && (
+                <div className={styles.moreRow}>
+                  <button
+                    type="button"
+                    className={styles.actionBtn}
+                    onClick={() => setEventLimit((limit) => limit + EVENT_STEP)}
+                  >
+                    Load more ({filteredEvents.length - eventLimit} remaining)
+                  </button>
                 </div>
-                {eventLimit < filteredEvents.length && (
-                  <div className={styles.moreRow}>
-                    <button
-                      type="button"
-                      className={styles.moreBtn}
-                      onClick={() => setEventLimit((limit) => limit + EVENT_STEP)}
-                    >
-                      Show more fixtures ({filteredEvents.length - eventLimit} left)
-                    </button>
-                  </div>
-                )}
-              </>
-            )}
-          </section>
-        </>
+              )}
+            </>
+          )}
+        </section>
       )}
     </main>
   );
