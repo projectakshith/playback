@@ -2,11 +2,13 @@ package httpapi
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	"github.com/playback/backend/internal/config"
+	"github.com/playback/backend/internal/debrid"
 	"github.com/playback/backend/internal/model"
 )
 
@@ -58,5 +60,28 @@ func TestImageProxyRejectsInvalidInputs(t *testing.T) {
 		if rec.Code != http.StatusBadRequest {
 			t.Fatalf("%s status = %d, want 400", target, rec.Code)
 		}
+	}
+}
+
+func TestLimitReleasesKeepsIndexerDiversity(t *testing.T) {
+	releases := make([]debrid.Release, 0, 12)
+	for i := 0; i < 10; i++ {
+		releases = append(releases, debrid.Release{InfoHash: fmt.Sprintf("c%040d", i), Indexer: "Comet", Score: 1000 - i})
+	}
+	releases = append(releases, debrid.Release{InfoHash: fmt.Sprintf("t%040d", 1), Indexer: "TPB", Score: 10})
+	releases = append(releases, debrid.Release{InfoHash: fmt.Sprintf("e%040d", 1), Indexer: "EZTV", Score: 5})
+	got := limitReleasesKeepingIndexerDiversity(releases, 5)
+	if len(got) != 5 {
+		t.Fatalf("expected 5 releases, got %d", len(got))
+	}
+	seen := map[string]int{}
+	for i, release := range got {
+		seen[release.Indexer]++
+		if i > 0 && got[i-1].Score < release.Score {
+			t.Fatalf("score order was not preserved: %+v", got)
+		}
+	}
+	if seen["Comet"] == 0 || seen["TPB"] != 1 || seen["EZTV"] != 1 {
+		t.Fatalf("expected indexer diversity, got %+v", got)
 	}
 }

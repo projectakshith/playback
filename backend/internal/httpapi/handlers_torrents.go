@@ -89,7 +89,7 @@ func (s *Server) handleTorrentSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	total := len(releases)
 	if len(releases) > limit {
-		releases = releases[:limit]
+		releases = limitReleasesKeepingIndexerDiversity(releases, limit)
 	}
 	if releases == nil {
 		releases = []debrid.Release{}
@@ -105,6 +105,48 @@ func (s *Server) handleTorrentSearch(w http.ResponseWriter, r *http.Request) {
 		"count":         total,
 		"releases":      releases,
 	})
+}
+
+// limitReleasesKeepingIndexerDiversity trims a ranked release list to limit
+// while reserving room for the top two releases from every indexer. This
+// keeps faster/more specialized sources (StremThru, TPB, EZTV) visible in the
+// player instead of letting one high-volume indexer fill the whole panel.
+// Overall score order is preserved.
+func limitReleasesKeepingIndexerDiversity(releases []debrid.Release, limit int) []debrid.Release {
+	if limit <= 0 || len(releases) <= limit {
+		return releases
+	}
+	chosen := make([]bool, len(releases))
+	perIndexer := make(map[string]int)
+	picked := 0
+	for i, release := range releases {
+		if picked >= limit {
+			break
+		}
+		if perIndexer[release.Indexer] >= 2 {
+			continue
+		}
+		chosen[i] = true
+		perIndexer[release.Indexer]++
+		picked++
+	}
+	for i := range releases {
+		if picked >= limit {
+			break
+		}
+		if chosen[i] {
+			continue
+		}
+		chosen[i] = true
+		picked++
+	}
+	out := make([]debrid.Release, 0, picked)
+	for i, release := range releases {
+		if chosen[i] {
+			out = append(out, release)
+		}
+	}
+	return out
 }
 
 func atoiDefault(value string, fallback int) int {
