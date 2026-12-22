@@ -1,20 +1,53 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { Bookmark } from "lucide-react";
 import Link from "next/link";
-import { catalog } from "@/features/catalog/catalog";
 import { MediaCard } from "@/features/catalog/components/media-card";
+import type { MediaTitle } from "@/features/catalog/types";
 import { useWatchlist } from "./watchlist-store";
 import styles from "@/features/catalog/components/catalog-view.module.css";
 import ownStyles from "./watchlist-view.module.css";
 import action from "@/components/ui/action.module.css";
 
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080").replace(/\/$/, "");
+
 export function WatchlistView() {
   const saved = useWatchlist();
-  const titles = saved.flatMap((id) => {
-    const title = catalog.find((item) => item.id === id);
-    return title ? [title] : [];
-  });
+  const [loaded, setLoaded] = useState<Record<string, MediaTitle>>({});
+
+  useEffect(() => {
+    const missing = saved.filter((id) => !(id in loaded));
+    if (!missing.length) return;
+
+    let active = true;
+    Promise.all(
+      missing.map(async (id) => {
+        try {
+          const response = await fetch(`${API_BASE}/api/titles/${encodeURIComponent(id)}`);
+          if (!response.ok) return null;
+          const data = (await response.json()) as { title?: MediaTitle };
+          return data.title ? ([id, data.title] as const) : null;
+        } catch {
+          return null;
+        }
+      }),
+    ).then((entries) => {
+      if (!active) return;
+      setLoaded((prev) => {
+        const next = { ...prev };
+        for (const entry of entries) {
+          if (entry) next[entry[0]] = entry[1];
+        }
+        return next;
+      });
+    });
+
+    return () => { active = false; };
+  }, [saved, loaded]);
+
+  const titles = saved.flatMap((id) => (loaded[id] ? [loaded[id]] : []));
+  const loading = saved.length > 0 && titles.length === 0;
 
   return (
     <main className={`page-shell ${styles.page}`}>
@@ -23,6 +56,8 @@ export function WatchlistView() {
         <div className={styles.grid}>
           {titles.map((title) => <MediaCard title={title} key={title.id} variant="poster" />)}
         </div>
+      ) : loading ? (
+        <p className={styles.empty}>Loading your list…</p>
       ) : (
         <div className={ownStyles.empty}>
           <Bookmark size={32} strokeWidth={1.4} aria-hidden />

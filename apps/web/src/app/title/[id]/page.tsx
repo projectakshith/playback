@@ -1,15 +1,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { catalog } from "@/features/catalog/catalog";
 import { fetchTitleDetail } from "@/features/catalog/api";
 import { TitleDetail } from "@/features/catalog/components/title-detail";
 
 interface TitlePageProps {
   params: Promise<{ id: string }>;
-}
-
-export function generateStaticParams() {
-  return catalog.map(({ id }) => ({ id }));
 }
 
 export async function generateMetadata({ params }: TitlePageProps): Promise<Metadata> {

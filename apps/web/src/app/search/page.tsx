@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import { catalog } from "@/features/catalog/catalog";
+import { fetchTitles } from "@/features/catalog/api";
 import { CatalogView } from "@/features/catalog/components/catalog-view";
 
 export const metadata: Metadata = { title: "Search | Playback" };
 
-export default function SearchPage() {
-  return <CatalogView heading="Search" titles={catalog} search />;
+export default async function SearchPage() {
+  return <CatalogView heading="Search" titles={await fetchTitles()} search />;
 }

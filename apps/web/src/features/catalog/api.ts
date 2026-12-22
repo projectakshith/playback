@@ -1,5 +1,4 @@
-import { featuredTitles, getRelatedTitles, getTitle, getTitlesByKind } from "./catalog";
-import type { FeedPageResponse, HomeFeedResponse, PersonDetail, TitleDetailResponse } from "./types";
+import type { FeedPageResponse, HomeFeedResponse, MediaKind, MediaTitle, PersonDetail, TitleDetailResponse } from "./types";
 
 const API_BASE = (
   process.env.BACKEND_URL
@@ -15,28 +14,42 @@ export async function fetchHomeFeed(): Promise<HomeFeedResponse> {
   try {
     const response = await fetch(`${API_BASE}/api/app/home`, {
       next: { revalidate: 120 },
-      signal: AbortSignal.timeout(3000),
+      signal: AbortSignal.timeout(6000),
     });
     if (response.ok) {
       return (await response.json()) as HomeFeedResponse;
     }
   } catch {
-    // Fall back to the local curated catalog when the Go backend is not running.
+    // Return empty state if the Go backend is temporarily unavailable.
   }
 
   return {
-    seed: "local",
-    source: "local",
+    seed: "offline",
+    source: "offline",
     proxied: false,
-    hero: featuredTitles,
+    hero: [],
     continue: [],
-    top: featuredTitles,
-    providers: [{ id: "catalog", name: "Playback Curated" }],
-    feed: [
-      { id: "discover-shows", title: "Discover TV shows", href: "/shows", titles: getTitlesByKind("series") },
-      { id: "explore-movies", title: "Explore movies", href: "/movies", titles: getTitlesByKind("movie") },
-    ],
+    top: [],
+    providers: [],
+    feed: [],
   };
+}
+
+export async function fetchTitles(kind?: MediaKind): Promise<MediaTitle[]> {
+  try {
+    const params = new URLSearchParams();
+    if (kind) params.set("kind", kind);
+    const query = params.toString();
+    const response = await fetch(`${API_BASE}/api/titles${query ? `?${query}` : ""}`, {
+      next: { revalidate: 120 },
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!response.ok) return [];
+    const data = (await response.json()) as { titles?: MediaTitle[] };
+    return data.titles ?? [];
+  } catch {
+    return [];
+  }
 }
 
 export async function fetchFeedPage(cursor: number, seed?: string, seen: string[] = []): Promise<FeedPageResponse | null> {
@@ -47,7 +60,7 @@ export async function fetchFeedPage(cursor: number, seed?: string, seen: string[
 
     const response = await fetch(`${API_BASE}/api/feed?${params.toString()}`, {
       cache: "no-store",
-      signal: AbortSignal.timeout(4000),
+      signal: AbortSignal.timeout(5000),
     });
     if (!response.ok) return null;
     return (await response.json()) as FeedPageResponse;
@@ -59,30 +72,21 @@ export async function fetchFeedPage(cursor: number, seed?: string, seen: string[
 export async function fetchTitleDetail(id: string): Promise<TitleDetailResponse | null> {
   try {
     const response = await fetch(`${API_BASE}/api/titles/${encodeURIComponent(id)}`, {
-      next: { revalidate: 120 },
-      signal: AbortSignal.timeout(3000),
+      next: { revalidate: 300 },
+      signal: AbortSignal.timeout(6000),
     });
-    if (response.ok) {
-      return (await response.json()) as TitleDetailResponse;
-    }
+    if (!response.ok) return null;
+    return (await response.json()) as TitleDetailResponse;
   } catch {
-    // Fall back to the local curated catalog.
+    return null;
   }
-
-  const local = getTitle(id);
-  if (!local) return null;
-  return {
-    title: local,
-    related: getRelatedTitles(local.id),
-    source: "local",
-  };
 }
 
 export async function fetchPersonDetail(id: string): Promise<PersonDetail | null> {
   try {
     const response = await fetch(`${API_BASE}/api/people/${encodeURIComponent(id)}`, {
       next: { revalidate: 300 },
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.timeout(6000),
     });
     if (!response.ok) return null;
     return (await response.json()) as PersonDetail;
