@@ -1,14 +1,22 @@
-import { featuredTitles, getTitlesByKind } from "@/features/catalog/catalog";
+import { fetchHomeFeed } from "@/features/catalog/api";
 import { MediaShelf } from "@/features/catalog/components/media-shelf";
 import { FeaturedHero } from "@/features/home/featured-hero";
 
-export default function HomePage() {
+export default async function HomePage() {
+  const home = await fetchHomeFeed();
+
   return (
     <main>
-      <FeaturedHero titles={featuredTitles} />
+      <FeaturedHero titles={home.hero} />
       <div id="browse" className="browse-shell">
-        <MediaShelf heading="Discover TV shows" titles={getTitlesByKind("series")} href="/shows" />
-        <MediaShelf heading="Explore movies" titles={getTitlesByKind("movie")} href="/movies" />
+        {home.feed.map((shelf) => (
+          <MediaShelf
+            key={shelf.id}
+            heading={shelf.title}
+            titles={shelf.titles}
+            href={shelf.href}
+          />
+        ))}
       </div>
     </main>
   );
