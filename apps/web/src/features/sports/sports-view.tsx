@@ -74,6 +74,38 @@ const CHANNEL_STEP = 24;
 const FIXTURE_STEP = 18;
 const HERO_SLIDE_MS = 7000;
 
+// Curated free ad-supported sports networks (Xumo / Pluto / Samsung TV Plus)
+// shown in the "Free sports TV" shelf.
+const FREE_SPORTS_PATTERNS: RegExp[] = [
+  /^nbc sports now/i,
+  /^fox sports$/i,
+  /^cbs sports hq/i,
+  /^nfl channel/i,
+  /^the nba channel/i,
+  /^mlb$/i,
+  /^nhl/i,
+  /^pga tour/i,
+  /^tennis ?channel/i,
+  /^uefa champions league/i,
+  /^ufc$/i,
+  /^golazo/i,
+  /^dazn rise/i,
+  /^red bull tv/i,
+  /^sportsgrid/i,
+  /^fubo sports/i,
+  /^real madrid tv/i,
+  /^be ?in sports xtra/i,
+  /^laola1/i,
+  /^rally\.?tv/i,
+  /^sportdigital/i,
+  /^premier sports/i,
+  /^willow sports/i,
+  /^golfpass/i,
+  /^accd?n?$/i,
+  /^big 12/i,
+  /^swac/i,
+];
+
 // Curated, brand-diverse ordering for the "Top sports" shelf. One channel
 // per recognizable network first so the rail is not filled by Sky Sports
 // regional/Bundesliga clones.
@@ -571,6 +603,23 @@ export function SportsView() {
       .slice(0, 24);
   }, [channels]);
 
+  const freeChannels = useMemo(() => {
+    const sources = new Set(["xumo", "pluto", "samsung"]);
+    const pool = channels.filter((channel) => {
+      if (!channel.poster) return false;
+      if (sources.has(channel.source ?? "")) return true;
+      return FREE_SPORTS_PATTERNS.some((pattern) => pattern.test(channel.name.trim()));
+    });
+    const rank = (name: string) => {
+      const index = FREE_SPORTS_PATTERNS.findIndex((pattern) => pattern.test(name.trim()));
+      if (index !== -1) return index;
+      return sources.has("") ? 0 : 999;
+    };
+    return [...pool]
+      .sort((a, b) => rank(a.name) - rank(b.name) || a.name.localeCompare(b.name))
+      .slice(0, 28);
+  }, [channels]);
+
   const indianEvents = useMemo(() => {
     const matcher = /(\bindia(n)?\b|cricket|kabaddi|ipl\b)/i;
     return playableEvents.filter((event) => matcher.test(`${event.category} ${event.tournament} ${event.event}`));
@@ -925,6 +974,8 @@ export function SportsView() {
             </Rail>
           </section>
         )}
+
+        <ChannelRail heading="Free sports TV" channels={freeChannels} openingId={openingId} onOpen={openChannel} />
 
         {(f1Channels.length > 0 || f1Events.length > 0) && (
           <section className={styles.shelf} aria-label="F1 and motorsport">
