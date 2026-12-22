@@ -37,7 +37,9 @@ backend (Go + chi)
   subtitle request. This bypasses CORS and player-header restrictions without
   leaking tokens in URLs.
 - Provider priority (source order in plans):
-  `cyneva → punkflix → playapi → movenerds → novahd → vuflix → movix → rivo → yenime → flikhub`.
+  VOD: `cyneva → punkflix → playapi → movenerds → novahd → vuflix → movix → rivo → yenime → flikhub`.
+  Anime (`anime-<anilistId>`): `anilight` only (other adapters are skipped for anime and
+  AniLight is skipped for movie/TV).
 
 ---
 
@@ -62,17 +64,21 @@ backend/
     │   ├── vuflix.go                     # Vuflix / chillflix.pw
     │   ├── movix.go                      # Movix (movie only)
     │   ├── rivo.go                       # Rivo (session-gated, fails gracefully)
-    │   └── yenime.go                     # YeniMe + FlikHub (DASH filtered; 4s timeouts)
+    │   ├── yenime.go                     # YeniMe + FlikHub (DASH filtered; 4s timeouts)
+    │   └── anilight.go                   # Anime only: AniList id → slug → Sub/Dub MP4 + VTT captions
     ├── streamproxy/
     │   ├── proxy.go                      # signed wrap/open, upstream forward, manifest/PNG handling
     │   ├── rewrite.go                    # recursive HLS playlist rewriting
     │   ├── unwrap.go                     # PNG tsDa/TSDA chunk → raw MPEG-TS
     │   └── proxy_test.go
+    ├── sports/
+    │   └── client.go                     # CDNLiveTV fixtures + Famelack sports channels (retry/stale cache)
     ├── httpapi/
     │   ├── server.go                     # router + wiring
     │   ├── handlers_playback.go          # plan, NDJSON events, providers health, proxy route
+    │   ├── handlers_sports.go            # /api/sports with wrapped channel streams
     │   ├── middleware.go                 # CORS; timeout+compress skipped for proxy path
-    │   └── (catalog/home/anime/images handlers)
+    │   └── (catalog/home/anime/images handlers; handleTitleSeason)
     ├── tmdb/, anilist/, images/, feed/, catalog/, model/, config/
 ```
 
@@ -105,6 +111,7 @@ decode errors) count toward circuit opening.
 | **Rivo** | `https://f.rivo.st/api/source/movie/{tmdb}?server=1..3` | `Origin/Referer: https://f.rivo.st` | Browser-session gated; currently 403 → circuit opens after 2 failures; kept for recovery. 5 s timeout. |
 | **YeniMe** | `https://proxy.yenime.net/movie?id=&mode=json&sources=zendaya&hevc=1` · `/tv?...` | `Origin/Referer: https://player.cinezo.live` | Origin currently hangs/522. Filters unsupported DASH; 4 s timeout. |
 | **FlikHub** | `https://proxy1.flikhub.net/movie?id=&mode=json&sources=berlin&hevc=1` · `/tv?...` | `Origin/Referer: https://player.cinezo.live` | Origin currently times out; 4 s timeout. |
+| **AniLight** | `GET https://api.anilight.live/api/anime/check-exists?anilistId=<id>` → `POST /sources/session` → `GET /sources?slug=&episode=&language=sub\|dub` (fallback `/search?q=`) | `Origin/Referer: https://anilight.live` + `x-source-session` | **Anime only**. Returns 1080/720/480/360 MP4 variants per audio mode (Sub preferred, Dub next), VTT caption tracks (`/api/proxy/captions?token=`), direct `media.satella.online/e/<token>` with Range/CORS. Verified Dandadan + 2026 season titles. |
 
 ### Source normalization
 
@@ -185,6 +192,8 @@ are excluded at the adapter level.
 | GET | `/api/playback/{id}?title=&year=&season=&episode=` | Resolve and return `PlaybackPlan`. `id` = `movie-<tmdb>` / `tv-<tmdb>`. TV defaults season/episode to 1/1; hints improve provider lookups (Movenerds title/year). |
 | GET | `/api/playback/events/{id}?…` | Same request, streamed as `application/x-ndjson`: one line per provider state change `{type:"provider",provider,status,sources,latencyMs,error}` (`querying`, `ok`, `empty`, `error`, `skipped`), then `{type:"done",plan:{…}}`. |
 | GET | `/api/playback/providers` | Provider health/circuit snapshot. |
+| GET | `/api/titles/{id}/seasons/{season}` | TV season episodes from TMDB (`{season, episodes:[…]}`); used by detail page. |
+| GET | `/api/sports?refresh=1` | Live fixtures (CDNLiveTV) + public sports channels (Famelack, wrapped streams). |
 | GET/HEAD | `/api/playback/proxy?t=…` | Signed media relay. |
 | GET | `/health` | Service health. |
 
@@ -211,8 +220,9 @@ are excluded at the adapter level.
 ```
 
 `skipSegments` is always an array (`[]` when none). `mode` is `"live"` when at
-least one provider returned a source, otherwise `"preview"` with public demo
-streams.
+least one provider returned a source, otherwise `"unavailable"` with an empty
+`sources: []` (no demo/Big Buck Bunny fallback anywhere). The player shows a
+“No sources found” state in that case.
 
 ---
 
@@ -222,11 +232,11 @@ streams.
 
 | File | Role |
 |---|---|
-| `player-view.tsx` | Query hints (title/year/TV season+episode from `/watch/[id]?season=&episode=`), NDJSON progress stream, passes live provider progress to the player immediately (no separate loading page), JSON fallback, preview fallback, remount per title/episode. |
+| `player-view.tsx` | Query hints (title/year/TV season+episode from `/watch/[id]?season=&episode=`), NDJSON progress stream, passes live provider progress to the player immediately (no separate loading page), JSON fallback, unavailable fallback, remount per title/episode. |
 | `providers.ts` | Provider ids/labels, progress types, status label helper. |
 | `bandwidth.ts` | `NetworkMode` persisted in `localStorage["playback.networkMode"]`; `navigator.connection` (`effectiveType`, `downlink`, `saveData`, change events) via `useSyncExternalStore`. Profiles: Auto / Data saver / High quality + constrained tier. |
 | `use-hls-player.ts` | hls.js setup, ABR cap, buffer config, retry limits, stall/start watchdog, native MP4/native HLS fallback, resume position, level/bitrate reporting, audio tracks. |
-| `custom-player.tsx` + `.module.css` | Full player UI: source chip/picker, data-saver chip, quality/speed/audio/sleep/source/network/subtitles settings pages, captions, auto-fallback toast, exposure slider, keyboard shortcuts, PiP/fullscreen. |
+| `custom-player.tsx` + `.module.css` | Full player UI: source chip/picker, data-saver chip, quality/speed/audio/sleep/source/network/subtitles settings pages, captions, auto-fallback toast, exposure slider, keyboard shortcuts, PiP/fullscreen, `backHref` override (sports). |
 | `continue-watching-store.ts` | localStorage-backed resume store (`playback:continue-watching`), episode-key aware `getWatchProgress`/`saveWatchProgress`. |
 | `types.ts` | `StreamSource`, `SubtitleTrack`, `PlaybackPlan`, `QualityOption`, `AudioOption`. |
 
@@ -364,6 +374,25 @@ subtitles 200 `text/vtt` with CORS.
 
 ---
 
+### 8.1 Seasons, episodes, audio and captions
+
+- **Title detail seasons**: `TitleDetails.seasonList` comes from TMDB TV details; the detail
+  page renders a `SeasonEpisodes` section with season pills and an episode grid fetched from
+  `/api/titles/{id}/seasons/{season}`. Each episode links to
+  `/watch/{id}?season=<n>&episode=<n>`; stills use proxied TMDB w780 images.
+- **Episode resume**: continue-watching entries store `season`/`episode`/`episodeKey` and link
+  back to the exact episode; player eyebrow shows series year.
+- **HLS audio**: hls.js audio renditions (`#EXT-X-MEDIA:TYPE=AUDIO`) are exposed in Settings →
+  Audio with friendly language names; selection persists by language across source switches.
+- **Anime audio**: AniLight returns separate Sub and Dub sources (Sub sorted first at equal
+  quality) plus per-language subtitle tracks; pick Dub/Sub in the Source picker.
+- **Subtitles**: all embedded tracks from the active source plus optional local VTT/SRT upload;
+  caption toggle prefers English; selection is remembered by language/label and remapped when
+  switching sources (e.g. AniLight Sub → Dub) instead of turning off.
+- **Sports page** (`apps/web/src/features/sports`): fetches `/api/sports`, shows live fixtures
+  with category filters and 160+ playable sports channels (search/country filters); Watch opens
+  the same player overlay using the wrapped HLS channel stream and `backHref="/sports"`.
+
 ## 9. Known limitations / notes
 
 - Rivo is 403 (session-gated); YeniMe/FlikHub origins hang/time out → circuit
@@ -379,6 +408,10 @@ subtitles 200 `text/vtt` with CORS.
   URLs (reload page to get a fresh plan). Plans cached 5 min per process.
 - Torrent streaming is intentionally not part of the backend; do not run
   BitTorrent swarms server-side for copyrighted titles.
+- The default demo/preview player streams were removed; titles with no provider sources show
+  an unavailable state instead of playing placeholder content.
+- CDNLiveTV fixture endpoint occasionally resets connections; the sports client retries three
+  times and serves the last successful schedule from cache when possible.
 - Catflix (`catflix.mov`) was researched (SvelteKit; Cap proof-of-work gated
   `edge.catflix.mov` API; Remux/HEVC Main 10 quality UI) but is not wired in
   because its source API requires solving Cap verification. Research notes are
