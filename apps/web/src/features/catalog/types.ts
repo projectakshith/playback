@@ -84,6 +84,26 @@ export interface ExternalLinks {
   wikidataId?: string;
 }
 
+export interface SeasonSummary {
+  seasonNumber: number;
+  name: string;
+  episodeCount: number;
+  airDate?: string;
+  poster?: string;
+  overview?: string;
+}
+
+export interface EpisodeSummary {
+  episodeNumber: number;
+  seasonNumber: number;
+  name: string;
+  overview?: string;
+  still?: string;
+  airDate?: string;
+  runtimeMinutes?: number;
+  voteAverage?: number;
+}
+
 export interface TitleDetails {
   tagline?: string;
   status?: string;
@@ -94,6 +114,7 @@ export interface TitleDetails {
   runtimeMinutes?: number;
   seasons?: number;
   episodes?: number;
+  seasonList?: SeasonSummary[];
   studios?: string[];
   keywords?: string[];
   crew?: CrewMember[];

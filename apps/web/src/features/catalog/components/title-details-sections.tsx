@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Pause, Play, User, Volume2, VolumeX, X } from "lucide-react";
 import { gsap, motionEase, prefersReducedMotion, useGSAP } from "@/components/motion/gsap";
 import type { MediaTitle, TitleDetails, VideoItem } from "../types";
+import { SeasonEpisodes } from "./season-episodes";
 import styles from "./title-details-sections.module.css";
 
 interface TitleDetailsSectionsProps {
@@ -208,6 +209,10 @@ export function TitleDetailsSections({ title, details }: TitleDetailsSectionsPro
           )}
         </dl>
       </section>
+
+      {title.kind === "series" && details.seasonList && details.seasonList.length > 0 && (
+        <SeasonEpisodes key={title.id} titleId={title.id} seasons={details.seasonList} />
+      )}
 
       {/* Spotlight vertical cast grid */}
       {castList.length > 0 && (

@@ -1,4 +1,4 @@
-import type { FeedPageResponse, HomeFeedResponse, MediaKind, MediaTitle, PersonDetail, TitleDetailResponse } from "./types";
+import type { EpisodeSummary, FeedPageResponse, HomeFeedResponse, MediaKind, MediaTitle, PersonDetail, TitleDetailResponse } from "./types";
 
 const API_BASE = (
   process.env.BACKEND_URL
@@ -107,4 +107,19 @@ export async function fetchPersonDetail(id: string): Promise<PersonDetail | null
   } catch {
     return null;
   }
+}
+
+
+export async function fetchSeasonEpisodes(
+  titleId: string,
+  season: number,
+  signal?: AbortSignal,
+): Promise<EpisodeSummary[]> {
+  const response = await fetch(
+    `${API_BASE}/api/titles/${encodeURIComponent(titleId)}/seasons/${season}`,
+    { signal },
+  );
+  if (!response.ok) throw new Error(`season HTTP ${response.status}`);
+  const data = (await response.json()) as { episodes?: EpisodeSummary[] };
+  return data.episodes ?? [];
 }
