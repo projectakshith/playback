@@ -35,6 +35,7 @@ export interface QualityOption {
   index: number; // -1 for Auto ABR
   label: string;
   height: number;
+  bitrateKbps?: number;
 }
 
 export interface AudioOption {
