@@ -4,8 +4,17 @@
   z-index: -3;
   overflow: hidden;
   isolation: isolate;
-  contain: paint;
+  contain: layout paint;
   pointer-events: none;
+  background: #0c0d11;
+}
+
+.parallax {
+  position: absolute;
+  inset: 0;
+  transform-origin: center bottom;
+  will-change: transform;
+  transform: translateZ(0);
 }
 
 .layer {
@@ -13,7 +22,9 @@
   inset: 0;
   visibility: hidden;
   opacity: 0;
-  mix-blend-mode: plus-lighter;
+  will-change: transform, opacity;
+  transform: translateZ(0);
+  backface-visibility: hidden;
 }
 
 .layer[data-active="true"] {
@@ -35,6 +46,8 @@
   background-size: cover;
   background-position: var(--desktop-position);
   background-repeat: no-repeat;
+  will-change: opacity;
+  transform: translateZ(0);
 }
 
 @media (max-width: 700px) {
@@ -43,6 +56,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .parallax { transform: none !important; }
   .layer { visibility: hidden !important; opacity: 0 !important; transform: none !important; }
   .layer[data-active="true"] { visibility: visible !important; opacity: 1 !important; }
   .optical { display: none; }

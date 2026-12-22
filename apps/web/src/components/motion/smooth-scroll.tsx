@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import Lenis from "lenis";
-import { gsap, motionEase, prefersReducedMotion, ScrollTrigger } from "./gsap";
+import { gsap, prefersReducedMotion, ScrollTrigger } from "./gsap";
 
 export function SmoothScroll() {
   const pathname = usePathname();
@@ -13,8 +13,8 @@ export function SmoothScroll() {
     const reducedMotion = prefersReducedMotion();
     const lenis = new Lenis({
       autoRaf: false,
-      duration: 0.78,
-      easing: gsap.parseEase(motionEase),
+      duration: 0.95,
+      easing: (t) => 1 - Math.pow(1 - t, 3),
       smoothWheel: !reducedMotion,
       syncTouch: false,
       anchors: !reducedMotion,

@@ -4,14 +4,15 @@ import { gsap } from "gsap";
 import { CustomEase } from "gsap/CustomEase";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useGSAP } from "@gsap/react";
-import { filmOpenTransition, motionCurve, motionEase } from "./tokens";
+import { crossfadeCurve, crossfadeEase, filmOpenTransition, motionCurve, motionEase } from "./tokens";
 
 gsap.registerPlugin(useGSAP);
 
 if (typeof window !== "undefined") {
   gsap.registerPlugin(CustomEase, ScrollTrigger);
   CustomEase.create(motionEase, motionCurve);
-  gsap.defaults({ ease: motionEase });
+  CustomEase.create(crossfadeEase, crossfadeCurve);
+  gsap.defaults({ ease: motionEase, force3D: true });
 }
 
 export function prefersReducedMotion() {
@@ -24,4 +25,4 @@ export function isOpeningFilm() {
   return CSS.supports(`selector(${selector})`) && document.documentElement.matches(selector);
 }
 
-export { gsap, ScrollTrigger, useGSAP, motionEase };
+export { gsap, ScrollTrigger, useGSAP, motionEase, crossfadeEase };

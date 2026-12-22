@@ -22,18 +22,18 @@ export function MediaShelf({ heading, titles, href }: MediaShelfProps) {
     if (!shelf.current || !items.current || prefersReducedMotion()) return;
 
     gsap.fromTo(Array.from(items.current.children), {
-      opacity: 0.32,
-      y: 18,
+      opacity: 0.25,
+      y: 20,
     }, {
       opacity: 1,
       y: 0,
-      duration: 0.66,
-      stagger: 0.075,
+      duration: 0.82,
+      stagger: 0.08,
       ease: motionEase,
       clearProps: "transform,opacity",
       scrollTrigger: {
         trigger: shelf.current,
-        start: "top 90%",
+        start: "top 92%",
         once: true,
       },
     });

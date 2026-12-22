@@ -25,6 +25,8 @@
   width: 100%;
   padding: 110px var(--gutter) 75px;
   gap: 24px;
+  will-change: transform, opacity;
+  transform: translateZ(0);
 }
 
 .titleGroup {
@@ -41,6 +43,8 @@
   border-radius: 6px;
   opacity: 0;
   pointer-events: none;
+  will-change: transform, opacity;
+  transform: translateZ(0);
 }
 
 .titleLink[data-active="true"] {
@@ -60,9 +64,17 @@
   width: 35px;
   height: 30px;
   color: #ffffff9c;
+  transition: color .25s var(--motion-ease);
+  animation: chevron-float 3.2s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  will-change: transform, opacity;
 }
 
 .scroll:hover { color: #fff; }
+
+@keyframes chevron-float {
+  0%, 100% { transform: translate(-50%, 0); }
+  50% { transform: translate(-50%, 4px); }
+}
 
 @media (max-width: 700px) {
   .hero { min-height: max(560px, calc(100svh - 65px - env(safe-area-inset-bottom, 0px))); }

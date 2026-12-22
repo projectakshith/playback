@@ -1,8 +1,24 @@
 .picker {
+  position: relative;
   display: flex;
   justify-content: center;
   align-items: center;
   gap: 2px;
+}
+
+.thumb {
+  position: absolute;
+  left: 4px;
+  top: 50%;
+  width: 22px;
+  height: 4px;
+  margin-top: -2px;
+  border-radius: 999px;
+  background: #fff;
+  pointer-events: none;
+  transform-origin: center;
+  will-change: transform;
+  z-index: 2;
 }
 
 .indicator {
@@ -15,31 +31,26 @@
   border-radius: 999px;
   background: transparent;
   padding: 0;
-}
-
-.indicator::before,
-.indicator::after {
-  content: "";
-  grid-area: 1 / 1;
-  border-radius: 999px;
-  transition: opacity .45s var(--motion-ease), transform .45s var(--motion-ease);
+  z-index: 1;
 }
 
 .indicator::before {
+  content: "";
   width: 5px;
   height: 5px;
-  background: #ffffff70;
+  border-radius: 999px;
+  background: #ffffff68;
+  transition: opacity .35s var(--motion-ease), transform .35s var(--motion-ease), background .25s var(--motion-ease);
 }
 
-.indicator::after {
-  width: 22px;
-  height: 4px;
-  background: #fff;
+.indicator[aria-pressed="true"]::before {
   opacity: 0;
-  transform: scaleX(.25);
+  transform: scale(.4);
 }
 
-.indicator[aria-pressed="true"]::before { opacity: 0; }
-.indicator[aria-pressed="true"]::after { opacity: 1; transform: scaleX(1); }
-.indicator:hover::before { background: #fff; }
+.indicator:hover::before {
+  background: #fff;
+  transform: scale(1.25);
+}
+
 .indicator:focus-visible { outline-offset: 1px; }
