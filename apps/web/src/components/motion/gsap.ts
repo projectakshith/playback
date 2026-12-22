@@ -12,7 +12,7 @@ if (typeof window !== "undefined") {
   gsap.registerPlugin(CustomEase, ScrollTrigger);
   CustomEase.create(motionEase, motionCurve);
   CustomEase.create(crossfadeEase, crossfadeCurve);
-  gsap.defaults({ ease: motionEase, force3D: true });
+  gsap.defaults({ ease: motionEase });
 }
 
 export function prefersReducedMotion() {

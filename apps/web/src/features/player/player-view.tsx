@@ -1,10 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Play } from "lucide-react";
 import type { MediaTitle } from "@/features/catalog/types";
-import { TitleScene } from "@/features/catalog/components/title-scene";
-import sceneStyles from "@/features/catalog/components/title-scene.module.css";
 import { CustomPlayer } from "./custom-player";
 import type { PlaybackPlan } from "./types";
 
@@ -28,12 +25,10 @@ const fallbackPlan = (titleId: string): PlaybackPlan => ({
   ],
 });
 
-export function PlayerView({ title, related }: { title: MediaTitle; related: MediaTitle[] }) {
-  const [active, setActive] = useState(false);
+export function PlayerView({ title }: { title: MediaTitle; related?: MediaTitle[] }) {
   const [plan, setPlan] = useState<PlaybackPlan | null>(null);
 
   useEffect(() => {
-    if (!active || plan) return;
     let mounted = true;
     fetch(`${API_BASE}/api/playback/${encodeURIComponent(title.id)}`)
       .then((res) => (res.ok ? res.json() : fallbackPlan(title.id)))
@@ -44,29 +39,7 @@ export function PlayerView({ title, related }: { title: MediaTitle; related: Med
         if (mounted) setPlan(fallbackPlan(title.id));
       });
     return () => { mounted = false; };
-  }, [active, plan, title.id]);
+  }, [title.id]);
 
-  if (active && plan) {
-    return <CustomPlayer title={title} plan={plan} />;
-  }
-
-  return (
-    <TitleScene
-      title={title}
-      related={related}
-      backHref={`/title/${title.id}`}
-      backLabel="Back to details"
-      status="Ad-free custom HLS player · demo stream ready"
-      playControl={
-        <button
-          type="button"
-          className={sceneStyles.playButton}
-          onClick={() => setActive(true)}
-        >
-          <Play size={16} strokeWidth={2} fill="currentColor" aria-hidden />
-          <span>{active ? "Loading player…" : "Launch player"}</span>
-        </button>
-      }
-    />
-  );
+  return <CustomPlayer title={title} plan={plan ?? fallbackPlan(title.id)} />;
 }

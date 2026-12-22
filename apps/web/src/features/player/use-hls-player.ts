@@ -14,9 +14,12 @@ export function useHlsPlayer(source: StreamSource | undefined) {
   const [activeAudio, setActiveAudio] = useState(0);
   const [streamError, setStreamError] = useState<string | null>(null);
 
+  const sourceUrl = source?.url;
+  const sourceType = source?.type;
+
   useEffect(() => {
     const video = videoRef.current;
-    if (!video || !source) return;
+    if (!video || !sourceUrl || !sourceType) return;
 
     hlsRef.current?.destroy();
     hlsRef.current = null;
@@ -29,7 +32,7 @@ export function useHlsPlayer(source: StreamSource | undefined) {
       setActiveAudio(0);
     }, 0);
 
-    if (source.type === "hls" && Hls.isSupported()) {
+    if (sourceType === "hls" && Hls.isSupported()) {
       const hls = new Hls({
         enableWorker: true,
         lowLatencyMode: false,
@@ -39,7 +42,7 @@ export function useHlsPlayer(source: StreamSource | undefined) {
       });
 
       hlsRef.current = hls;
-      hls.loadSource(source.url);
+      hls.loadSource(sourceUrl);
       hls.attachMedia(video);
 
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
@@ -63,6 +66,12 @@ export function useHlsPlayer(source: StreamSource | undefined) {
           );
           setActiveAudio(hls.audioTrack);
         }
+
+        // Start playback automatically (falls back cleanly to paused if the browser blocks autoplay).
+        void video.play().catch(() => {
+          video.muted = true;
+          void video.play().catch(() => {});
+        });
       });
 
       hls.on(Hls.Events.ERROR, (_, data) => {
@@ -85,13 +94,13 @@ export function useHlsPlayer(source: StreamSource | undefined) {
     }
 
     // Native HLS (Safari) or progressive MP4.
-    video.src = source.url;
+    video.src = sourceUrl;
     return () => {
       window.clearTimeout(resetTimer);
       video.removeAttribute("src");
       video.load();
     };
-  }, [source]);
+  }, [sourceUrl, sourceType]);
 
   const setQuality = useCallback((index: number) => {
     setActiveQuality(index);

@@ -291,11 +291,16 @@ export function CustomPlayer({ title, plan }: CustomPlayerProps) {
         className={styles.video}
         style={{ filter: brightness === 100 ? undefined : `brightness(${brightness}%)` }}
         playsInline
+        preload="auto"
         poster={title.images?.heroOriginal ?? title.artwork}
         onClick={() => { setSettingsOpen(false); setShortcutsOpen(false); togglePlay(); }}
         onDoubleClick={() => void toggleFullscreen()}
-        onPlay={() => { setPlaying(true); wakeControls(); }}
+        onPlay={() => { setPlaying(true); setMuted(videoRef.current?.muted ?? false); wakeControls(); }}
         onPause={() => { setPlaying(false); setControlsVisible(true); }}
+        onVolumeChange={(e) => {
+          setMuted(e.currentTarget.muted);
+          setVolume(e.currentTarget.volume);
+        }}
         onEnded={() => {
           setPlaying(false);
           if (sleepChoice === -1) setSleepChoice(0);
