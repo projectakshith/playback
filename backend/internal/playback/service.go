@@ -28,10 +28,17 @@ type cachedPlan struct {
 	expiresAt time.Time
 }
 
+// SubtitleResolver optionally adds external subtitle tracks (for example
+// OpenSubtitles) to every source in a plan.
+type SubtitleResolver interface {
+	ExternalSubtitles(ctx context.Context, kind, imdbID string, season, episode int) []model.SubtitleTrack
+}
+
 // Service aggregates pluggable resolvers into a normalized PlaybackPlan,
 // falling back to public demo streams when no provider returns a source.
 type Service struct {
 	resolvers []SourceResolver
+	subtitles SubtitleResolver
 	timeout   time.Duration
 	ttl       time.Duration
 	now       func() time.Time
@@ -56,6 +63,13 @@ func NewService(resolvers ...SourceResolver) *Service {
 		s.health.register(resolver.Name(), i)
 	}
 	return s
+}
+
+// SetSubtitleResolver attaches an optional external subtitle source. It is
+// invoked in parallel with providers for movie/TV requests that carry an
+// IMDb id; failures are ignored and never block playback.
+func (s *Service) SetSubtitleResolver(resolver SubtitleResolver) {
+	s.subtitles = resolver
 }
 
 // ResolverNames lists the registered provider adapters in priority order.
@@ -135,6 +149,22 @@ func (s *Service) resolveAll(ctx context.Context, req ResolveRequest, emit func(
 	now := s.now()
 	results := make([]resolveResult, len(s.resolvers))
 	var wg sync.WaitGroup
+	var subtitleWG sync.WaitGroup
+	var externalSubs []model.SubtitleTrack
+	if s.subtitles != nil && req.IMDbID != "" && (req.Kind == "movie" || req.Kind == "tv") {
+		subtitleWG.Add(1)
+		go func() {
+			defer subtitleWG.Done()
+			defer func() {
+				if recovered := recover(); recovered != nil {
+					slog.Warn("subtitle resolver panicked", "title", req.TitleID, "panic", recovered)
+				}
+			}()
+			subCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+			defer cancel()
+			externalSubs = s.subtitles.ExternalSubtitles(subCtx, req.Kind, req.IMDbID, req.Season, req.Episode)
+		}()
+	}
 	var emitMu sync.Mutex
 	notify := func(event ProviderEvent) {
 		if emit == nil {
@@ -207,6 +237,7 @@ func (s *Service) resolveAll(ctx context.Context, req ResolveRequest, emit func(
 		}(i, resolver)
 	}
 	wg.Wait()
+	subtitleWG.Wait()
 
 	merged := make([]model.StreamSource, 0)
 	segments := make([]model.SkipSegment, 0)
@@ -225,50 +256,81 @@ func (s *Service) resolveAll(ctx context.Context, req ResolveRequest, emit func(
 		segments = append(segments, result.segments...)
 	}
 
-	// Share the subtitle tracks that came with any working provider across all
-	// sources so switching sources never loses captions. Each track carries the
-	// headers its own CDN needs (wrapped by the proxy later).
-	sharedSubs := make([]model.SubtitleTrack, 0)
+	if len(merged) == 0 {
+		return merged, segments
+	}
+
+	// Share every provider's subtitle tracks and the external subtitle lookup
+	// across all sources so switching sources (or Sub/Dub variants) keeps the
+	// full caption library. Each track carries the headers its own CDN needs
+	// (wrapped by the proxy later), except external tracks which already use
+	// the local WebVTT proxy URL.
+	allSubs := make([]model.SubtitleTrack, 0)
 	seenSubURLs := make(map[string]bool)
 	seenSubIDs := make(map[string]bool)
+	addShared := func(sub model.SubtitleTrack, sourceHeaders map[string]string) {
+		if sub.URL == "" || seenSubURLs[sub.URL] {
+			return
+		}
+		seenSubURLs[sub.URL] = true
+		if len(sub.Headers) == 0 && len(sourceHeaders) > 0 {
+			sub.Headers = copyHeaderMap(sourceHeaders)
+		}
+		baseID := sub.ID
+		if baseID == "" {
+			baseID = "subtitle"
+		}
+		id := baseID
+		for suffix := 2; seenSubIDs[id]; suffix++ {
+			id = fmt.Sprintf("%s-%d", baseID, suffix)
+		}
+		seenSubIDs[id] = true
+		sub.ID = id
+		allSubs = append(allSubs, sub)
+	}
 	for _, result := range results {
 		for _, source := range result.sources {
 			for _, sub := range source.Subtitles {
-				if sub.URL == "" || seenSubURLs[sub.URL] {
-					continue
+				addShared(sub, source.Headers)
+			}
+		}
+	}
+	for _, sub := range externalSubs {
+		addShared(sub, nil)
+	}
+	if len(allSubs) > 0 {
+		for i := range merged {
+			own := merged[i].Subtitles
+			combined := make([]model.SubtitleTrack, 0, len(own)+len(allSubs))
+			seenInSource := make(map[string]bool, len(own)+len(allSubs))
+			idsInSource := make(map[string]bool, len(own)+len(allSubs))
+			appendOne := func(sub model.SubtitleTrack) {
+				if sub.URL == "" || seenInSource[sub.URL] {
+					return
 				}
-				seenSubURLs[sub.URL] = true
-				if len(sub.Headers) == 0 && len(source.Headers) > 0 {
-					sub.Headers = copyHeaderMap(source.Headers)
-				}
-				// Subtitle ids are only unique per provider/source; two sources
-				// from the same provider can reuse an id for different files.
-				// De-duplicate ids so React track keys and menu ids stay unique.
 				baseID := sub.ID
 				if baseID == "" {
 					baseID = "subtitle"
 				}
 				id := baseID
-				for suffix := 2; seenSubIDs[id]; suffix++ {
+				for suffix := 2; idsInSource[id]; suffix++ {
 					id = fmt.Sprintf("%s-%d", baseID, suffix)
 				}
-				seenSubIDs[id] = true
+				seenInSource[sub.URL] = true
+				idsInSource[id] = true
 				sub.ID = id
-				sharedSubs = append(sharedSubs, sub)
+				combined = append(combined, sub)
 			}
-		}
-	}
-	if len(sharedSubs) > 0 {
-		for i := range merged {
-			if len(merged[i].Subtitles) == 0 {
-				merged[i].Subtitles = make([]model.SubtitleTrack, len(sharedSubs))
-				for j, sub := range sharedSubs {
-					if sub.Headers != nil {
-						sub.Headers = copyHeaderMap(sub.Headers)
-					}
-					merged[i].Subtitles[j] = sub
+			for _, sub := range own {
+				appendOne(sub)
+			}
+			for _, sub := range allSubs {
+				if sub.Headers != nil {
+					sub.Headers = copyHeaderMap(sub.Headers)
 				}
+				appendOne(sub)
 			}
+			merged[i].Subtitles = combined
 		}
 	}
 

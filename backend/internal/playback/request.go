@@ -16,6 +16,9 @@ type ResolveRequest struct {
 	Episode int
 	Title   string
 	Year    int
+	// IMDbID is filled by the API layer for movie/TV titles so subtitle
+	// sources can look up tracks by IMDb id. It is not part of the cache key.
+	IMDbID string
 	// RuntimeMinutes is an optional expected runtime (movie or episode) used
 	// by clients to reject mislabeled provider streams whose duration differs.
 	RuntimeMinutes int
