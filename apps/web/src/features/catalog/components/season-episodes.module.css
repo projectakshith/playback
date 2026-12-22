@@ -1,36 +1,55 @@
 .section {
-  margin: 0 0 46px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
 }
 
 .sectionHead {
   display: flex;
-  align-items: flex-end;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 16px;
+  gap: 14px 20px;
+}
+
+.headTitle {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
 }
 
 .sectionHead h2 {
   margin: 0;
   font-size: 20px;
-  font-weight: 650;
-  letter-spacing: -0.02em;
+  font-weight: 700;
+  letter-spacing: -0.025em;
   color: var(--foreground);
 }
 
-.sectionHead p {
-  margin: 5px 0 0;
-  font-size: 12.5px;
+.headCount {
+  font-size: 12px;
+  font-weight: 500;
   color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.headControls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 100%;
 }
 
 .seasonTabs {
   display: flex;
-  gap: 8px;
-  margin-bottom: 18px;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: #ffffff09;
+  box-shadow: inset 0 1px 0 #ffffff0e;
   overflow-x: auto;
   scrollbar-width: none;
-  padding-bottom: 2px;
 }
 
 .seasonTabs::-webkit-scrollbar {
@@ -38,84 +57,105 @@
 }
 
 .seasonTab {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
   flex-shrink: 0;
-  padding: 9px 14px;
+  padding: 6px 12px;
   border-radius: 999px;
-  border: 1px solid #ffffff14;
-  background: #ffffff07;
-  color: #f5f2ebc4;
-  font: inherit;
-  font-size: 12.5px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background .2s var(--motion-ease), color .2s var(--motion-ease), border-color .2s var(--motion-ease);
-}
-
-.seasonTab em {
-  font-style: normal;
-  font-size: 10.5px;
-  font-weight: 550;
+  border: 0;
+  background: transparent;
   color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background .2s var(--motion-ease), color .2s var(--motion-ease);
 }
 
 .seasonTab:hover {
-  background: #ffffff0f;
   color: var(--foreground);
-  border-color: #ffffff24;
 }
 
 .seasonTabActive {
   background: var(--foreground);
-  border-color: var(--foreground);
-  color: #0b0c10;
+  color: #08090d;
 }
 
-.seasonTabActive em {
-  color: #0b0c10a6;
+.arrows {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
-.episodeGrid {
+.arrowBtn {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 0;
+  background: #ffffff0e;
+  color: var(--foreground);
+  transition: background .2s var(--motion-ease), opacity .2s var(--motion-ease);
+}
+
+.arrowBtn:hover:not(:disabled) {
+  background: #ffffff22;
+}
+
+.arrowBtn:disabled {
+  opacity: 0.28;
+  cursor: default;
+}
+
+/* Compact frameless horizontal episode rail (no bulky boxed wall). */
+.episodeRail {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(250px, 272px);
   gap: 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 4px 2px 10px;
+  margin: -4px -2px -10px;
+  scroll-snap-type: x proximity;
+}
+
+.episodeRail::-webkit-scrollbar {
+  display: none;
 }
 
 .episodeCard {
   display: flex;
   flex-direction: column;
-  overflow: hidden;
-  border-radius: 16px;
-  background: #ffffff07;
-  border: 1px solid #ffffff10;
+  gap: 10px;
+  min-width: 0;
   color: inherit;
   text-decoration: none;
-  transition: transform .25s var(--motion-ease), background .25s var(--motion-ease), border-color .25s var(--motion-ease);
+  scroll-snap-align: start;
+  transition: transform .28s var(--motion-ease);
 }
 
 .episodeCard:hover {
   transform: translateY(-3px);
-  background: #ffffff0c;
-  border-color: #ffffff24;
 }
 
 .still {
   position: relative;
   aspect-ratio: 16 / 9;
+  border-radius: 12px;
   overflow: hidden;
-  background: linear-gradient(145deg, #1b1e27, #0e1015);
+  background: var(--surface);
+  box-shadow: 0 12px 26px #00000050, inset 0 0 0 1px #ffffff0e;
 }
 
 .still img {
   object-fit: cover;
-  transition: transform .4s var(--motion-ease);
+  transition: transform .42s var(--motion-ease);
 }
 
 .episodeCard:hover .still img {
-  transform: scale(1.035);
+  transform: scale(1.045);
 }
 
 .stillFallback {
@@ -123,26 +163,29 @@
   inset: 0;
   display: grid;
   place-items: center;
-  font-size: 22px;
+  font-size: 18px;
   font-weight: 700;
-  letter-spacing: -0.03em;
   color: #f5f2eb4d;
 }
 
 .playOverlay {
   position: absolute;
-  inset: auto 12px 12px auto;
+  inset: auto 8px 8px auto;
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
-  background: #0b0c10cc;
+  background: #08090dcc;
   color: #f5f2eb;
   backdrop-filter: blur(8px);
   opacity: 0;
-  transform: scale(.85);
-  transition: opacity .2s var(--motion-ease), transform .2s var(--motion-ease);
+  transform: scale(.86);
+  transition: opacity .2s var(--motion-ease), transform .2s var(--motion-ease), background .2s var(--motion-ease);
+}
+
+.playOverlay svg {
+  margin-left: 1px;
 }
 
 .episodeCard:hover .playOverlay {
@@ -150,15 +193,19 @@
   transform: none;
 }
 
+.playOverlay:hover {
+  background: var(--accent);
+}
+
 .duration {
   position: absolute;
-  top: 10px;
-  right: 10px;
-  padding: 4px 8px;
+  top: 8px;
+  right: 8px;
+  padding: 3px 7px;
   border-radius: 999px;
-  background: #0b0c10b8;
-  color: #f5f2ebeb;
-  font-size: 10.5px;
+  background: #08090db8;
+  color: #f5f2ebe6;
+  font-size: 10px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   backdrop-filter: blur(8px);
@@ -167,39 +214,42 @@
 .episodeMeta {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 13px 14px 14px;
-  flex: 1;
+  gap: 5px;
+  padding: 0 2px;
 }
 
 .episodeTitle {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: 7px;
+  min-width: 0;
 }
 
 .episodeNumber {
   flex-shrink: 0;
   font-size: 10.5px;
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.05em;
   color: var(--accent);
   font-variant-numeric: tabular-nums;
 }
 
 .episodeTitle h3 {
   margin: 0;
-  font-size: 13.5px;
-  font-weight: 650;
-  line-height: 1.35;
-  letter-spacing: -0.01em;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
   color: var(--foreground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .episodeMeta p {
   margin: 0;
   font-size: 11.5px;
-  line-height: 1.5;
+  line-height: 1.45;
   color: var(--muted);
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -211,18 +261,17 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  margin-top: auto;
+  gap: 8px;
   padding-top: 2px;
-  font-size: 11px;
-  color: var(--muted);
+  font-size: 10.5px;
+  color: #989ca8bf;
 }
 
 .rating {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  color: #f5c04e;
+  gap: 3px;
+  color: var(--accent);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -233,17 +282,17 @@
   align-items: center;
   justify-content: center;
   gap: 12px;
-  min-height: 140px;
+  min-height: 120px;
   margin: 0;
   font-size: 13px;
   color: var(--muted);
 }
 
 .retryBtn {
-  padding: 8px 16px;
+  padding: 7px 14px;
   border-radius: 999px;
-  border: 1px solid #ffffff18;
-  background: #ffffff0a;
+  border: 0;
+  background: #ffffff12;
   color: var(--foreground);
   font: inherit;
   font-size: 12px;
@@ -252,24 +301,20 @@
 }
 
 .retryBtn:hover {
-  background: #ffffff16;
+  background: #ffffff20;
 }
 
 .skeletonCard {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding-bottom: 14px;
-  border-radius: 16px;
-  overflow: hidden;
-  background: #ffffff05;
-  border: 1px solid #ffffff0d;
+  gap: 9px;
 }
 
 .skeletonStill {
   display: block;
   aspect-ratio: 16 / 9;
-  background: linear-gradient(100deg, #ffffff08 30%, #ffffff14 50%, #ffffff08 70%);
+  border-radius: 12px;
+  background: linear-gradient(100deg, #12151e 30%, #1c2130 50%, #12151e 70%);
   background-size: 200% 100%;
   animation: shimmer 1.4s linear infinite;
 }
@@ -277,27 +322,24 @@
 .skeletonLine {
   display: block;
   height: 10px;
-  margin: 0 14px;
   border-radius: 999px;
-  background: #ffffff0d;
+  background: #ffffff0e;
 }
 
 .skeletonShort {
-  width: 45%;
+  width: 50%;
 }
 
 @keyframes shimmer {
   to { background-position: -200% 0; }
 }
 
-@media (max-width: 1100px) {
-  .episodeGrid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
 @media (max-width: 700px) {
-  .episodeGrid {
-    grid-template-columns: 1fr;
+  .episodeRail {
+    grid-auto-columns: 74%;
+  }
+
+  .arrows {
+    display: none;
   }
 }

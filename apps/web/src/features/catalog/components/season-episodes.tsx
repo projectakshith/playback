@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Play, Star } from "lucide-react";
+import { ChevronLeft, ChevronRight, Play, Star } from "lucide-react";
+import { useScrollFade } from "@/components/motion/use-scroll-fade";
 import { fetchSeasonEpisodes } from "../api";
 import type { EpisodeSummary, SeasonSummary } from "../types";
 import styles from "./season-episodes.module.css";
@@ -34,9 +35,16 @@ export function SeasonEpisodes({ titleId, seasons }: SeasonEpisodesProps) {
   const [result, setResult] = useState<{ key: string; episodes: EpisodeSummary[] } | null>(null);
   const [errorKey, setErrorKey] = useState<string | null>(null);
 
+  const railRef = useRef<HTMLDivElement>(null);
   const requestKey = `${titleId}:${selected}:${reloadKey}`;
   const episodes = result?.key === requestKey ? result.episodes : null;
   const failed = errorKey === requestKey;
+  const { canLeft, canRight, maskStyle } = useScrollFade(railRef, `${requestKey}:${episodes?.length ?? 0}`);
+
+  const scrollRail = (dir: number) => {
+    if (!railRef.current) return;
+    railRef.current.scrollBy({ left: dir * Math.max(280, railRef.current.clientWidth * 0.72), behavior: "smooth" });
+  };
 
   useEffect(() => {
     if (!validSeasons.length) return;
@@ -65,33 +73,60 @@ export function SeasonEpisodes({ titleId, seasons }: SeasonEpisodesProps) {
   return (
     <section className={styles.section} aria-labelledby="season-episodes-title">
       <div className={styles.sectionHead}>
-        <div>
-          <h2 id="season-episodes-title">Seasons &amp; episodes</h2>
-          <p>
-            {activeSeason
-              ? `${activeSeason.name} · ${activeSeason.episodeCount} episode${activeSeason.episodeCount === 1 ? "" : "s"}`
-              : "Pick a season"}
-          </p>
+        <div className={styles.headTitle}>
+          <h2 id="season-episodes-title">Episodes</h2>
+          {activeSeason && (
+            <span className={styles.headCount}>
+              {activeSeason.episodeCount} ep{activeSeason.episodeCount === 1 ? "" : "s"}
+            </span>
+          )}
         </div>
-      </div>
 
-      <div className={styles.seasonTabs} role="tablist" aria-label="Seasons">
-        {validSeasons.map((season) => {
-          const active = season.seasonNumber === selected;
-          return (
-            <button
-              key={season.seasonNumber}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              className={`${styles.seasonTab} ${active ? styles.seasonTabActive : ""}`}
-              onClick={() => setSelected(season.seasonNumber)}
-            >
-              <span>Season {season.seasonNumber}</span>
-              <em>{season.episodeCount}</em>
-            </button>
-          );
-        })}
+        <div className={styles.headControls}>
+          <div className={styles.seasonTabs} role="tablist" aria-label="Seasons">
+            {validSeasons.map((season) => {
+              const active = season.seasonNumber === selected;
+              return (
+                <button
+                  key={season.seasonNumber}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  className={`${styles.seasonTab} ${active ? styles.seasonTabActive : ""}`}
+                  onClick={() => {
+                    setSelected(season.seasonNumber);
+                    railRef.current?.scrollTo({ left: 0 });
+                  }}
+                >
+                  S{season.seasonNumber}
+                </button>
+              );
+            })}
+          </div>
+
+          {episodes && episodes.length > 0 && (
+            <div className={styles.arrows}>
+              <button
+                type="button"
+                className={styles.arrowBtn}
+                aria-label="Scroll episodes left"
+                disabled={!canLeft}
+                onClick={() => scrollRail(-1)}
+              >
+                <ChevronLeft size={15} strokeWidth={2} aria-hidden />
+              </button>
+              <button
+                type="button"
+                className={styles.arrowBtn}
+                aria-label="Scroll episodes right"
+                disabled={!canRight}
+                onClick={() => scrollRail(1)}
+              >
+                <ChevronRight size={15} strokeWidth={2} aria-hidden />
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
       {failed ? (
@@ -109,7 +144,7 @@ export function SeasonEpisodes({ titleId, seasons }: SeasonEpisodesProps) {
           </button>
         </div>
       ) : episodes === null ? (
-        <div className={styles.episodeGrid} aria-label="Loading episodes">
+        <div className={styles.episodeRail} aria-label="Loading episodes">
           {Array.from({ length: 6 }).map((_, index) => (
             <div key={index} className={styles.skeletonCard}>
               <span className={styles.skeletonStill} />
@@ -121,7 +156,12 @@ export function SeasonEpisodes({ titleId, seasons }: SeasonEpisodesProps) {
       ) : episodes.length === 0 ? (
         <p className={styles.state}>No episodes are listed for this season yet.</p>
       ) : (
-        <div className={styles.episodeGrid}>
+        <div
+          className={styles.episodeRail}
+          ref={railRef}
+          style={maskStyle}
+          data-lenis-prevent-horizontal
+        >
           {episodes.map((episode) => (
             <Link
               key={`${episode.seasonNumber}-${episode.episodeNumber}`}
@@ -135,7 +175,9 @@ export function SeasonEpisodes({ titleId, seasons }: SeasonEpisodesProps) {
                     alt=""
                     fill
                     unoptimized
-                    sizes="(max-width: 700px) 92vw, (max-width: 1100px) 46vw, 360px"
+                    loading="lazy"
+                    decoding="async"
+                    sizes="(max-width: 700px) 74vw, 280px"
                   />
                 ) : (
                   <span className={styles.stillFallback} aria-hidden>
@@ -143,7 +185,7 @@ export function SeasonEpisodes({ titleId, seasons }: SeasonEpisodesProps) {
                   </span>
                 )}
                 <span className={styles.playOverlay} aria-hidden>
-                  <Play size={18} fill="currentColor" />
+                  <Play size={14} fill="currentColor" />
                 </span>
                 {episode.runtimeMinutes ? (
                   <span className={styles.duration}>{episode.runtimeMinutes}m</span>
@@ -161,7 +203,7 @@ export function SeasonEpisodes({ titleId, seasons }: SeasonEpisodesProps) {
                   {episode.airDate ? <span>{formatAirDate(episode.airDate)}</span> : <span />}
                   {episode.voteAverage && episode.voteAverage > 0 ? (
                     <span className={styles.rating}>
-                      <Star size={11} fill="currentColor" aria-hidden />
+                      <Star size={10} fill="currentColor" aria-hidden />
                       {episode.voteAverage.toFixed(1)}
                     </span>
                   ) : null}
