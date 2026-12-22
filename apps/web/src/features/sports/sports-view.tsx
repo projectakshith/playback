@@ -26,6 +26,7 @@ interface SportsEvent {
   source?: string;
   resolvable?: boolean;
   streams?: string[];
+  streamLabels?: string[];
   poster?: string;
   background?: string;
 }
@@ -41,6 +42,7 @@ interface SportsChannel {
   country?: string;
   languages?: string[];
   streams: string[];
+  streamLabels?: string[];
   source?: string;
   resolvable?: boolean;
   poster?: string;
@@ -199,16 +201,17 @@ function liveSportsTitle(id: string, name: string): MediaTitle {
   };
 }
 
-function liveSportsPlan(id: string, name: string, streams: string[]): PlaybackPlan {
+function liveSportsPlan(id: string, name: string, streams: string[], labels?: string[]): PlaybackPlan {
   return {
     titleId: `sports-${id}`,
     mode: "live",
     sources: streams.map((url, index) => ({
       id: `sports-${id}-${index}`,
-      label: name,
+      label: labels?.[index]?.trim() || `${name} · Source ${index + 1}`,
       type: "hls" as const,
       url,
       quality: "Live",
+      live: true,
     })),
     skipSegments: [],
   };
@@ -594,13 +597,16 @@ export function SportsView() {
     return fixtures.filter((event) => categoryFilter === "all" || event.category === categoryFilter);
   }, [fixtures, categoryFilter]);
 
-  const fetchLiveStreams = async (id: string): Promise<string[]> => {
+  const fetchLiveStreams = async (id: string): Promise<{ streams: string[]; labels: string[] }> => {
     const response = await fetch(`${getApiBase()}/api/sports/streams?id=${encodeURIComponent(id)}`, {
       cache: "no-store",
     });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const payload = (await response.json()) as { streams?: string[] };
-    return Array.isArray(payload.streams) ? payload.streams : [];
+    const payload = (await response.json()) as { streams?: string[]; labels?: string[] };
+    return {
+      streams: Array.isArray(payload.streams) ? payload.streams : [],
+      labels: Array.isArray(payload.labels) ? payload.labels : [],
+    };
   };
 
   const openChannel = (channel: SportsChannel) => {
@@ -608,6 +614,7 @@ export function SportsView() {
       id: channel.id,
       name: channel.name,
       streams: channel.streams,
+      streamLabels: channel.streamLabels,
       resolvable: channel.resolvable,
     });
   };
@@ -616,15 +623,19 @@ export function SportsView() {
     id: string;
     name: string;
     streams?: string[];
+    streamLabels?: string[];
     resolvable?: boolean;
   }) => {
     if (openingId) return;
     setOpenError(null);
     let streams = input.streams ?? [];
+    let labels = input.streamLabels ?? [];
     if (streams.length === 0 && input.resolvable) {
       setOpeningId(input.id);
       try {
-        streams = await fetchLiveStreams(input.id);
+        const resolved = await fetchLiveStreams(input.id);
+        streams = resolved.streams;
+        labels = resolved.labels;
       } catch {
         setOpeningId(null);
         setOpenError(`Could not load a live stream for ${input.name}. Try another source.`);
@@ -639,7 +650,7 @@ export function SportsView() {
     setActivePlayback({
       key: `sports-${input.id}`,
       title: liveSportsTitle(input.id, input.name),
-      plan: liveSportsPlan(input.id, input.name, streams),
+      plan: liveSportsPlan(input.id, input.name, streams, labels),
     });
   };
 
@@ -755,6 +766,7 @@ export function SportsView() {
                         id: activeHero.id,
                         name: activeHero.event,
                         streams: activeHero.streams,
+                        streamLabels: activeHero.streamLabels,
                         resolvable: activeHero.resolvable,
                       })
                     }
@@ -830,6 +842,7 @@ export function SportsView() {
                       id: event.id,
                       name: event.event,
                       streams: event.streams,
+                      streamLabels: event.streamLabels,
                       resolvable: event.resolvable,
                     })
                   }
@@ -862,6 +875,7 @@ export function SportsView() {
                       id: event.id,
                       name: event.event,
                       streams: event.streams,
+                      streamLabels: event.streamLabels,
                       resolvable: event.resolvable,
                     })
                   }
@@ -901,6 +915,7 @@ export function SportsView() {
                       id: event.id,
                       name: event.event,
                       streams: event.streams,
+                      streamLabels: event.streamLabels,
                       resolvable: event.resolvable,
                     })
                   }

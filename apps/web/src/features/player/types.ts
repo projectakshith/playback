@@ -19,6 +19,8 @@ export interface StreamSource {
   skipRuntimeCheck?: boolean;
   /** Absolute title time represented by local time zero in a remux session. */
   timelineOffsetSeconds?: number;
+  /** Live broadcast (sports stream): player shows live edge UI instead of VOD seekbar. */
+  live?: boolean;
 }
 
 export interface SkipSegment {

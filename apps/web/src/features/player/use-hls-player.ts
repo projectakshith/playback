@@ -192,6 +192,9 @@ export function useHlsPlayer(source: StreamSource | undefined, options: UseHlsPl
         // Local torrent remux playlists are EVENT (growing) until ffmpeg ends;
         // start them at 0 instead of hls.js's default live-edge sync position.
         startPosition: isRemux ? 0 : -1,
+        // Live sports streams should feel live: keep playback within a few
+        // seconds of the edge instead of hls.js's default 3-segment lag.
+        ...(source?.live ? { liveSyncDuration: 4, liveMaxLatencyDuration: 30 } : {}),
         backBufferLength: initialProfile.backBufferLength,
         maxBufferLength: initialProfile.maxBufferLength,
         maxMaxBufferLength: initialProfile.maxMaxBufferLength,
@@ -362,6 +365,24 @@ export function useHlsPlayer(source: StreamSource | undefined, options: UseHlsPl
     hls.audioTrack = id;
   }, []);
 
+  // Jump a live stream back to the live edge and resume playback.
+  const goToLive = useCallback(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const hls = hlsRef.current;
+    const livePos = hls?.liveSyncPosition;
+    let target: number | null = null;
+    if (typeof livePos === "number" && Number.isFinite(livePos)) {
+      target = livePos;
+    } else if (video.buffered.length > 0) {
+      target = Math.max(0, video.buffered.end(video.buffered.length - 1) - 1);
+    }
+    if (target !== null) {
+      video.currentTime = target;
+      void video.play().catch(() => {});
+    }
+  }, []);
+
   return {
     videoRef,
     qualities,
@@ -373,6 +394,7 @@ export function useHlsPlayer(source: StreamSource | undefined, options: UseHlsPl
     audioTracks,
     activeAudio,
     setAudioTrack,
+    goToLive,
     streamError,
   };
 }
