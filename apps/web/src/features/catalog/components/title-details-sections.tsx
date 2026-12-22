@@ -1,0 +1,231 @@
+"use client";
+
+import { useState } from "react";
+import Image from "next/image";
+import Link from "next/link";
+import { Play, X } from "lucide-react";
+import type { MediaTitle, TitleDetails, VideoItem } from "../types";
+import styles from "./title-details-sections.module.css";
+
+interface TitleDetailsSectionsProps {
+  title: MediaTitle;
+  details: TitleDetails;
+}
+
+type MediaTab = "videos" | "backdrops" | "posters";
+
+function formatMoney(amount?: number) {
+  if (!amount || amount <= 0) return "";
+  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(amount);
+}
+
+export function TitleDetailsSections({ title, details }: TitleDetailsSectionsProps) {
+  const [activeTab, setActiveTab] = useState<MediaTab>(
+    details.media.videos.length > 0 ? "videos" : details.media.backdrops.length > 0 ? "backdrops" : "posters",
+  );
+  const [playingVideo, setPlayingVideo] = useState<VideoItem | null>(null);
+
+  const scorePercent = title.voteAverage && title.voteAverage > 0 ? Math.round(title.voteAverage * 10) : null;
+  const trailer = details.media.videos.find((v) => v.type === "Trailer") ?? details.media.videos[0];
+  const hasMedia = details.media.videos.length > 0 || details.media.backdrops.length > 0 || details.media.posters.length > 0;
+
+  return (
+    <div className={styles.wrap}>
+      {/* Overview strip: tagline, score ring, certification, trailer, facts */}
+      <section className={styles.overview} aria-label="Details">
+        <div className={styles.overviewLead}>
+          <div className={styles.badges}>
+            {scorePercent !== null && (
+              <div className={styles.scoreBadge} title="TMDB user score">
+                <span className={styles.scoreRing} style={{ "--score": `${scorePercent}%` } as React.CSSProperties}>
+                  <strong>{scorePercent}</strong>
+                </span>
+                <span className={styles.scoreLabel}>User score</span>
+              </div>
+            )}
+            {details.certification && <span className={styles.cert}>{details.certification}</span>}
+            {details.status && <span className={styles.pill}>{details.status}</span>}
+            {title.duration && <span className={styles.pill}>{title.duration}</span>}
+            {trailer && (
+              <button type="button" className={styles.trailerBtn} onClick={() => setPlayingVideo(trailer)}>
+                <Play size={14} fill="currentColor" aria-hidden />
+                <span>Play trailer</span>
+              </button>
+            )}
+          </div>
+          {details.tagline && <p className={styles.tagline}>{details.tagline}</p>}
+
+          {details.crew && details.crew.length > 0 && (
+            <div className={styles.crewGrid}>
+              {details.crew.map((member) => (
+                <Link key={`${member.id}-${member.job}`} href={`/person/${member.id}`} className={styles.crewItem}>
+                  <span className={styles.crewName}>{member.name}</span>
+                  <span className={styles.crewJob}>{member.job}</span>
+                </Link>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <aside className={styles.facts}>
+          {title.releaseDate && (
+            <div className={styles.fact}><span>Release</span><strong>{title.releaseDate}</strong></div>
+          )}
+          {details.originalLanguage && (
+            <div className={styles.fact}><span>Language</span><strong>{details.originalLanguage}</strong></div>
+          )}
+          {details.seasons ? (
+            <div className={styles.fact}><span>Seasons</span><strong>{details.seasons} ({details.episodes} eps)</strong></div>
+          ) : null}
+          {formatMoney(details.budget) && (
+            <div className={styles.fact}><span>Budget</span><strong>{formatMoney(details.budget)}</strong></div>
+          )}
+          {formatMoney(details.revenue) && (
+            <div className={styles.fact}><span>Revenue</span><strong>{formatMoney(details.revenue)}</strong></div>
+          )}
+          {details.studios && details.studios.length > 0 && (
+            <div className={styles.fact}><span>Studios</span><strong>{details.studios.slice(0, 2).join(", ")}</strong></div>
+          )}
+          {details.providers && details.providers.length > 0 && (
+            <div className={styles.fact}>
+              <span>Streaming on</span>
+              <div className={styles.providers}>
+                {details.providers.map((p) => (
+                  <span key={p.id} className={styles.providerChip} title={p.name}>
+                    {p.logo && <Image src={p.logo} alt={p.name} width={22} height={22} unoptimized />}
+                    <span>{p.name}</span>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+        </aside>
+      </section>
+
+      {/* Top billed cast */}
+      {details.cast && details.cast.length > 0 && (
+        <section className={styles.section} aria-label="Cast">
+          <div className={styles.sectionHead}>
+            <h2>Cast</h2>
+            <span aria-hidden="true" />
+          </div>
+          <div className={styles.castRow} data-lenis-prevent-horizontal>
+            {details.cast.map((member) => (
+              <Link key={member.id} href={`/person/${member.id}`} className={styles.castCard}>
+                <div className={styles.castPhoto}>
+                  {member.profile ? (
+                    <Image src={member.profile} alt="" fill unoptimized sizes="160px" />
+                  ) : (
+                    <span className={styles.initials}>{member.name.slice(0, 1)}</span>
+                  )}
+                </div>
+                <span className={styles.castName}>{member.name}</span>
+                {member.character && <span className={styles.castRole}>{member.character}</span>}
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Media gallery */}
+      {hasMedia && (
+        <section className={styles.section} aria-label="Media">
+          <div className={styles.mediaHeader}>
+            <h2>Media</h2>
+            <div className={styles.tabs} role="tablist">
+              {details.media.videos.length > 0 && (
+                <button type="button" role="tab" aria-selected={activeTab === "videos"} onClick={() => setActiveTab("videos")}>
+                  Videos <span>{details.media.videos.length}</span>
+                </button>
+              )}
+              {details.media.backdrops.length > 0 && (
+                <button type="button" role="tab" aria-selected={activeTab === "backdrops"} onClick={() => setActiveTab("backdrops")}>
+                  Backdrops <span>{details.media.backdrops.length}</span>
+                </button>
+              )}
+              {details.media.posters.length > 0 && (
+                <button type="button" role="tab" aria-selected={activeTab === "posters"} onClick={() => setActiveTab("posters")}>
+                  Posters <span>{details.media.posters.length}</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {activeTab === "videos" && (
+            <div className={styles.mediaRow} data-lenis-prevent-horizontal>
+              {details.media.videos.map((video) => (
+                <button key={video.id} type="button" className={styles.videoCard} onClick={() => setPlayingVideo(video)}>
+                  <Image
+                    src={`https://i.ytimg.com/vi/${video.key}/hqdefault.jpg`}
+                    alt=""
+                    fill
+                    unoptimized
+                    sizes="360px"
+                  />
+                  <span className={styles.videoPlay}><Play size={22} fill="currentColor" aria-hidden /></span>
+                  <div className={styles.videoMeta}>
+                    <span className={styles.videoType}>{video.type}</span>
+                    <span className={styles.videoName}>{video.name}</span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {activeTab === "backdrops" && (
+            <div className={styles.mediaRow} data-lenis-prevent-horizontal>
+              {details.media.backdrops.map((src, idx) => (
+                <div key={src} className={styles.backdropItem}>
+                  <Image src={src} alt={`${title.title} backdrop ${idx + 1}`} fill unoptimized sizes="480px" />
+                </div>
+              ))}
+            </div>
+          )}
+
+          {activeTab === "posters" && (
+            <div className={styles.posterRow} data-lenis-prevent-horizontal>
+              {details.media.posters.map((src, idx) => (
+                <div key={src} className={styles.posterItem}>
+                  <Image src={src} alt={`${title.title} poster ${idx + 1}`} fill unoptimized sizes="220px" />
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Keywords */}
+      {details.keywords && details.keywords.length > 0 && (
+        <section className={styles.section} aria-label="Keywords">
+          <div className={styles.keywords}>
+            {details.keywords.map((word) => (
+              <span key={word} className={styles.keyword}>{word}</span>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Trailer modal */}
+      {playingVideo && (
+        <div className={styles.modal} role="dialog" aria-modal="true" aria-label={playingVideo.name} onClick={() => setPlayingVideo(null)}>
+          <div className={styles.modalInner} onClick={(e) => e.stopPropagation()}>
+            <div className={styles.modalTop}>
+              <span>{playingVideo.name}</span>
+              <button type="button" className={styles.modalClose} aria-label="Close trailer" onClick={() => setPlayingVideo(null)}>
+                <X size={18} aria-hidden />
+              </button>
+            </div>
+            <div className={styles.iframeWrap}>
+              <iframe
+                src={`https://www.youtube-nocookie.com/embed/${playingVideo.key}?autoplay=1&rel=0`}
+                title={playingVideo.name}
+                allow="autoplay; encrypted-media; picture-in-picture"
+                allowFullScreen
+              />
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -20,5 +20,5 @@ export async function generateMetadata({ params }: TitlePageProps): Promise<Meta
 export default async function TitlePage({ params }: TitlePageProps) {
   const detail = await fetchTitleDetail((await params).id);
   if (!detail) notFound();
-  return <TitleDetail title={detail.title} related={detail.related} />;
+  return <TitleDetail title={detail.title} details={detail.details} related={detail.related} />;
 }

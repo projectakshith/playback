@@ -40,6 +40,100 @@ export interface MediaTitle {
   images?: MediaImageSet;
 }
 
+export interface CastMember {
+  id: number;
+  name: string;
+  character?: string;
+  profile?: string;
+  order: number;
+}
+
+export interface CrewMember {
+  id: number;
+  name: string;
+  job: string;
+  profile?: string;
+}
+
+export interface VideoItem {
+  id: string;
+  name: string;
+  site: string;
+  key: string;
+  type: string;
+  official: boolean;
+}
+
+export interface MediaGallery {
+  videos: VideoItem[];
+  backdrops: string[];
+  posters: string[];
+}
+
+export interface WatchProvider {
+  id: number;
+  name: string;
+  logo?: string;
+}
+
+export interface ExternalLinks {
+  homepage?: string;
+  imdbId?: string;
+  instagram?: string;
+  twitter?: string;
+  wikidataId?: string;
+}
+
+export interface TitleDetails {
+  tagline?: string;
+  status?: string;
+  certification?: string;
+  originalLanguage?: string;
+  budget?: number;
+  revenue?: number;
+  runtimeMinutes?: number;
+  seasons?: number;
+  episodes?: number;
+  studios?: string[];
+  keywords?: string[];
+  crew?: CrewMember[];
+  cast?: CastMember[];
+  media: MediaGallery;
+  providers?: WatchProvider[];
+  links?: ExternalLinks;
+}
+
+export interface PersonCredit {
+  id: string;
+  tmdbId: number;
+  kind: string;
+  title: string;
+  character?: string;
+  department?: string;
+  job?: string;
+  year?: number;
+  releaseDate?: string;
+  episodeCount?: number;
+  poster?: string;
+  popularity?: number;
+  voteCount?: number;
+}
+
+export interface PersonDetail {
+  id: number;
+  name: string;
+  biography?: string;
+  knownForDepartment?: string;
+  birthday?: string;
+  deathday?: string;
+  placeOfBirth?: string;
+  profile?: string;
+  creditCount: number;
+  knownFor: PersonCredit[];
+  credits: PersonCredit[];
+  links?: ExternalLinks;
+}
+
 export interface FeedShelf {
   id: string;
   title: string;
@@ -76,6 +170,7 @@ export interface FeedPageResponse {
 
 export interface TitleDetailResponse {
   title: MediaTitle;
+  details?: TitleDetails;
   related: MediaTitle[];
   source: string;
 }
