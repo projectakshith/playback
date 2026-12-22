@@ -23,6 +23,9 @@ interface SportsEvent {
   tournament?: string;
   country?: string;
   status?: string;
+  source?: string;
+  resolvable?: boolean;
+  streams?: string[];
 }
 
 interface SportsCategory {
@@ -36,6 +39,8 @@ interface SportsChannel {
   country?: string;
   languages?: string[];
   streams: string[];
+  source?: string;
+  resolvable?: boolean;
 }
 
 interface SportsResponse {
@@ -66,10 +71,10 @@ function TeamCrest({ src }: { src?: string }) {
   );
 }
 
-function sportsTitle(channel: SportsChannel): MediaTitle {
+function liveSportsTitle(id: string, name: string): MediaTitle {
   return {
-    id: `sports-${channel.id}`,
-    title: channel.name,
+    id: `sports-${id}`,
+    title: name,
     kind: "movie",
     year: 0,
     genres: ["Live Sports"],
@@ -78,13 +83,13 @@ function sportsTitle(channel: SportsChannel): MediaTitle {
   };
 }
 
-function sportsPlan(channel: SportsChannel): PlaybackPlan {
+function liveSportsPlan(id: string, name: string, streams: string[]): PlaybackPlan {
   return {
-    titleId: `sports-${channel.id}`,
+    titleId: `sports-${id}`,
     mode: "live",
-    sources: channel.streams.map((url, index) => ({
-      id: `sports-${channel.id}-${index}`,
-      label: `${channel.name} · Live`,
+    sources: streams.map((url, index) => ({
+      id: `sports-${id}-${index}`,
+      label: `${name} · Live`,
       type: "hls" as const,
       url,
       quality: "Live",
@@ -105,7 +110,13 @@ export function SportsView() {
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [channelLimit, setChannelLimit] = useState(CHANNEL_STEP);
   const [eventLimit, setEventLimit] = useState(EVENT_STEP);
-  const [activeChannel, setActiveChannel] = useState<SportsChannel | null>(null);
+  const [activePlayback, setActivePlayback] = useState<{
+    key: string;
+    title: MediaTitle;
+    plan: PlaybackPlan;
+  } | null>(null);
+  const [openingId, setOpeningId] = useState<string | null>(null);
+  const [openError, setOpenError] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -190,21 +201,52 @@ export function SportsView() {
     });
   }, [data, categoryFilter]);
 
-  useEffect(() => {
-    if (!activeChannel) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setActiveChannel(null);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [activeChannel]);
+  const fetchLiveStreams = async (id: string): Promise<string[]> => {
+    const response = await fetch(`${getApiBase()}/api/sports/streams?id=${encodeURIComponent(id)}`, {
+      cache: "no-store",
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const payload = (await response.json()) as { streams?: string[] };
+    return Array.isArray(payload.streams) ? payload.streams : [];
+  };
 
-  if (activeChannel) {
+  const openLiveSports = async (input: {
+    id: string;
+    name: string;
+    streams?: string[];
+    resolvable?: boolean;
+  }) => {
+    if (openingId) return;
+    setOpenError(null);
+    let streams = input.streams ?? [];
+    if (streams.length === 0 && input.resolvable) {
+      setOpeningId(input.id);
+      try {
+        streams = await fetchLiveStreams(input.id);
+      } catch {
+        setOpeningId(null);
+        setOpenError(`Could not load a live stream for ${input.name}. Try another source.`);
+        return;
+      }
+      setOpeningId(null);
+    }
+    if (streams.length === 0) {
+      setOpenError(`No live stream is available for ${input.name} right now.`);
+      return;
+    }
+    setActivePlayback({
+      key: `sports-${input.id}`,
+      title: liveSportsTitle(input.id, input.name),
+      plan: liveSportsPlan(input.id, input.name, streams),
+    });
+  };
+
+  if (activePlayback) {
     return (
       <CustomPlayer
-        key={activeChannel.id}
-        title={sportsTitle(activeChannel)}
-        plan={sportsPlan(activeChannel)}
+        key={activePlayback.key}
+        title={activePlayback.title}
+        plan={activePlayback.plan}
         backHref="/sports"
       />
     );
@@ -240,7 +282,7 @@ export function SportsView() {
               className={activeTab === "fixtures" ? styles.segActive : undefined}
               onClick={() => setActiveTab("fixtures")}
             >
-              Fixtures
+              Live events
             </button>
           </div>
 
@@ -259,6 +301,8 @@ export function SportsView() {
           </button>
         </div>
       </header>
+
+      {openError && <p className={styles.openError} role="status">{openError}</p>}
 
       {loading && !data ? (
         <div className={styles.state}>
@@ -331,7 +375,13 @@ export function SportsView() {
                     key={channel.id}
                     type="button"
                     className={styles.channelRow}
-                    onClick={() => setActiveChannel(channel)}
+                    disabled={openingId !== null}
+                    onClick={() => void openLiveSports({
+                      id: channel.id,
+                      name: channel.name,
+                      streams: channel.streams,
+                      resolvable: channel.resolvable,
+                    })}
                   >
                     <span className={styles.channelMark} aria-hidden="true">
                       <span className={styles.channelInitials}>
@@ -344,10 +394,14 @@ export function SportsView() {
                     <span className={styles.channelMeta}>
                       <strong>{channel.name}</strong>
                       <em>
-                        {channel.country ? channel.country.toUpperCase() : "Global"}
-                        {channel.languages && channel.languages.length > 0
-                          ? ` · ${channel.languages.slice(0, 2).join(", ")}`
-                          : ""}
+                        {openingId === channel.id
+                          ? "Finding live stream…"
+                          : [
+                              channel.country ? channel.country.toUpperCase() : "Global",
+                              channel.languages && channel.languages.length > 0
+                                ? channel.languages.slice(0, 2).join(", ")
+                                : "",
+                            ].filter(Boolean).join(" · ")}
                       </em>
                     </span>
                     <span className={styles.liveTag}>
@@ -375,7 +429,7 @@ export function SportsView() {
       ) : (
         <section className={styles.section} aria-label="Live fixtures">
           <div className={styles.toolbarHeading}>
-            <h2>Fixtures</h2>
+            <h2>Live events &amp; fixtures</h2>
             <span className={styles.count}>{filteredEvents.length}</span>
             <span className={styles.rule} aria-hidden="true" />
           </div>
@@ -422,8 +476,33 @@ export function SportsView() {
                     : !event.status || event.status === "NS"
                       ? (event.time || "Scheduled")
                       : event.status;
+                  const playable = event.resolvable === true || (event.streams?.length ?? 0) > 0;
+                  const opening = openingId === event.id;
                   return (
-                    <article key={event.id} className={styles.eventCard}>
+                    <article
+                      key={event.id}
+                      className={`${styles.eventCard} ${playable ? styles.eventCardPlayable : ""}`}
+                      role={playable ? "button" : undefined}
+                      tabIndex={playable ? 0 : undefined}
+                      aria-busy={opening || undefined}
+                      onClick={playable && !openingId ? () => void openLiveSports({
+                        id: event.id,
+                        name: event.event,
+                        streams: event.streams,
+                        resolvable: event.resolvable,
+                      }) : undefined}
+                      onKeyDown={playable && !openingId ? (e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          void openLiveSports({
+                            id: event.id,
+                            name: event.event,
+                            streams: event.streams,
+                            resolvable: event.resolvable,
+                          });
+                        }
+                      } : undefined}
+                    >
                       <div className={styles.eventTop}>
                         <span className={styles.eventCategory}>{event.category}</span>
                         <span className={`${styles.eventStatus} ${live ? styles.isLive : ""}`}>
@@ -447,6 +526,13 @@ export function SportsView() {
                       <p className={styles.eventMeta}>
                         {[event.tournament, event.country].filter(Boolean).join(" · ") || "Match schedule"}
                       </p>
+
+                      {playable && (
+                        <span className={styles.eventWatch}>
+                          <Play size={11} fill="currentColor" aria-hidden />
+                          {opening ? "Finding stream…" : "Watch live"}
+                        </span>
+                      )}
                     </article>
                   );
                 })}

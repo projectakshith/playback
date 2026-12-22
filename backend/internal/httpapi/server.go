@@ -17,6 +17,7 @@ import (
 	"github.com/playback/backend/internal/providers"
 	"github.com/playback/backend/internal/sports"
 	"github.com/playback/backend/internal/streamproxy"
+	"github.com/playback/backend/internal/subtitles"
 	"github.com/playback/backend/internal/tmdb"
 )
 
@@ -32,6 +33,7 @@ type Server struct {
 	anilist     *anilist.Client
 	playback    *playback.Service
 	streamProxy *streamproxy.Proxy
+	subtitles   *subtitles.Service
 	sports      *sports.Client
 	seed        []model.MediaTitle
 }
@@ -54,6 +56,7 @@ func NewServer(cfg config.Config) *Server {
 	// configured, then verified scraped providers, then single-source ones.
 	playbackService := playback.NewService(
 		providers.NewAniLight(),
+		providers.NewAniDap(),
 		debridResolver,
 		providers.NewCyneva(),
 		providers.NewPunkflix(),
@@ -65,6 +68,8 @@ func NewServer(cfg config.Config) *Server {
 		providers.NewYenime(),
 		providers.NewFlikhub(),
 	)
+	subtitleService := subtitles.New(cfg.PublicBaseURL)
+	playbackService.SetSubtitleResolver(subtitleService)
 
 	return &Server{
 		cfg:         cfg,
@@ -73,6 +78,7 @@ func NewServer(cfg config.Config) *Server {
 		anilist:     anilistClient,
 		playback:    playbackService,
 		streamProxy: streamproxy.New(cfg.PublicBaseURL),
+		subtitles:   subtitleService,
 		sports:      sports.NewClient(),
 		seed:        catalog.Seed(resolver),
 	}
@@ -87,6 +93,7 @@ func (s *Server) Router() http.Handler {
 	r.Route("/api", func(api chi.Router) {
 		api.Get("/app/home", s.handleHome)
 		api.Get("/sports", s.handleSports)
+		api.Get("/sports/streams", s.handleSportsStreams)
 		api.Get("/torrents/search", s.handleTorrentSearch)
 		api.Get("/feed", s.handleFeed)
 		api.Get("/anime", s.handleAnime)
@@ -98,6 +105,8 @@ func (s *Server) Router() http.Handler {
 		api.Get("/playback/events/{id}", s.handlePlaybackEvents)
 		api.Get("/playback/proxy", s.handleStreamProxy)
 		api.Head("/playback/proxy", s.handleStreamProxy)
+		api.Get("/subtitles/proxy", s.subtitles.ServeProxy)
+		api.Head("/subtitles/proxy", s.subtitles.ServeProxy)
 		api.Get("/playback/{id}", s.handlePlaybackPlan)
 		api.Get("/search", s.handleSearch)
 
