@@ -32,6 +32,24 @@ func (s *Server) handleTitleDetail(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	now := time.Now()
 
+	// Live AniList lookup for anime-<id> cards.
+	if strings.HasPrefix(id, "anime-") {
+		animeItems, err := s.anilist.FetchTrending(r.Context())
+		if err == nil {
+			for _, item := range animeItems {
+				if item.ID == id {
+					item.Score = feed.Score(item, now)
+					writeJSON(w, http.StatusOK, model.TitleDetailResponse{
+						Title:   item,
+						Related: feed.Related(item, animeItems, 4, now),
+						Source:  "anilist",
+					})
+					return
+				}
+			}
+		}
+	}
+
 	// Full live TMDB lookup for any movie-<id> or tv-<id> route.
 	if s.tmdb.Enabled() {
 		if kind, tmdbID, ok := parseTMDBID(id); ok {

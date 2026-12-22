@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/playback/backend/internal/anilist"
 	"github.com/playback/backend/internal/catalog"
 	"github.com/playback/backend/internal/config"
 	"github.com/playback/backend/internal/images"
@@ -19,16 +20,19 @@ type Server struct {
 	cfg      config.Config
 	resolver *images.Resolver
 	tmdb     *tmdb.Client
+	anilist  *anilist.Client
 	seed     []model.MediaTitle
 }
 
 func NewServer(cfg config.Config) *Server {
 	resolver := images.NewResolver(cfg.ProxyImages, cfg.PublicBaseURL)
 	tmdbClient := tmdb.NewClient(cfg.TMDBReadToken, cfg.TMDBAPIKey, resolver, cfg.CacheTTL)
+	anilistClient := anilist.NewClient(resolver, cfg.CacheTTL)
 	return &Server{
 		cfg:      cfg,
 		resolver: resolver,
 		tmdb:     tmdbClient,
+		anilist:  anilistClient,
 		seed:     catalog.Seed(resolver),
 	}
 }
@@ -42,6 +46,7 @@ func (s *Server) Router() http.Handler {
 	r.Route("/api", func(api chi.Router) {
 		api.Get("/app/home", s.handleHome)
 		api.Get("/feed", s.handleFeed)
+		api.Get("/anime", s.handleAnime)
 		api.Get("/titles", s.handleTitles)
 		api.Get("/titles/{id}", s.handleTitleDetail)
 		api.Get("/people/{id}", s.handlePersonDetail)
