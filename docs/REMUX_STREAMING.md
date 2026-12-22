@@ -6,7 +6,11 @@ Playback via debrid and/or local P2P streaming. It covers how the ecosystem
 actually works (Stremio addons, TorBox, Real-Debrid, libtorrent/anacrolix),
 what breaks in browsers, and the concrete path to implement it in this repo.
 
-> Playback notes: **Phase 1 is now wired** as the optional `debrid` provider
+> Playback notes: **free search groundwork is wired**: `GET /api/torrents/search`
+> ranks releases from Torrentio + Comet without any debrid key, and
+> `apps/web/src/features/player/local-torrent.ts` is the client for the local
+> `torrentd` daemon (health detection, open, status, stream URL) plus the
+> search API. **Phase 1 debrid is also wired** as the optional `debrid` provider
 > (`internal/debrid`, TorBox + Real-Debrid) alongside the scraped providers.
 > It stays disabled unless `TORBOX_API_KEY` / `REALDEBRID_TOKEN` are set in
 > `backend/.env`; see §4. Phase 2 (local P2P daemon) and Phase 3 (ffmpeg remux
@@ -314,6 +318,22 @@ ffmpeg -i input.mkv -map 0:v:0 -map 0:a:0 -c:v copy -c:a aac -b:a 384k \
 ```
 
 ---
+
+## 3.1 Free torrent search + local client contract (ready for torrentd)
+
+- Backend `GET /api/torrents/search?id=movie-<tmdb>|tv-<tmdb>[&season=&episode=]&quality=2160&limit=40`
+  (or `imdb=tt...&type=movie|tv`) resolves TMDB → IMDb, queries Torrentio/Comet,
+  and returns ranked JSON releases with `infoHash`, `fileIdx`, `filename`,
+  `resolution`, `remux`, `bluray`, `dv`, `hdr10Plus`, `hevc`, `avc`, `truehd`,
+  `atmos`, `dtshd`, `sizeGb`, `indexer`, `score`. Live: Dune: Part Two gives
+  1,213 releases; top is 2160p UHD BluRay REMUX HEVC DoVi/TrueHD 66.4 GB.
+- Frontend `local-torrent.ts` matches the torrentd prompt contract:
+  `GET /health`, `POST /open`, `GET /torrents/{id}`, `POST /torrents/{id}/select`,
+  `DELETE /torrents/{id}`, `GET /stream/{id}/{fileIdx}` (Range); base URL
+  default `http://127.0.0.1:9091` (localStorage overrides `playback.torrentdUrl`).
+- Remaining UI wiring: detect torrentd health, show a `Torrent` source panel in
+  the player when healthy, open selected release, poll status (speed/buffer),
+  play localhost stream through remux for MKV/HEVC.
 
 ## 4. Concrete implementation plan for Playback
 
