@@ -55,35 +55,37 @@ export function TitleScene({ title, related, backHref, backLabel, playControl, p
       </div>
       <div className={styles.shade} aria-hidden="true" />
       <div className={styles.inner}>
-        <div className={styles.top}>
+        <div className={styles.top} data-film-reveal="back">
           <Link href={backHref} className={styles.back}>
             <ArrowLeft size={17} strokeWidth={1.8} aria-hidden />
             <span>{backLabel}</span>
           </Link>
         </div>
         <div className={styles.controls}>
-          <div className={styles.playArea} data-scene-reveal>
+          <div className={styles.playArea} data-scene-reveal data-film-reveal="play">
             {playControl}
             <span className={styles.playLabel}>{playLabel}</span>
             {status && <span className={styles.status}>{status}</span>}
           </div>
-          <div className={styles.watchlist} data-scene-reveal>
+          <div className={styles.watchlist} data-scene-reveal data-film-reveal="watchlist">
             <WatchlistButton titleId={title.id} />
           </div>
         </div>
         <div className={styles.lower}>
           <div className={styles.content} data-scene-reveal>
-            <p className={styles.genres}>{title.genres.join(" / ")}</p>
+            <p className={styles.genres} data-film-reveal="genres">{title.genres.join(" / ")}</p>
             <TitleLogo title={title} className={styles.logo} />
-            <TitleMeta title={title} showGenres={false} />
-            <p className={styles.synopsis}>{title.synopsis}</p>
+            <div data-film-reveal="copy">
+              <TitleMeta title={title} showGenres={false} />
+              <p className={styles.synopsis}>{title.synopsis}</p>
+            </div>
           </div>
           <section className={styles.related} aria-label="More to explore" data-scene-reveal>
-            <div className={styles.relatedHeading}>
+            <div className={styles.relatedHeading} data-film-reveal="related">
               <h2>More to explore</h2>
               <span aria-hidden="true" />
             </div>
-            <div className={styles.cards} data-lenis-prevent-horizontal>
+            <div className={styles.cards} data-lenis-prevent-horizontal data-film-reveal-cards>
               {related.map((item) => <MediaCard key={item.id} title={item} variant="poster" />)}
             </div>
           </section>

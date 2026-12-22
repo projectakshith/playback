@@ -1,28 +1,71 @@
-/* Native view-transition snapshots keep the film logo attached to the same title
-   as it moves from the centered home position into the details layout. */
+/* The title is a shared element. Separate snapshots for the incoming controls
+   let them emerge in sequence instead of appearing in the root crossfade. */
 :root:active-view-transition-type(film-open)::view-transition {
   pointer-events: none;
 }
 
 :root:active-view-transition-type(film-open)::view-transition-group(root),
 :root:active-view-transition-type(film-open)::view-transition-old(root),
-:root:active-view-transition-type(film-open)::view-transition-new(root),
-::view-transition-group(.film-logo),
-::view-transition-old(.film-logo),
-::view-transition-new(.film-logo) {
-  animation-duration: 860ms;
+:root:active-view-transition-type(film-open)::view-transition-new(root) {
+  animation-duration: 740ms;
   animation-timing-function: var(--motion-ease);
 }
 
-::view-transition-group(.film-logo) { z-index: 1; }
+::view-transition-group(.film-logo),
+::view-transition-old(.film-logo),
+::view-transition-new(.film-logo) {
+  animation-duration: 980ms;
+  animation-timing-function: var(--motion-ease);
+}
+
+::view-transition-group(.film-logo) { z-index: 2; }
 
 ::view-transition-image-pair(.film-logo) {
-  animation: logo-focus 860ms var(--motion-ease) both;
+  animation: logo-focus 980ms var(--motion-ease) both;
 }
+
+/* Name the destination elements only for this navigation. They have no old
+   snapshots, so the artwork can dissolve separately from the detail UI. */
+:root:active-view-transition-type(film-open) :is([data-film-reveal], [data-film-reveal-cards] > *) {
+  view-transition-class: film-reveal;
+}
+
+:root:active-view-transition-type(film-open) [data-film-reveal="back"] { view-transition-name: film-reveal-back; }
+:root:active-view-transition-type(film-open) [data-film-reveal="play"] { view-transition-name: film-reveal-play; }
+:root:active-view-transition-type(film-open) [data-film-reveal="watchlist"] { view-transition-name: film-reveal-watchlist; }
+:root:active-view-transition-type(film-open) [data-film-reveal="genres"] { view-transition-name: film-reveal-genres; }
+:root:active-view-transition-type(film-open) [data-film-reveal="copy"] { view-transition-name: film-reveal-copy; }
+:root:active-view-transition-type(film-open) [data-film-reveal="related"] { view-transition-name: film-reveal-related; }
+:root:active-view-transition-type(film-open) [data-film-reveal-cards] > :nth-child(1) { view-transition-name: film-reveal-card-0; }
+:root:active-view-transition-type(film-open) [data-film-reveal-cards] > :nth-child(2) { view-transition-name: film-reveal-card-1; }
+:root:active-view-transition-type(film-open) [data-film-reveal-cards] > :nth-child(3) { view-transition-name: film-reveal-card-2; }
+:root:active-view-transition-type(film-open) [data-film-reveal-cards] > :nth-child(4) { view-transition-name: film-reveal-card-3; }
+
+::view-transition-group(.film-reveal) { z-index: 1; }
+
+::view-transition-new(.film-reveal) {
+  animation: film-detail-enter 620ms var(--motion-ease) var(--reveal-delay, 240ms) both;
+}
+
+::view-transition-new(film-reveal-back) { --reveal-delay: 100ms; }
+::view-transition-new(film-reveal-play) { --reveal-delay: 180ms; }
+::view-transition-new(film-reveal-watchlist) { --reveal-delay: 250ms; }
+::view-transition-new(film-reveal-genres) { --reveal-delay: 360ms; }
+::view-transition-new(film-reveal-copy) { --reveal-delay: 440ms; }
+::view-transition-new(film-reveal-related) { --reveal-delay: 300ms; }
+::view-transition-new(film-reveal-card-0) { --reveal-delay: 350ms; }
+::view-transition-new(film-reveal-card-1) { --reveal-delay: 410ms; }
+::view-transition-new(film-reveal-card-2) { --reveal-delay: 470ms; }
+::view-transition-new(film-reveal-card-3) { --reveal-delay: 530ms; }
 
 @keyframes logo-focus {
   0%, 100% { filter: blur(0); }
-  48% { filter: blur(3px); }
+  48% { filter: blur(1.5px); }
+}
+
+@keyframes film-detail-enter {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 @media (prefers-reduced-motion: reduce) {
