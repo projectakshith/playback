@@ -452,9 +452,15 @@ subtitles 200 `text/vtt` with CORS.
   filters and Load more, and a **Fixtures** grid with sport category pills. Channel cards
   prefer Nuvio/IPTV artwork and fall back to monogram tiles. Nuvio live events carry
   resolved streams in `/api/sports` (wrapped by the proxy, zero-stream events filtered
-  out); Nuvio channels resolve lazily via `GET /api/sports/streams?id=…`. The snapshot
-  cache is warmed at server startup and served stale-while-revalidate, so the page opens
-  instantly while refresh happens in the background.
+  out); Nuvio channels resolve lazily via `GET /api/sports/streams?id=…`. Nuvio mirror
+  labels (provider · channel · language · quality) are returned alongside URLs and shown
+  in the player Source picker; English feeds are preferred and duplicate labels dropped.
+  Per-mirror `behaviorHints.proxyHeaders` (UA/Referer/Origin) are carried into the signed
+  stream proxy (DaddyLive/Willow segments need them). The snapshot cache is warmed at
+  server startup and served stale-while-revalidate, so the page opens instantly while
+  refresh happens in the background. Sports sources set `live: true` in the plan, so the
+  player swaps the VOD seekbar and 10s skip buttons for a live rail with LIVE badge,
+  behind-live indicator and Go live button; hls.js uses a 4s live sync window.
 
 ## 9. Known limitations / notes
 
