@@ -17,20 +17,28 @@ import (
 const detailTTL = 24 * time.Hour
 
 type rawTitleDetail struct {
-	ID                  int      `json:"id"`
-	Title               string   `json:"title"`
-	Name                string   `json:"name"`
-	Tagline             string   `json:"tagline"`
-	Overview            string   `json:"overview"`
-	Status              string   `json:"status"`
-	Homepage            string   `json:"homepage"`
-	OriginalLanguage    string   `json:"original_language"`
-	Budget              int64    `json:"budget"`
-	Revenue             int64    `json:"revenue"`
-	Runtime             int      `json:"runtime"`
-	EpisodeRunTime      []int    `json:"episode_run_time"`
-	NumberOfSeasons     int      `json:"number_of_seasons"`
-	NumberOfEpisodes    int      `json:"number_of_episodes"`
+	ID               int    `json:"id"`
+	Title            string `json:"title"`
+	Name             string `json:"name"`
+	Tagline          string `json:"tagline"`
+	Overview         string `json:"overview"`
+	Status           string `json:"status"`
+	Homepage         string `json:"homepage"`
+	OriginalLanguage string `json:"original_language"`
+	Budget           int64  `json:"budget"`
+	Revenue          int64  `json:"revenue"`
+	Runtime          int    `json:"runtime"`
+	EpisodeRunTime   []int  `json:"episode_run_time"`
+	NumberOfSeasons  int    `json:"number_of_seasons"`
+	NumberOfEpisodes int    `json:"number_of_episodes"`
+	Seasons          []struct {
+		SeasonNumber int    `json:"season_number"`
+		Name         string `json:"name"`
+		EpisodeCount int    `json:"episode_count"`
+		AirDate      string `json:"air_date"`
+		PosterPath   string `json:"poster_path"`
+		Overview     string `json:"overview"`
+	} `json:"seasons"`
 	ReleaseDate         string   `json:"release_date"`
 	FirstAirDate        string   `json:"first_air_date"`
 	PosterPath          string   `json:"poster_path"`
@@ -269,6 +277,7 @@ func (c *Client) mapTitleDetail(ctx context.Context, kind string, raw rawTitleDe
 		RuntimeMinutes:   runtime,
 		Seasons:          raw.NumberOfSeasons,
 		Episodes:         raw.NumberOfEpisodes,
+		SeasonList:       c.mapSeasons(raw),
 		Studios:          pickNames(raw.ProductionCompanies, 4),
 		Keywords:         pickKeywords(raw),
 		Crew:             c.pickCrew(raw),
@@ -658,4 +667,102 @@ func (c *Client) mapRecommendations(fallbackKind string, items []listItem, limit
 		}
 	}
 	return out
+}
+
+func (c *Client) mapSeasons(raw rawTitleDetail) []model.SeasonSummary {
+	if len(raw.Seasons) == 0 {
+		return nil
+	}
+	seasons := make([]model.SeasonSummary, 0, len(raw.Seasons))
+	for _, season := range raw.Seasons {
+		if season.SeasonNumber <= 0 {
+			continue
+		}
+		poster := c.resolver.TMDBURL(images.SizePosterCard, season.PosterPath)
+		name := strings.TrimSpace(season.Name)
+		if name == "" {
+			name = fmt.Sprintf("Season %d", season.SeasonNumber)
+		}
+		seasons = append(seasons, model.SeasonSummary{
+			SeasonNumber: season.SeasonNumber,
+			Name:         name,
+			EpisodeCount: season.EpisodeCount,
+			AirDate:      season.AirDate,
+			Poster:       poster,
+			Overview:     strings.TrimSpace(season.Overview),
+		})
+	}
+	sort.SliceStable(seasons, func(i, j int) bool {
+		return seasons[i].SeasonNumber < seasons[j].SeasonNumber
+	})
+	return seasons
+}
+
+const seasonTTL = 6 * time.Hour
+
+// FetchSeason loads the episode list for one TV season from TMDB.
+func (c *Client) FetchSeason(ctx context.Context, tmdbID, seasonNumber int) ([]model.EpisodeSummary, error) {
+	if !c.Enabled() {
+		return nil, fmt.Errorf("tmdb credentials not configured")
+	}
+	if seasonNumber < 0 {
+		return nil, fmt.Errorf("invalid season")
+	}
+	cacheKey := fmt.Sprintf("%d-%d", tmdbID, seasonNumber)
+	c.mu.RLock()
+	if hit, ok := c.seasonCache[cacheKey]; ok && time.Now().Before(hit.expiresAt) {
+		out := make([]model.EpisodeSummary, len(hit.data))
+		copy(out, hit.data)
+		c.mu.RUnlock()
+		return out, nil
+	}
+	c.mu.RUnlock()
+
+	q := url.Values{"language": {"en-US"}}
+	resp, err := c.doGET(ctx, fmt.Sprintf("/tv/%d/season/%d", tmdbID, seasonNumber), q)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	var raw struct {
+		Episodes []struct {
+			EpisodeNumber int     `json:"episode_number"`
+			SeasonNumber  int     `json:"season_number"`
+			Name          string  `json:"name"`
+			Overview      string  `json:"overview"`
+			StillPath     string  `json:"still_path"`
+			AirDate       string  `json:"air_date"`
+			Runtime       int     `json:"runtime"`
+			VoteAverage   float64 `json:"vote_average"`
+		} `json:"episodes"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
+		return nil, err
+	}
+	episodes := make([]model.EpisodeSummary, 0, len(raw.Episodes))
+	for _, ep := range raw.Episodes {
+		name := strings.TrimSpace(ep.Name)
+		if name == "" {
+			name = fmt.Sprintf("Episode %d", ep.EpisodeNumber)
+		}
+		episodes = append(episodes, model.EpisodeSummary{
+			EpisodeNumber:  ep.EpisodeNumber,
+			SeasonNumber:   seasonNumber,
+			Name:           name,
+			Overview:       strings.TrimSpace(ep.Overview),
+			Still:          c.resolver.TMDBURL(images.SizeEpisodeStill, ep.StillPath),
+			AirDate:        ep.AirDate,
+			RuntimeMinutes: ep.Runtime,
+			VoteAverage:    ep.VoteAverage,
+		})
+	}
+	sort.SliceStable(episodes, func(i, j int) bool {
+		return episodes[i].EpisodeNumber < episodes[j].EpisodeNumber
+	})
+
+	c.mu.Lock()
+	c.seasonCache[cacheKey] = cachedSeason{data: episodes, expiresAt: time.Now().Add(seasonTTL)}
+	c.mu.Unlock()
+	return episodes, nil
 }

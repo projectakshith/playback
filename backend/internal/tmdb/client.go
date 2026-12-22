@@ -32,6 +32,7 @@ type Client struct {
 	cached            []model.MediaTitle
 	expiresAt         time.Time
 	detailCache       map[string]cachedDetail
+	seasonCache       map[string]cachedSeason
 	personCache       map[int]cachedPerson
 	searchCache       map[string]cachedSearch
 	regionalShelves   []model.Shelf
@@ -41,6 +42,11 @@ type Client struct {
 
 type cachedDetail struct {
 	data      *model.TitleDetailResponse
+	expiresAt time.Time
+}
+
+type cachedSeason struct {
+	data      []model.EpisodeSummary
 	expiresAt time.Time
 }
 
@@ -62,6 +68,7 @@ func NewClient(readToken, apiKey string, resolver *images.Resolver, ttl time.Dur
 		http:        &http.Client{Timeout: 10 * time.Second},
 		ttl:         ttl,
 		detailCache: make(map[string]cachedDetail),
+		seasonCache: make(map[string]cachedSeason),
 		personCache: make(map[int]cachedPerson),
 		searchCache: make(map[string]cachedSearch),
 	}

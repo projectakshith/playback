@@ -50,6 +50,28 @@ type WatchProvider struct {
 	Logo string `json:"logo,omitempty"`
 }
 
+// SeasonSummary describes one season of a series for the season picker.
+type SeasonSummary struct {
+	SeasonNumber int    `json:"seasonNumber"`
+	Name         string `json:"name"`
+	EpisodeCount int    `json:"episodeCount"`
+	AirDate      string `json:"airDate,omitempty"`
+	Poster       string `json:"poster,omitempty"`
+	Overview     string `json:"overview,omitempty"`
+}
+
+// EpisodeSummary describes one episode inside a season.
+type EpisodeSummary struct {
+	EpisodeNumber  int     `json:"episodeNumber"`
+	SeasonNumber   int     `json:"seasonNumber"`
+	Name           string  `json:"name"`
+	Overview       string  `json:"overview,omitempty"`
+	Still          string  `json:"still,omitempty"`
+	AirDate        string  `json:"airDate,omitempty"`
+	RuntimeMinutes int     `json:"runtimeMinutes,omitempty"`
+	VoteAverage    float64 `json:"voteAverage,omitempty"`
+}
+
 // TitleDetails holds rich TMDB metadata fetched server-side per title.
 type TitleDetails struct {
 	Tagline          string          `json:"tagline,omitempty"`
@@ -61,6 +83,7 @@ type TitleDetails struct {
 	RuntimeMinutes   int             `json:"runtimeMinutes,omitempty"`
 	Seasons          int             `json:"seasons,omitempty"`
 	Episodes         int             `json:"episodes,omitempty"`
+	SeasonList       []SeasonSummary `json:"seasonList,omitempty"`
 	Studios          []string        `json:"studios,omitempty"`
 	Keywords         []string        `json:"keywords,omitempty"`
 	Crew             []CrewMember    `json:"crew,omitempty"`

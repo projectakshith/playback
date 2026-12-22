@@ -35,18 +35,32 @@ func (s *Server) handleTitleDetail(w http.ResponseWriter, r *http.Request) {
 	// Live AniList lookup for anime-<id> cards.
 	if strings.HasPrefix(id, "anime-") {
 		animeItems, err := s.anilist.FetchTrending(r.Context())
+		var animeItem *model.MediaTitle
 		if err == nil {
-			for _, item := range animeItems {
-				if item.ID == id {
-					item.Score = feed.Score(item, now)
-					writeJSON(w, http.StatusOK, model.TitleDetailResponse{
-						Title:   item,
-						Related: feed.Related(item, animeItems, 4, now),
-						Source:  "anilist",
-					})
-					return
+			for i := range animeItems {
+				if animeItems[i].ID == id {
+					animeItem = &animeItems[i]
+					break
 				}
 			}
+		}
+		if animeItem == nil {
+			if rawID, convErr := strconv.Atoi(strings.TrimPrefix(id, "anime-")); convErr == nil && rawID > 0 {
+				if fetched, fetchErr := s.anilist.FetchByID(r.Context(), rawID); fetchErr == nil {
+					animeItem = fetched
+				}
+			}
+		}
+		if animeItem != nil {
+			item := *animeItem
+			item.Score = feed.Score(item, now)
+			related := feed.Related(item, animeItems, 4, now)
+			writeJSON(w, http.StatusOK, model.TitleDetailResponse{
+				Title:   item,
+				Related: related,
+				Source:  "anilist",
+			})
+			return
 		}
 	}
 
@@ -148,4 +162,29 @@ func parseTMDBID(raw string) (string, int, bool) {
 		return "", 0, false
 	}
 	return kind, id, true
+}
+
+func (s *Server) handleTitleSeason(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	seasonNumber, err := strconv.Atoi(chi.URLParam(r, "season"))
+	if err != nil || seasonNumber < 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid season"})
+		return
+	}
+	kind, tmdbID, ok := parseTMDBID(id)
+	if !ok || kind != "tv" {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "season not found"})
+		return
+	}
+	episodes, err := s.tmdb.FetchSeason(r.Context(), tmdbID, seasonNumber)
+	if err != nil {
+		slog.Warn("tmdb season fetch failed", "id", id, "season", seasonNumber, "error", err)
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "season unavailable"})
+		return
+	}
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	writeJSON(w, http.StatusOK, map[string]any{
+		"season":   seasonNumber,
+		"episodes": episodes,
+	})
 }
