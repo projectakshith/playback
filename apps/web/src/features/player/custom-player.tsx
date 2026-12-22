@@ -461,7 +461,8 @@ export function CustomPlayer({
   const showBandwidthChip = profile.lowBandwidth || networkMode === "saver";
   const isResolving = plan === null;
   const isUnavailable = plan !== null && sources.length === 0;
-  const activeProviderCount = isAnimeTitle ? 1 : PLAYBACK_PROVIDERS.filter((provider) => !provider.anime).length;
+  const activeProviders = PLAYBACK_PROVIDERS.filter((provider) => (isAnimeTitle ? provider.anime : !provider.anime));
+  const activeProviderCount = activeProviders.length;
   const answeredCount = Object.values(providerProgress).filter(
     (item) => item.status !== "queued" && item.status !== "querying",
   ).length;
@@ -582,6 +583,44 @@ export function CustomPlayer({
                 ? `${foundSourcesCount} stream${foundSourcesCount === 1 ? "" : "s"} found · ${resolveElapsed}s`
                 : `Finding streams · ${resolveElapsed}s`}
             </p>
+
+            {activeProviders.length > 0 && (
+              <div
+                className={`${styles.streamLedger} ${activeProviders.length <= 2 ? styles.streamLedgerSingle : ""}`}
+                aria-label="Stream providers"
+              >
+                {activeProviders.map((provider) => {
+                  const state = providerProgress[provider.id];
+                  const status = state?.status ?? "queued";
+                  const latency = state?.latencyMs ? ` · ${state.latencyMs}ms` : "";
+                  const statusLabel =
+                    status === "ok"
+                      ? `${state?.sources ?? 0} ready${latency}`
+                      : status === "querying"
+                        ? "Checking"
+                        : status === "empty"
+                          ? "None"
+                          : status === "error"
+                            ? "Failed"
+                            : status === "skipped"
+                              ? "Cooling"
+                              : "Queued";
+                  return (
+                    <div
+                      key={provider.id}
+                      className={`${styles.ledgerRow} ${styles[`ledger_${status}`]}`}
+                      title={state?.error}
+                    >
+                      <span className={styles.ledgerName}>
+                        <span className={styles.ledgerDot} aria-hidden />
+                        {provider.label}
+                      </span>
+                      <span className={styles.ledgerStatus}>{statusLabel}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       )}
