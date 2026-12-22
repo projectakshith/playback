@@ -57,8 +57,8 @@
   overflow-x: auto;
   scrollbar-width: none;
   scroll-snap-type: x proximity;
-  padding: 6px var(--gutter) 12px;
-  margin: -6px calc(-1 * var(--gutter)) -12px;
+  padding: 8px 2px 14px;
+  margin: -8px -2px -14px;
   gap: 18px;
 }
 
@@ -75,12 +75,12 @@
 }
 
 .poster {
-  grid-auto-columns: minmax(175px, 210px);
+  grid-auto-columns: minmax(175px, 205px);
 }
 
 .ranked {
-  grid-auto-columns: minmax(230px, 272px);
-  gap: 24px;
+  grid-auto-columns: 248px;
+  gap: 26px;
 }
 
 .navButton {
@@ -88,18 +88,18 @@
   z-index: 5;
   top: 40%;
   transform: translateY(-50%);
-  width: 42px;
-  height: 42px;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
-  border: 1px solid #ffffff24;
-  background: #0d0e13cc;
+  border: 1px solid #ffffff29;
+  background: #0d0e13d9;
   backdrop-filter: blur(14px);
   color: #fff;
   display: grid;
   place-items: center;
   opacity: 0;
   pointer-events: none;
-  box-shadow: 0 10px 28px #00000080;
+  box-shadow: 0 10px 28px #00000090;
   transition: opacity .25s var(--motion-ease), transform .25s var(--motion-ease), background .2s var(--motion-ease);
 }
 
@@ -109,11 +109,11 @@
 }
 
 .prev {
-  left: -14px;
+  left: 12px;
 }
 
 .next {
-  right: -14px;
+  right: 12px;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -128,6 +128,11 @@
     margin-bottom: 38px;
   }
 
+  .track {
+    padding: 6px var(--gutter) 12px;
+    margin: -6px calc(-1 * var(--gutter)) -12px;
+  }
+
   .landscape {
     grid-auto-columns: 76%;
   }
@@ -137,8 +142,8 @@
   }
 
   .ranked {
-    grid-auto-columns: 60%;
-    gap: 16px;
+    grid-auto-columns: 218px;
+    gap: 18px;
   }
 
   .navButton {

@@ -140,24 +140,25 @@
   color: #656971;
 }
 
-/* Top 10 ranked poster card layout */
+/* Top 10 ranked poster card layout — fixed poster width so #1 through #10 match exactly. */
 .ranked {
   position: relative;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: end;
+  padding-left: 52px;
   min-width: 0;
 }
 
 .rankNumber {
-  font-size: clamp(92px, 8.8vw, 132px);
+  position: absolute;
+  left: 0;
+  bottom: 44px;
+  width: 78px;
+  font-size: 118px;
   font-weight: 800;
-  line-height: 0.78;
+  line-height: 0.8;
   letter-spacing: -0.06em;
-  color: transparent;
-  -webkit-text-stroke: 1.5px #ffffff30;
-  margin-right: -22px;
-  padding-bottom: 42px;
+  text-align: left;
+  color: #0c0d11;
+  -webkit-text-stroke: 1.75px #ffffff5c;
   user-select: none;
   pointer-events: none;
   z-index: 0;
@@ -165,13 +166,14 @@
 }
 
 .ranked:hover .rankNumber {
-  -webkit-text-stroke-color: #f5f3ef99;
+  -webkit-text-stroke-color: #f5f3efd9;
   transform: translateX(-4px);
 }
 
 .ranked .card {
   position: relative;
   z-index: 1;
+  width: 100%;
 }
 
 @media (hover: none) {
