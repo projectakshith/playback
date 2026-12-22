@@ -590,44 +590,46 @@ export function CustomPlayer({
       {isResolving && (
         <div className={styles.resolvingOverlay}>
           <div className={styles.resolvingCenter} role="status" aria-live="polite">
-            <div className={styles.resolvingHead}>
-              <p className={styles.resolvingTitle}>{title.title}</p>
-              <span className={styles.resolvingMeta}>
-                {[
-                  title.year > 0 ? String(title.year) : "",
-                  isSeries ? `S${String(season).padStart(2, "0")}E${String(episode).padStart(2, "0")}` : "",
-                  `${resolveElapsed}s`,
-                ].filter(Boolean).join(" · ")}
-              </span>
-            </div>
+            <p className={styles.resolvingTitle}>{title.title}</p>
+            <p className={styles.resolvingMeta}>
+              {[
+                title.year > 0 ? String(title.year) : "",
+                isSeries ? `S${String(season).padStart(2, "0")}E${String(episode).padStart(2, "0")}` : "",
+                savedResume > 5 ? `Resuming ${formatTime(savedResume)}` : "",
+                foundSourcesCount > 0 ? `${foundSourcesCount} ready` : "Finding streams",
+                `${resolveElapsed}s`,
+              ].filter(Boolean).join(" · ")}
+            </p>
 
             <div className={styles.resolvingTrack} aria-hidden>
               <span style={{ width: `${Math.max(6, (answeredCount / Math.max(1, activeProviderCount)) * 100)}%` }} />
             </div>
 
-            <div className={styles.resolvingFooter}>
-              <div className={styles.sourceInline} aria-label="Stream providers">
+            {activeProviders.length > 0 && (
+              <div
+                className={`${styles.sourceGrid} ${activeProviders.length <= 2 ? styles.sourceGridCompact : ""}`}
+                aria-label="Stream providers"
+              >
                 {activeProviders.map((provider) => {
                   const state = providerProgress[provider.id];
                   const status = state?.status ?? "queued";
                   const count = status === "ok" ? (state?.sources ?? 0) : 0;
                   return (
-                    <span
+                    <div
                       key={provider.id}
-                      className={`${styles.sourceItem} ${styles[`source_${status}`]}`}
+                      className={`${styles.sourceCell} ${styles[`source_${status}`]}`}
                       title={state?.error ?? status}
                     >
-                      <span>{provider.label}</span>
-                      {count > 0 && <sup>{count}</sup>}
-                    </span>
+                      <span className={styles.sourceCellName}>
+                        {provider.label}
+                        {count > 0 && <em>{count}</em>}
+                      </span>
+                      <span className={styles.sourceCellBar} aria-hidden />
+                    </div>
                   );
                 })}
               </div>
-              <span className={styles.resolvingCount}>
-                {foundSourcesCount > 0 ? `${foundSourcesCount} ready` : "Searching"}
-                {savedResume > 5 ? ` · from ${formatTime(savedResume)}` : ""}
-              </span>
-            </div>
+            )}
           </div>
         </div>
       )}
