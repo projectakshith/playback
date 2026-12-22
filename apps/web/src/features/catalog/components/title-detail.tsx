@@ -3,6 +3,7 @@ import { Play } from "lucide-react";
 import type { MediaTitle, TitleDetails } from "../types";
 import { TitleScene } from "./title-scene";
 import { TitleDetailsSections } from "./title-details-sections";
+import { SeasonEpisodes } from "./season-episodes";
 import styles from "./title-scene.module.css";
 
 interface TitleDetailProps {
@@ -13,6 +14,7 @@ interface TitleDetailProps {
 
 export function TitleDetail({ title, details, related }: TitleDetailProps) {
   const trailer = details?.media.videos.find((v) => v.type === "Trailer") ?? details?.media.videos[0];
+  const hasEpisodes = title.kind === "series" && Boolean(details?.seasonList && details.seasonList.length > 0);
 
   return (
     <>
@@ -22,6 +24,11 @@ export function TitleDetail({ title, details, related }: TitleDetailProps) {
         certification={details?.certification}
         related={related.slice(0, 6)}
         trailerKey={trailer?.site === "YouTube" ? trailer.key : undefined}
+        afterHero={
+          hasEpisodes && details?.seasonList ? (
+            <SeasonEpisodes key={title.id} titleId={title.id} seasons={details.seasonList} />
+          ) : undefined
+        }
         playControl={
           <Link href={`/watch/${title.id}`} className={styles.playButton}>
             <Play size={16} strokeWidth={2} fill="currentColor" aria-hidden />

@@ -20,6 +20,7 @@ interface TitleSceneProps {
   certification?: string;
   status?: string;
   trailerKey?: string;
+  afterHero?: ReactNode;
 }
 
 export function TitleScene({
@@ -31,6 +32,7 @@ export function TitleScene({
   certification,
   status,
   trailerKey,
+  afterHero,
 }: TitleSceneProps) {
   const scene = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -286,6 +288,12 @@ export function TitleScene({
           </div>
         </div>
       </section>
+
+      {afterHero && (
+        <div className={styles.afterHeroSlot} data-scene-reveal>
+          {afterHero}
+        </div>
+      )}
 
       {related.length > 0 && (
         <section className={styles.related} aria-label="More to explore" data-scene-reveal>

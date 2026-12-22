@@ -296,6 +296,12 @@
   color: #e4e4e799;
 }
 
+.afterHeroSlot {
+  max-width: 1680px;
+  margin: 0 auto;
+  padding: 20px var(--gutter) 24px;
+}
+
 /* Dedicated clean rail below the hero stage. */
 .related {
   max-width: 1680px;
