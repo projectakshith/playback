@@ -32,7 +32,7 @@ Additional series artwork: [Severance poster](https://www.flicks.co.nz/tv/severa
 
 ## Motion
 
-The shared symmetric ease-in-out curve is defined in `src/components/motion/tokens.ts` and used by GSAP, Lenis, and CSS transitions. The featured backdrop transitions use small, preprocessed optical textures for a gradual defocus, crossfade, and refocus. Full-screen frames use only opacity and transforms; the small title logo also animates its blur. Native scrolling and immediate artwork changes remain available under reduced-motion preferences.
+The shared symmetric ease-in-out curve is defined in `src/components/motion/tokens.ts` and used by GSAP, Lenis, and CSS transitions. The featured backdrop transitions use small, preprocessed optical textures for a directional glide with a soft-focus crossfade. Full-screen frames use only opacity and transforms; the small title logo also animates its blur. Native scrolling and immediate artwork changes remain available under reduced-motion preferences.
 
 The four `*-transition.jpg` assets are derived from the existing demo backdrops with FFmpeg:
 

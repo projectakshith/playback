@@ -30,21 +30,22 @@ export function FeaturedHero({ titles }: { titles: MediaTitle[] }) {
       return;
     }
 
+    const direction = activeIndex > previous ? 1 : -1;
     const outgoing = logos.filter((logo) => logo !== incoming && Number(gsap.getProperty(logo, "opacity")) > 0);
     if (Number(gsap.getProperty(incoming, "opacity")) === 0) {
-      gsap.set(incoming, { y: 9, scale: 0.985, filter: "blur(8px)" });
+      gsap.set(incoming, { x: direction * 30, filter: "blur(6px)" });
     }
 
     const timeline = gsap.timeline({ defaults: { ease: motionEase } });
     if (outgoing.length) {
       timeline.to(outgoing, {
-        opacity: 0, y: -6, scale: 1.015, filter: "blur(8px)", duration: sceneDuration * 0.45,
+        opacity: 0, x: -direction * 30, filter: "blur(6px)", duration: sceneDuration * 0.65,
       }, 0);
     }
     transition.current = timeline.to(incoming, {
-        opacity: 1, y: 0, scale: 1, filter: "blur(0px)", duration: sceneDuration * 0.62,
-        clearProps: "transform,filter",
-      }, sceneDuration * 0.38);
+      opacity: 1, x: 0, filter: "blur(0px)", duration: sceneDuration * 0.78,
+      clearProps: "transform,filter",
+    }, sceneDuration * 0.22);
   }, { scope: stage, dependencies: [activeIndex] });
 
   return (

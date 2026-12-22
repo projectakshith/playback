@@ -41,20 +41,41 @@ export function CinematicBackdrop({ titles, activeIndex }: CinematicBackdropProp
       return;
     }
 
-    // Build the defocus first, dissolve while both scenes are soft, and then
-    // restore detail. The inexpensive texture contains the blur and RGB shift.
-    const participating = layers.filter((layer, index) => index === activeIndex || Number(gsap.getProperty(layer, "opacity")) > 0);
-    const visibleOptics = opticalLayers.filter((_, index) => participating.includes(layers[index]));
-    const focusPeak = sceneDuration * 0.44;
-    const refocusStart = sceneDuration * 0.49;
+    const direction = activeIndex > previous ? 1 : -1;
+    const incoming = layers[activeIndex];
+    const incomingOptic = opticalLayers[activeIndex];
+    const outgoing = layers.filter((layer, index) => index !== activeIndex && Number(gsap.getProperty(layer, "opacity")) > 0);
+    const outgoingOptics = opticalLayers.filter((_, index) => outgoing.includes(layers[index]));
+    const travel = 7;
+    const overscan = 1.15;
 
-    // The overlapping scene weights sum to one, including on interrupted transitions.
-    transition.current = gsap.timeline({ defaults: { ease: motionEase } })
-      .to(visibleOptics, { autoAlpha: 1, duration: focusPeak }, 0)
-      .to(participating, { scale: 1.045, duration: focusPeak }, 0)
-      .to(layers, { autoAlpha: targetOpacity, duration: sceneDuration * 0.65 }, sceneDuration * 0.17)
-      .to(opticalLayers, { autoAlpha: 0, duration: sceneDuration - refocusStart }, refocusStart)
-      .to(layers, { scale: 1, duration: sceneDuration - refocusStart, clearProps: "transform" }, refocusStart);
+    // An invisible incoming image starts off-center. If a transition is interrupted,
+    // retain every visible layer's current position and blend.
+    if (Number(gsap.getProperty(incoming, "opacity")) === 0) {
+      gsap.set(incoming, { xPercent: direction * travel, scale: overscan });
+      gsap.set(incomingOptic, { autoAlpha: 0.86 });
+    }
+
+    // Scale provides enough image beyond each edge to cover the horizontal travel.
+    // The shared opacity curve keeps the combined artwork fully opaque throughout.
+    const timeline = gsap.timeline({
+      defaults: { ease: motionEase, duration: sceneDuration },
+      onComplete: () => {
+        gsap.set(layers, { clearProps: "transform" });
+        gsap.set(opticalLayers, { autoAlpha: 0 });
+      },
+    });
+    timeline
+      .to(layers, { autoAlpha: targetOpacity }, 0)
+      .to(incoming, { xPercent: 0, scale: 1 }, 0)
+      .to(incomingOptic, { autoAlpha: 0 }, 0);
+
+    if (outgoing.length) {
+      timeline
+        .to(outgoing, { xPercent: -direction * travel, scale: overscan }, 0)
+        .to(outgoingOptics, { autoAlpha: 0.86 }, 0);
+    }
+    transition.current = timeline;
   }, { scope: root, dependencies: [activeIndex] });
 
   return (
