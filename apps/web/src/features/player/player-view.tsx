@@ -4,31 +4,9 @@ import { useEffect, useState } from "react";
 import type { MediaTitle } from "@/features/catalog/types";
 import { CustomPlayer } from "./custom-player";
 import type { PlaybackPlan } from "./types";
-import styles from "./player-view.module.css";
+import type { ProviderProgress, ProviderStatus } from "./providers";
 
 const API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080").replace(/\/$/, "");
-
-const PROVIDERS: { id: string; label: string }[] = [
-  { id: "cyneva", label: "Cyneva" },
-  { id: "punkflix", label: "Punkflix" },
-  { id: "playapi", label: "PlayAPI" },
-  { id: "movenerds", label: "Movenerds" },
-  { id: "novahd", label: "NovaHD" },
-  { id: "vuflix", label: "Vuflix" },
-  { id: "movix", label: "Movix" },
-  { id: "rivo", label: "Rivo" },
-  { id: "yenime", label: "YeniMe" },
-  { id: "flikhub", label: "FlikHub" },
-];
-
-type ProviderStatus = "queued" | "querying" | "ok" | "empty" | "error" | "skipped";
-
-interface ProviderProgress {
-  status: ProviderStatus;
-  sources?: number;
-  latencyMs?: number;
-  error?: string;
-}
 
 interface ProgressEvent {
   type: "provider" | "done";
@@ -63,23 +41,6 @@ interface PlayerViewProps {
   related?: MediaTitle[];
   season?: number;
   episode?: number;
-}
-
-function statusText(progress: ProviderProgress | undefined): string {
-  switch (progress?.status) {
-    case "ok":
-      return `${progress.sources ?? 0} source${progress.sources === 1 ? "" : "s"}`;
-    case "empty":
-      return "no sources";
-    case "error":
-      return "failed";
-    case "skipped":
-      return "cooling down";
-    case "querying":
-      return "querying…";
-    default:
-      return "waiting";
-  }
 }
 
 export function PlayerView({ title, season = 1, episode = 1 }: PlayerViewProps) {
@@ -207,50 +168,6 @@ export function PlayerView({ title, season = 1, episode = 1 }: PlayerViewProps) 
     };
   }, [title.id, title.title, title.year, isSeries, season, episode, requestKey]);
 
-  if (!plan) {
-    const queriedCount = Object.values(providers).filter((item) => item.status === "querying").length;
-    const doneCount = Object.values(providers).filter((item) => item.status !== "queued" && item.status !== "querying").length;
-
-    return (
-      <div className={styles.loading} role="status" aria-live="polite">
-        <div className={styles.spinner} aria-hidden />
-        <p className={styles.loadingTitle}>Finding sources…</p>
-        <p className={styles.loadingHint}>
-          {title.title}{title.year > 0 ? ` · ${title.year}` : ""}
-          {isSeries ? ` · S${String(season).padStart(2, "0")}E${String(episode).padStart(2, "0")}` : ""}
-          {" · "}{elapsed}s
-        </p>
-
-        <div className={styles.providerGrid} aria-label="Provider lookup progress">
-          {PROVIDERS.map((provider) => {
-            const state = providers[provider.id];
-            const status: ProviderStatus = state?.status ?? "queued";
-            return (
-              <div
-                key={provider.id}
-                className={`${styles.providerChip} ${styles[status]}`}
-                title={state?.error ?? (state?.latencyMs ? `${state.latencyMs} ms` : undefined)}
-              >
-                <span className={styles.providerDot} aria-hidden />
-                <span className={styles.providerName}>{provider.label}</span>
-                <span className={styles.providerState}>{statusText(state)}</span>
-              </div>
-            );
-          })}
-        </div>
-
-        <p className={styles.loadingFoot}>
-          {queriedCount > 0
-            ? `Querying ${queriedCount} provider${queriedCount === 1 ? "" : "s"} in parallel…`
-            : doneCount > 0
-              ? `${doneCount} provider${doneCount === 1 ? "" : "s"} answered — merging sources…`
-              : "Starting provider lookups…"}
-          {" · slow providers time out around 10–12s"}
-        </p>
-      </div>
-    );
-  }
-
   return (
     <CustomPlayer
       key={requestKey}
@@ -258,6 +175,8 @@ export function PlayerView({ title, season = 1, episode = 1 }: PlayerViewProps) 
       plan={plan}
       season={season}
       episode={episode}
+      providerProgress={providers}
+      resolveElapsed={elapsed}
     />
   );
 }

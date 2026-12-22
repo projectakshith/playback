@@ -26,14 +26,17 @@ import type { MediaTitle } from "@/features/catalog/types";
 import type { PlaybackPlan, SubtitleTrack } from "./types";
 import { srtToVttBlobUrl, useHlsPlayer } from "./use-hls-player";
 import { NETWORK_MODE_OPTIONS, useNetworkMode } from "./bandwidth";
-import { getWatchProgress, saveWatchProgress } from "./continue-watching-store";
+import { saveWatchProgress, useWatchProgress } from "./continue-watching-store";
+import { PLAYBACK_PROVIDERS, providerStatusText, type ProviderProgress } from "./providers";
 import styles from "./custom-player.module.css";
 
 interface CustomPlayerProps {
   title: MediaTitle;
-  plan: PlaybackPlan;
+  plan: PlaybackPlan | null;
   season?: number;
   episode?: number;
+  providerProgress?: Record<string, ProviderProgress>;
+  resolveElapsed?: number;
 }
 
 type SettingsPage = "root" | "quality" | "speed" | "sleep" | "audio" | "source" | "network" | "captions";
@@ -67,7 +70,14 @@ function formatTime(seconds: number): string {
   return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
 }
 
-export function CustomPlayer({ title, plan, season = 1, episode = 1 }: CustomPlayerProps) {
+export function CustomPlayer({
+  title,
+  plan,
+  season = 1,
+  episode = 1,
+  providerProgress = {},
+  resolveElapsed = 0,
+}: CustomPlayerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const hideTimer = useRef<number | null>(null);
@@ -76,19 +86,18 @@ export function CustomPlayer({ title, plan, season = 1, episode = 1 }: CustomPla
   const isSeries = title.kind === "series" || title.id.startsWith("tv-");
   const episodeKey = isSeries ? `s${season}e${episode}` : "";
   const progressId = title.id;
-  const [resumeAt, setResumeAt] = useState(() => {
-    if (typeof window === "undefined") return 0;
-    const saved = getWatchProgress(progressId, episodeKey);
-    return saved && saved.currentTime > 5 ? saved.currentTime : 0;
-  });
+  const savedProgress = useWatchProgress(progressId, episodeKey);
+  const savedResume = savedProgress && savedProgress.currentTime > 5 ? savedProgress.currentTime : 0;
+  const [resumeAt, setResumeAt] = useState(0);
+  const startPosition = resumeAt > 0 ? resumeAt : savedResume;
   const failedIdsRef = useRef<Set<string>>(new Set());
   const lastSubtitleIdRef = useRef("off");
   const handleSourceFailedRef = useRef<(reason: string) => void>(() => {});
 
   const { mode: networkMode, setMode: setNetworkMode, profile } = useNetworkMode();
 
-  const sources = useMemo(() => plan.sources ?? [], [plan.sources]);
-  const skipSegments = useMemo(() => plan.skipSegments ?? [], [plan.skipSegments]);
+  const sources = useMemo(() => plan?.sources ?? [], [plan]);
+  const skipSegments = useMemo(() => plan?.skipSegments ?? [], [plan]);
   const [sourceIndex, setSourceIndex] = useState(0);
   const activeSource = sources[sourceIndex];
   const embeddedSubs = useMemo<SubtitleTrack[]>(() => activeSource?.subtitles ?? [], [activeSource]);
@@ -106,12 +115,13 @@ export function CustomPlayer({ title, plan, season = 1, episode = 1 }: CustomPla
     streamError,
   } = useHlsPlayer(activeSource, {
     networkMode,
-    startPosition: resumeAt,
+    startPosition,
     onSourceFailed: (reason) => handleSourceFailedRef.current(reason),
   });
 
   const [playing, setPlaying] = useState(false);
   const [buffering, setBuffering] = useState(false);
+  const [mediaReady, setMediaReady] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [buffered, setBuffered] = useState(0);
@@ -256,7 +266,7 @@ export function CustomPlayer({ title, plan, season = 1, episode = 1 }: CustomPla
 
   const togglePlay = useCallback(() => {
     const video = videoRef.current;
-    if (!video) return;
+    if (!video || !activeSource) return;
     if (video.paused) {
       // Source switches and cleanup can abort a pending play(); swallow that
       // AbortError instead of letting it surface as an unhandled rejection.
@@ -265,14 +275,14 @@ export function CustomPlayer({ title, plan, season = 1, episode = 1 }: CustomPla
       video.pause();
     }
     wakeControls();
-  }, [videoRef, wakeControls]);
+  }, [videoRef, wakeControls, activeSource]);
 
   const seekBy = useCallback((delta: number) => {
     const video = videoRef.current;
-    if (!video) return;
+    if (!video || !activeSource) return;
     video.currentTime = Math.max(0, Math.min(video.duration || 0, video.currentTime + delta));
     wakeControls();
-  }, [videoRef, wakeControls]);
+  }, [videoRef, wakeControls, activeSource]);
 
   const toggleMute = useCallback(() => {
     const video = videoRef.current;
@@ -423,11 +433,19 @@ export function CustomPlayer({ title, plan, season = 1, episode = 1 }: CustomPla
     };
   }, [customSub]);
 
-  const progress = duration > 0 ? (currentTime / duration) * 100 : 0;
-  const bufferPct = duration > 0 ? (buffered / duration) * 100 : 0;
+  const showSavedPosition = !mediaReady && savedProgress !== null;
+  const displayTime = showSavedPosition ? savedResume : currentTime;
+  const displayDuration = showSavedPosition && savedProgress ? savedProgress.duration : duration;
+  const progress = displayDuration > 0 ? (displayTime / displayDuration) * 100 : 0;
+  const bufferPct = displayDuration > 0 ? (buffered / displayDuration) * 100 : 0;
   const eyebrow = `${title.kind === "movie" ? "MOVIE" : "SERIES"}${title.year > 0 ? ` · ${title.year}` : ""}`;
   const bannerError = allFailed ?? streamError;
   const showBandwidthChip = profile.lowBandwidth || networkMode === "saver";
+  const isResolving = plan === null;
+  const queriedCount = Object.values(providerProgress).filter((item) => item.status === "querying").length;
+  const answeredCount = Object.values(providerProgress).filter(
+    (item) => item.status !== "queued" && item.status !== "querying",
+  ).length;
 
   const subtitleOptions = [
     ...embeddedSubs.map((sub, index) => ({
@@ -458,7 +476,7 @@ export function CustomPlayer({ title, plan, season = 1, episode = 1 }: CustomPla
         onClick={() => { setSettingsOpen(false); setShortcutsOpen(false); togglePlay(); }}
         onDoubleClick={() => void toggleFullscreen()}
         onPlay={() => { setPlaying(true); setMuted(videoRef.current?.muted ?? false); wakeControls(); }}
-        onPause={() => { setPlaying(false); setControlsVisible(true); }}
+        onPause={() => { setPlaying(false); setBuffering(false); setControlsVisible(true); }}
         onVolumeChange={(e) => {
           setMuted(e.currentTarget.muted);
           setVolume(e.currentTarget.volume);
@@ -477,7 +495,14 @@ export function CustomPlayer({ title, plan, season = 1, episode = 1 }: CustomPla
             setBuffered(v.buffered.end(v.buffered.length - 1));
           }
         }}
-        onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
+        onLoadedMetadata={(e) => {
+          const v = e.currentTarget;
+          setDuration(v.duration);
+          if (startPosition > 2 && Number.isFinite(v.duration)) {
+            setCurrentTime(Math.min(startPosition, Math.max(0, v.duration - 1)));
+          }
+          setMediaReady(true);
+        }}
       >
         {embeddedSubs.map((sub, index) => (
           <track
@@ -506,6 +531,50 @@ export function CustomPlayer({ title, plan, season = 1, episode = 1 }: CustomPla
       {bannerError && <div className={styles.errorBanner}>{bannerError}</div>}
       {toast && <div className={styles.toast} role="status">{toast}</div>}
 
+      {isResolving && (
+        <div className={styles.resolvingCard} role="status" aria-live="polite">
+          <div className={styles.resolvingHead}>
+            <span className={styles.resolvingSpinner} aria-hidden />
+            <div>
+              <p className={styles.resolvingTitle}>Finding sources</p>
+              <p className={styles.resolvingHint}>
+                {title.title}
+                {title.year > 0 ? ` · ${title.year}` : ""}
+                {isSeries ? ` · S${String(season).padStart(2, "0")}E${String(episode).padStart(2, "0")}` : ""}
+                {" · "}{resolveElapsed}s
+              </p>
+            </div>
+          </div>
+          {savedResume > 5 && (
+            <p className={styles.resumeBadge}>Continuing from {formatTime(savedResume)}</p>
+          )}
+          <div className={styles.providerGrid}>
+            {PLAYBACK_PROVIDERS.map((provider) => {
+              const state = providerProgress[provider.id];
+              const status = state?.status ?? "queued";
+              return (
+                <div
+                  key={provider.id}
+                  className={`${styles.providerChip} ${styles[`provider_${status}`]}`}
+                  title={state?.error ?? (state?.latencyMs ? `${state.latencyMs} ms` : undefined)}
+                >
+                  <span className={styles.providerDot} aria-hidden />
+                  <span className={styles.providerName}>{provider.label}</span>
+                  <span className={styles.providerState}>{providerStatusText(state)}</span>
+                </div>
+              );
+            })}
+          </div>
+          <p className={styles.resolvingFoot}>
+            {queriedCount > 0
+              ? `Querying ${queriedCount} provider${queriedCount === 1 ? "" : "s"} in parallel…`
+              : answeredCount > 0
+                ? `${answeredCount} answered · merging sources…`
+                : "Starting provider lookups…"}
+          </p>
+        </div>
+      )}
+
       {/* Top chrome */}
       <div className={`${styles.chrome} ${styles.topBar} ${controlsVisible || !playing ? styles.visible : ""}`}>
         <div className={styles.titleBlock}>
@@ -519,8 +588,12 @@ export function CustomPlayer({ title, plan, season = 1, episode = 1 }: CustomPla
         </div>
 
         <div className={styles.topActions}>
-          {plan.mode === "preview" && <span className={styles.statusChip}>HLS preview</span>}
-          {activeSource && (
+          {plan?.mode === "preview" && <span className={styles.statusChip}>HLS preview</span>}
+          {isResolving ? (
+            <span className={`${styles.statusChip} ${styles.resolvingChip}`}>
+              <span className={styles.chipDot} aria-hidden /> Finding sources…
+            </span>
+          ) : activeSource && (
             <button
               type="button"
               className={`${styles.statusChip} ${styles.sourceChip}`}
@@ -591,7 +664,7 @@ export function CustomPlayer({ title, plan, season = 1, episode = 1 }: CustomPla
       )}
 
       {/* Center play trigger while paused */}
-      {!playing && !buffering && (
+      {plan && !playing && !buffering && (
         <button type="button" className={styles.centerPlay} onClick={togglePlay} aria-label="Play">
           <Play size={30} fill="currentColor" aria-hidden />
         </button>
@@ -810,36 +883,36 @@ export function CustomPlayer({ title, plan, season = 1, episode = 1 }: CustomPla
       {/* Bottom timeline + grouped frosted docks */}
       <div className={`${styles.chrome} ${styles.bottomBar} ${controlsVisible || !playing ? styles.visible : ""}`}>
         <div className={styles.timelineRow}>
-          <span className={styles.time}>{formatTime(currentTime)}</span>
+          <span className={styles.time}>{formatTime(displayTime)}</span>
           <div
             className={styles.timelineWrap}
             onMouseMove={(e) => {
               const rect = e.currentTarget.getBoundingClientRect();
               const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-              setHoverTime({ x: e.clientX - rect.left, time: ratio * duration });
+              setHoverTime({ x: e.clientX - rect.left, time: ratio * displayDuration });
             }}
             onMouseLeave={() => setHoverTime(null)}
             onClick={(e) => {
-              if (!videoRef.current || duration <= 0) return;
+              if (!videoRef.current || displayDuration <= 0) return;
               const rect = e.currentTarget.getBoundingClientRect();
               const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-              videoRef.current.currentTime = ratio * duration;
+              videoRef.current.currentTime = ratio * displayDuration;
             }}
           >
-            {hoverTime && duration > 0 && (
+            {hoverTime && displayDuration > 0 && (
               <span className={styles.hoverPill} style={{ left: hoverTime.x }}>
                 {formatTime(hoverTime.time)}
               </span>
             )}
             <div className={styles.track}>
               <span className={styles.buffered} style={{ width: `${bufferPct}%` }} />
-              {duration > 0 && skipSegments.map((seg) => (
+              {displayDuration > 0 && skipSegments.map((seg) => (
                 <span
                   key={`${seg.type}-${seg.startMs}`}
                   className={styles.marker}
                   style={{
-                    left: `${(seg.startMs / 1000 / duration) * 100}%`,
-                    width: `${Math.max(0.6, ((seg.endMs - seg.startMs) / 1000 / duration) * 100)}%`,
+                    left: `${(seg.startMs / 1000 / displayDuration) * 100}%`,
+                    width: `${Math.max(0.6, ((seg.endMs - seg.startMs) / 1000 / displayDuration) * 100)}%`,
                   }}
                 />
               ))}
@@ -847,7 +920,7 @@ export function CustomPlayer({ title, plan, season = 1, episode = 1 }: CustomPla
               <span className={styles.thumb} style={{ left: `${progress}%` }} />
             </div>
           </div>
-          <span className={styles.time}>{formatTime(duration)}</span>
+          <span className={styles.time}>{formatTime(displayDuration)}</span>
         </div>
 
         <div className={styles.dockRow}>
