@@ -12,15 +12,17 @@ import (
 	"github.com/playback/backend/internal/config"
 	"github.com/playback/backend/internal/images"
 	"github.com/playback/backend/internal/model"
+	"github.com/playback/backend/internal/playback"
 	"github.com/playback/backend/internal/tmdb"
 )
 
-// Server bundles HTTP handlers for Playback's images and feed API.
+// Server bundles HTTP handlers for Playback's images, feed, and playback plan API.
 type Server struct {
 	cfg      config.Config
 	resolver *images.Resolver
 	tmdb     *tmdb.Client
 	anilist  *anilist.Client
+	playback *playback.Service
 	seed     []model.MediaTitle
 }
 
@@ -33,6 +35,7 @@ func NewServer(cfg config.Config) *Server {
 		resolver: resolver,
 		tmdb:     tmdbClient,
 		anilist:  anilistClient,
+		playback: playback.NewService(),
 		seed:     catalog.Seed(resolver),
 	}
 }
@@ -50,6 +53,7 @@ func (s *Server) Router() http.Handler {
 		api.Get("/titles", s.handleTitles)
 		api.Get("/titles/{id}", s.handleTitleDetail)
 		api.Get("/people/{id}", s.handlePersonDetail)
+		api.Get("/playback/{id}", s.handlePlaybackPlan)
 		api.Get("/search", s.handleSearch)
 
 		api.Route("/images", func(img chi.Router) {
