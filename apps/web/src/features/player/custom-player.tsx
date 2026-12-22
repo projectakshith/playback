@@ -57,6 +57,7 @@ interface CustomPlayerProps {
   resolveElapsed?: number;
   expectedRuntimeMinutes?: number;
   backHref?: string;
+  onBack?: () => void;
 }
 
 type SettingsPage = "root" | "quality" | "speed" | "sleep" | "audio" | "source" | "network" | "captions" | "torrent";
@@ -152,6 +153,7 @@ export function CustomPlayer({
   resolveElapsed = 0,
   expectedRuntimeMinutes = 0,
   backHref,
+  onBack,
 }: CustomPlayerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -827,7 +829,10 @@ export function CustomPlayer({
   const displayTime = displayDuration > 0 ? Math.min(rawDisplayTime, displayDuration) : rawDisplayTime;
   const progress = displayDuration > 0 ? Math.min(100, (displayTime / displayDuration) * 100) : 0;
   const bufferPct = displayDuration > 0 ? Math.min(100, (buffered / displayDuration) * 100) : 0;
-  const eyebrow = `${title.kind === "movie" ? "MOVIE" : "SERIES"}${title.year > 0 ? ` · ${title.year}` : ""}`;
+  const isLiveSports = title.id.startsWith("sports-") || plan?.mode === "live";
+  const eyebrow = isLiveSports
+    ? "LIVE"
+    : `${title.kind === "movie" ? "MOVIE" : "SERIES"}${title.year > 0 ? ` · ${title.year}` : ""}`;
   const bannerError = allFailed ? null : streamError;
   const showBandwidthChip = profile.lowBandwidth || networkMode === "saver";
   const isResolving = plan === null && sources.length === 0;
@@ -1040,9 +1045,15 @@ export function CustomPlayer({
       {/* Top chrome */}
       <div className={`${styles.chrome} ${styles.topBar} ${controlsVisible || !playing ? styles.visible : ""}`}>
         <div className={styles.titleBlock}>
-          <Link href={backHref ?? `/title/${title.id}`} className={styles.roundIcon} aria-label="Back">
-            <ArrowLeft size={17} strokeWidth={1.8} aria-hidden />
-          </Link>
+          {onBack ? (
+            <button type="button" onClick={onBack} className={styles.roundIcon} aria-label="Back">
+              <ArrowLeft size={17} strokeWidth={1.8} aria-hidden />
+            </button>
+          ) : (
+            <Link href={backHref ?? `/title/${title.id}`} className={styles.roundIcon} aria-label="Back">
+              <ArrowLeft size={17} strokeWidth={1.8} aria-hidden />
+            </Link>
+          )}
           <div className={styles.titleMeta}>
             <span className={styles.eyebrow}>{eyebrow}</span>
             <h1>{title.title}</h1>
