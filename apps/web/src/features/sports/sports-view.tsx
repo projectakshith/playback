@@ -595,13 +595,9 @@ export function SportsView() {
 
   const heroArt = activeHero ? activeHero.background || activeHero.poster : undefined;
   const heroMetaText = activeHero
-    ? [
-        activeHero.tournament,
-        activeHero.country,
-        activeHero.homeTeam && activeHero.awayTeam ? `${activeHero.homeTeam} vs ${activeHero.awayTeam}` : "",
-      ]
-        .filter(Boolean)
-        .join(" · ") || "Live event"
+    ? [activeHero.tournament, activeHero.country].filter(Boolean).join(" · ") ||
+      activeHero.category ||
+      "Live event"
     : "Live events, 24/7 sports channels and today's fixtures";
 
   return (
