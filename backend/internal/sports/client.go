@@ -1,0 +1,347 @@
+// Package sports aggregates live sports fixtures (CDNLiveTV schedule API) and
+// public live sports channels (Famelack dataset).
+package sports
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+)
+
+const (
+	famelackSportsURL = "https://raw.githubusercontent.com/famelack/famelack-data/main/tv/categories/sports.json"
+	cdnLiveTVURL      = "https://api.cdnlivetv.tv/api/v1/events/sports/?user=cdnlivetv&plan=free"
+	userAgent         = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
+
+type Channel struct {
+	ID        string   `json:"id"`
+	Name      string   `json:"name"`
+	Country   string   `json:"country,omitempty"`
+	Languages []string `json:"languages,omitempty"`
+	Streams   []string `json:"streams"`
+}
+
+type Event struct {
+	ID         string `json:"id"`
+	Category   string `json:"category"`
+	Event      string `json:"event"`
+	HomeTeam   string `json:"homeTeam,omitempty"`
+	AwayTeam   string `json:"awayTeam,omitempty"`
+	HomeLogo   string `json:"homeLogo,omitempty"`
+	AwayLogo   string `json:"awayLogo,omitempty"`
+	Time       string `json:"time,omitempty"`
+	Tournament string `json:"tournament,omitempty"`
+	Country    string `json:"country,omitempty"`
+	Status     string `json:"status,omitempty"`
+}
+
+type CategoryCount struct {
+	Name  string `json:"name"`
+	Count int    `json:"count"`
+}
+
+type Snapshot struct {
+	Events     []Event         `json:"events"`
+	Categories []CategoryCount `json:"categories,omitempty"`
+	Channels   []Channel       `json:"channels"`
+	UpdatedAt  time.Time       `json:"updatedAt"`
+	Warnings   []string        `json:"warnings,omitempty"`
+}
+
+type Client struct {
+	http *http.Client
+	ttl  time.Duration
+
+	mu         sync.Mutex
+	cached     Snapshot
+	expiresAt  time.Time
+	lastEvents []Event
+	lastCats   []CategoryCount
+}
+
+func NewClient() *Client {
+	return &Client{
+		http: &http.Client{Timeout: 15 * time.Second},
+		ttl:  3 * time.Minute,
+	}
+}
+
+func (c *Client) Snapshot(ctx context.Context, bypassCache bool) (Snapshot, error) {
+	c.mu.Lock()
+	if !bypassCache && len(c.cached.Channels) > 0 && time.Now().Before(c.expiresAt) {
+		out := c.cached
+		c.mu.Unlock()
+		return out, nil
+	}
+	c.mu.Unlock()
+
+	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
+	defer cancel()
+
+	var (
+		channels    []Channel
+		events      []Event
+		cats        []CategoryCount
+		eventsErr   error
+		channelsErr error
+		warnings    []string
+		wg          sync.WaitGroup
+	)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		channels, channelsErr = c.fetchChannels(ctx)
+	}()
+	go func() {
+		defer wg.Done()
+		events, cats, eventsErr = c.fetchEvents(ctx)
+	}()
+	wg.Wait()
+
+	if channelsErr != nil {
+		warnings = append(warnings, "channels: "+channelsErr.Error())
+	}
+	if eventsErr != nil {
+		// Keep serving the last successful fixtures when the schedule API
+		// resets the connection transiently.
+		c.mu.Lock()
+		staleEvents, staleCats := c.lastEvents, c.lastCats
+		c.mu.Unlock()
+		if len(staleEvents) > 0 {
+			events, cats = staleEvents, staleCats
+			warnings = append(warnings, "events: using cached schedule")
+		} else {
+			warnings = append(warnings, "events: "+eventsErr.Error())
+		}
+	} else {
+		c.mu.Lock()
+		c.lastEvents, c.lastCats = events, cats
+		c.mu.Unlock()
+	}
+	if channelsErr != nil && eventsErr != nil && len(events) == 0 {
+		return Snapshot{}, fmt.Errorf("sports feeds unavailable: %v; %v", channelsErr, eventsErr)
+	}
+
+	snap := Snapshot{
+		Events:     events,
+		Categories: cats,
+		Channels:   channels,
+		UpdatedAt:  time.Now().UTC(),
+		Warnings:   warnings,
+	}
+	if snap.Events == nil {
+		snap.Events = []Event{}
+	}
+	if snap.Channels == nil {
+		snap.Channels = []Channel{}
+	}
+
+	c.mu.Lock()
+	c.cached = snap
+	c.expiresAt = time.Now().Add(c.ttl)
+	c.mu.Unlock()
+	return snap, nil
+}
+
+func (c *Client) fetchChannels(ctx context.Context) ([]Channel, error) {
+	body, err := c.get(ctx, famelackSportsURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	var raw []struct {
+		NanoID    string   `json:"nanoid"`
+		Name      string   `json:"name"`
+		Country   string   `json:"country"`
+		Languages []string `json:"languages"`
+		Sources   struct {
+			Streams []string `json:"streams"`
+		} `json:"sources"`
+	}
+	if err := json.Unmarshal(body, &raw); err != nil {
+		return nil, fmt.Errorf("decode famelack: %w", err)
+	}
+	out := make([]Channel, 0, len(raw))
+	for _, item := range raw {
+		streams := make([]string, 0, len(item.Sources.Streams))
+		for _, stream := range item.Sources.Streams {
+			if s := strings.TrimSpace(stream); s != "" {
+				streams = append(streams, s)
+			}
+		}
+		if item.Name == "" || len(streams) == 0 {
+			continue
+		}
+		id := item.NanoID
+		if id == "" {
+			id = strings.ToLower(strings.ReplaceAll(item.Name, " ", "-"))
+		}
+		out = append(out, Channel{
+			ID:        id,
+			Name:      item.Name,
+			Country:   item.Country,
+			Languages: item.Languages,
+			Streams:   streams,
+		})
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name)
+	})
+	return out, nil
+}
+
+func (c *Client) fetchEvents(ctx context.Context) ([]Event, []CategoryCount, error) {
+	headers := map[string]string{
+		"Origin":  "https://cdnlivetv.tv",
+		"Referer": "https://cdnlivetv.tv/",
+	}
+	body, err := c.getWithRetry(ctx, cdnLiveTVURL, headers, 3)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	type cdnEvent struct {
+		GameID      string `json:"gameID"`
+		Event       string `json:"event"`
+		HomeTeam    string `json:"homeTeam"`
+		AwayTeam    string `json:"awayTeam"`
+		HomeTeamIMG string `json:"homeTeamIMG"`
+		AwayTeamIMG string `json:"awayTeamIMG"`
+		Time        string `json:"time"`
+		Tournament  string `json:"tournament"`
+		Country     string `json:"country"`
+		Status      string `json:"status"`
+	}
+
+	// The payload nests category arrays alongside numeric metadata fields such
+	// as total_events_soccer; decode dynamically and keep only array values.
+	var top map[string]json.RawMessage
+	if err := json.Unmarshal(body, &top); err != nil {
+		return nil, nil, fmt.Errorf("decode cdnlivetv: %w", err)
+	}
+
+	type categoryRows struct {
+		name string
+		rows []cdnEvent
+	}
+	categories := make([]categoryRows, 0)
+
+	for _, rawTop := range top {
+		var inner map[string]json.RawMessage
+		if err := json.Unmarshal(rawTop, &inner); err != nil {
+			continue
+		}
+		for name, rawValue := range inner {
+			var rows []cdnEvent
+			if err := json.Unmarshal(rawValue, &rows); err != nil || len(rows) == 0 {
+				continue
+			}
+			categories = append(categories, categoryRows{name: name, rows: rows})
+		}
+	}
+	sort.Slice(categories, func(i, j int) bool { return categories[i].name < categories[j].name })
+
+	events := make([]Event, 0)
+	cats := make([]CategoryCount, 0)
+	for _, category := range categories {
+		count := 0
+		for i, row := range category.rows {
+			if strings.EqualFold(strings.TrimSpace(row.Status), "CANC") {
+				continue
+			}
+			title := strings.TrimSpace(row.Event)
+			if title == "" && (row.HomeTeam != "" || row.AwayTeam != "") {
+				title = strings.TrimSpace(row.HomeTeam + " vs " + row.AwayTeam)
+			}
+			if title == "" {
+				title = row.Tournament
+			}
+			if title == "" {
+				continue
+			}
+			id := row.GameID
+			if id == "" {
+				id = fmt.Sprintf("%s-%d", strings.ToLower(category.name), i)
+			}
+			events = append(events, Event{
+				ID:         id,
+				Category:   category.name,
+				Event:      title,
+				HomeTeam:   row.HomeTeam,
+				AwayTeam:   row.AwayTeam,
+				HomeLogo:   row.HomeTeamIMG,
+				AwayLogo:   row.AwayTeamIMG,
+				Time:       row.Time,
+				Tournament: row.Tournament,
+				Country:    row.Country,
+				Status:     row.Status,
+			})
+			count++
+		}
+		if count > 0 {
+			cats = append(cats, CategoryCount{Name: category.name, Count: count})
+		}
+	}
+
+	// Live fixtures first, then upcoming; stable within each status.
+	sort.SliceStable(events, func(i, j int) bool {
+		li := strings.EqualFold(events[i].Status, "live")
+		lj := strings.EqualFold(events[j].Status, "live")
+		if li != lj {
+			return li
+		}
+		return false
+	})
+	sort.SliceStable(cats, func(i, j int) bool { return cats[i].Name < cats[j].Name })
+	return events, cats, nil
+}
+
+func (c *Client) getWithRetry(ctx context.Context, rawURL string, headers map[string]string, attempts int) ([]byte, error) {
+	var lastErr error
+	for attempt := 0; attempt < attempts; attempt++ {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(350 * time.Millisecond):
+			}
+		}
+		body, err := c.get(ctx, rawURL, headers)
+		if err == nil {
+			return body, nil
+		}
+		lastErr = err
+	}
+	return nil, lastErr
+}
+
+func (c *Client) get(ctx context.Context, rawURL string, headers map[string]string) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", userAgent)
+	req.Header.Set("Accept", "application/json, text/plain, */*")
+	for key, value := range headers {
+		req.Header.Set(key, value)
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("upstream HTTP %d", resp.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	if err != nil {
+		return nil, err
+	}
+	return body, nil
+}

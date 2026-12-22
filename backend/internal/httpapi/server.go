@@ -14,6 +14,7 @@ import (
 	"github.com/playback/backend/internal/model"
 	"github.com/playback/backend/internal/playback"
 	"github.com/playback/backend/internal/providers"
+	"github.com/playback/backend/internal/sports"
 	"github.com/playback/backend/internal/streamproxy"
 	"github.com/playback/backend/internal/tmdb"
 )
@@ -30,6 +31,7 @@ type Server struct {
 	anilist     *anilist.Client
 	playback    *playback.Service
 	streamProxy *streamproxy.Proxy
+	sports      *sports.Client
 	seed        []model.MediaTitle
 }
 
@@ -41,6 +43,7 @@ func NewServer(cfg config.Config) *Server {
 	// Provider priority: verified multi-source/4K providers first, then
 	// single-source providers, then session-gated ones that fail gracefully.
 	playbackService := playback.NewService(
+		providers.NewAniLight(),
 		providers.NewCyneva(),
 		providers.NewPunkflix(),
 		providers.NewPlayAPI(),
@@ -60,6 +63,7 @@ func NewServer(cfg config.Config) *Server {
 		anilist:     anilistClient,
 		playback:    playbackService,
 		streamProxy: streamproxy.New(cfg.PublicBaseURL),
+		sports:      sports.NewClient(),
 		seed:        catalog.Seed(resolver),
 	}
 }
@@ -72,9 +76,11 @@ func (s *Server) Router() http.Handler {
 
 	r.Route("/api", func(api chi.Router) {
 		api.Get("/app/home", s.handleHome)
+		api.Get("/sports", s.handleSports)
 		api.Get("/feed", s.handleFeed)
 		api.Get("/anime", s.handleAnime)
 		api.Get("/titles", s.handleTitles)
+		api.Get("/titles/{id}/seasons/{season}", s.handleTitleSeason)
 		api.Get("/titles/{id}", s.handleTitleDetail)
 		api.Get("/people/{id}", s.handlePersonDetail)
 		api.Get("/playback/providers", s.handlePlaybackProviders)
