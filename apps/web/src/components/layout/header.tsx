@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { Bookmark, Clapperboard, Search, Sparkles, Trophy, Tv } from "lucide-react";
+import { Bookmark, Clapperboard, Flame, Search, Trophy, Tv } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Brand } from "@/components/ui/brand";
@@ -11,7 +11,7 @@ import styles from "./header.module.css";
 const navigation = [
   { href: "/movies", label: "Movies", icon: Clapperboard },
   { href: "/shows", label: "TV Shows", icon: Tv },
-  { href: "/anime", label: "Anime", icon: Sparkles },
+  { href: "/anime", label: "Anime", icon: Flame },
   { href: "/sports", label: "Sports", icon: Trophy },
 ];
 
