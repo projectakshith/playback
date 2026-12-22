@@ -143,10 +143,9 @@ export function useHlsPlayer(source: StreamSource | undefined, options: UseHlsPl
     video.addEventListener("loadedmetadata", applyStartPosition);
 
     const tryAutoplay = () => {
-      void video.play().catch(() => {
-        video.muted = true;
-        void video.play().catch(() => {});
-      });
+      // Never force mute. If the browser blocks unmuted autoplay, stay paused
+      // and let the user press play with a real user gesture.
+      void video.play().catch(() => {});
     };
 
     if (sourceType === "hls" && Hls.isSupported()) {
