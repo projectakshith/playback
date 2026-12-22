@@ -5,7 +5,7 @@
   min-height: max(680px, 88svh);
   display: flex;
   flex-direction: column;
-  background: #0c0d11;
+  background: var(--background);
 }
 
 .backdrop {
@@ -13,7 +13,7 @@
   inset: 0;
   z-index: -2;
   overflow: hidden;
-  background: #0c0d11;
+  background: var(--background);
 }
 
 .backdropCursor {
@@ -59,9 +59,9 @@
   inset: 0;
   z-index: -1;
   background:
-    linear-gradient(180deg, #0c0d1199 0%, #0c0d1128 14%, transparent 28%),
-    radial-gradient(ellipse 68% 76% at 10% 72%, #0c0d11e0 0%, #0c0d118c 44%, transparent 78%),
-    linear-gradient(0deg, #0c0d11 0%, #0c0d11eb 8%, #0c0d1188 26%, transparent 56%);
+    linear-gradient(180deg, #08090da6 0%, #08090d28 14%, transparent 28%),
+    radial-gradient(ellipse 68% 76% at 10% 72%, #08090de0 0%, #08090d8c 44%, transparent 78%),
+    linear-gradient(0deg, #08090d 0%, #08090deb 10%, #08090d88 28%, transparent 56%);
 }
 
 .inner {

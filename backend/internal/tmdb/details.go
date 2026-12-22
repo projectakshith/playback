@@ -157,7 +157,7 @@ func (c *Client) FetchTitleDetail(ctx context.Context, kind string, tmdbID int) 
 		return nil, err
 	}
 
-	result := c.mapTitleDetail(kind, raw)
+	result := c.mapTitleDetail(ctx, kind, raw)
 
 	c.mu.Lock()
 	c.detailCache[cacheKey] = cachedDetail{data: result, expiresAt: time.Now().Add(detailTTL)}
@@ -166,7 +166,7 @@ func (c *Client) FetchTitleDetail(ctx context.Context, kind string, tmdbID int) 
 	return result, nil
 }
 
-func (c *Client) mapTitleDetail(kind string, raw rawTitleDetail) *model.TitleDetailResponse {
+func (c *Client) mapTitleDetail(ctx context.Context, kind string, raw rawTitleDetail) *model.TitleDetailResponse {
 	titleText := strings.TrimSpace(raw.Title)
 	if titleText == "" {
 		titleText = strings.TrimSpace(raw.Name)
@@ -284,13 +284,115 @@ func (c *Client) mapTitleDetail(kind string, raw rawTitleDetail) *model.TitleDet
 		},
 	}
 
-	related := c.mapRecommendations(kind, raw.Recommendations.Results, 8)
+	related := c.pickSmartRelated(ctx, kind, raw, 8)
 	return &model.TitleDetailResponse{
 		Title:   title,
 		Details: details,
 		Related: related,
 		Source:  "tmdb",
 	}
+}
+
+// pickSmartRelated keeps non-English titles matched to their original language (e.g. Malayalam -> Malayalam)
+// by prioritizing same-language TMDB recommendations and filling with language + genre discovery.
+func (c *Client) pickSmartRelated(ctx context.Context, kind string, raw rawTitleDetail, limit int) []model.MediaTitle {
+	lang := strings.ToLower(strings.TrimSpace(raw.OriginalLanguage))
+	if lang == "" || lang == "en" {
+		return c.mapRecommendations(kind, raw.Recommendations.Results, limit)
+	}
+
+	seen := map[int]bool{raw.ID: true}
+	sameLang := make([]listItem, 0, limit)
+	for _, item := range raw.Recommendations.Results {
+		if seen[item.ID] {
+			continue
+		}
+		if strings.ToLower(strings.TrimSpace(item.OriginalLanguage)) == lang {
+			seen[item.ID] = true
+			sameLang = append(sameLang, item)
+		}
+	}
+
+	if len(sameLang) < limit {
+		genreIDs := make([]string, 0, 2)
+		for _, g := range raw.Genres {
+			if g.ID > 0 {
+				genreIDs = append(genreIDs, strconv.Itoa(g.ID))
+				if len(genreIDs) == 2 {
+					break
+				}
+			}
+		}
+
+		if len(genreIDs) > 0 {
+			q := url.Values{
+				"language":               {"en-US"},
+				"with_original_language": {lang},
+				"with_genres":            {strings.Join(genreIDs, "|")},
+				"sort_by":                {"popularity.desc"},
+				"vote_count.gte":         {"5"},
+			}
+			for _, item := range c.fetchDiscoverRaw(ctx, kind, q) {
+				if seen[item.ID] || item.PosterPath == "" || item.BackdropPath == "" {
+					continue
+				}
+				seen[item.ID] = true
+				sameLang = append(sameLang, item)
+				if len(sameLang) >= limit {
+					break
+				}
+			}
+		}
+
+		if len(sameLang) < limit {
+			q := url.Values{
+				"language":               {"en-US"},
+				"with_original_language": {lang},
+				"sort_by":                {"popularity.desc"},
+				"vote_count.gte":         {"5"},
+			}
+			for _, item := range c.fetchDiscoverRaw(ctx, kind, q) {
+				if seen[item.ID] || item.PosterPath == "" || item.BackdropPath == "" {
+					continue
+				}
+				seen[item.ID] = true
+				sameLang = append(sameLang, item)
+				if len(sameLang) >= limit {
+					break
+				}
+			}
+		}
+	}
+
+	// Only fall back to cross-language TMDB recs if still short.
+	if len(sameLang) < limit {
+		for _, item := range raw.Recommendations.Results {
+			if seen[item.ID] {
+				continue
+			}
+			seen[item.ID] = true
+			sameLang = append(sameLang, item)
+			if len(sameLang) >= limit {
+				break
+			}
+		}
+	}
+
+	return c.mapRecommendations(kind, sameLang, limit)
+}
+
+func (c *Client) fetchDiscoverRaw(ctx context.Context, kind string, params url.Values) []listItem {
+	resp, err := c.doGET(ctx, fmt.Sprintf("/discover/%s", kind), params)
+	if err != nil {
+		return nil
+	}
+	defer resp.Body.Close()
+
+	var payload listResponse
+	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
+		return nil
+	}
+	return payload.Results
 }
 
 func pickCertification(kind string, raw rawTitleDetail) string {
