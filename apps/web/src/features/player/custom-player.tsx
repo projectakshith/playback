@@ -145,6 +145,7 @@ export function CustomPlayer({
   const [dragActive, setDragActive] = useState(false);
   const [customSub, setCustomSub] = useState<SubtitleTrack | null>(null);
   const [selectedSubtitleId, setSelectedSubtitleId] = useState("off");
+  const [subtitlePref, setSubtitlePref] = useState<{ language?: string; label?: string } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [allFailed, setAllFailed] = useState<string | null>(null);
 
@@ -153,7 +154,23 @@ export function CustomPlayer({
     (selectedSubtitleId === "custom"
       ? Boolean(customSub)
       : embeddedSubs.some((sub) => `embedded:${sub.id}` === selectedSubtitleId));
-  const effectiveSubtitleId = subtitleStillAvailable ? selectedSubtitleId : "off";
+  // When switching sources (or Sub/Dub variants) keep the same subtitle language
+  // selected by matching the stored language/label preference on the new source.
+  const remappedSubtitleId = useMemo(() => {
+    if (subtitleStillAvailable || !subtitlePref) return null;
+    const lang = subtitlePref.language?.toLowerCase();
+    if (lang) {
+      const byLang = embeddedSubs.find((sub) => (sub.language || "").toLowerCase() === lang);
+      if (byLang) return `embedded:${byLang.id}`;
+    }
+    const label = subtitlePref.label?.toLowerCase();
+    if (label) {
+      const byLabel = embeddedSubs.find((sub) => (sub.label || "").toLowerCase() === label);
+      if (byLabel) return `embedded:${byLabel.id}`;
+    }
+    return null;
+  }, [subtitleStillAvailable, subtitlePref, embeddedSubs]);
+  const effectiveSubtitleId = subtitleStillAvailable ? selectedSubtitleId : (remappedSubtitleId ?? "off");
   const captionsOn = effectiveSubtitleId !== "off";
 
   const showToast = useCallback((message: string) => {
@@ -197,8 +214,14 @@ export function CustomPlayer({
 
   const chooseSubtitle = useCallback((id: string) => {
     setSelectedSubtitleId(id);
+    if (id.startsWith("embedded:")) {
+      const picked = embeddedSubs.find((sub) => `embedded:${sub.id}` === id);
+      setSubtitlePref(picked ? { language: picked.language, label: picked.label } : null);
+    } else {
+      setSubtitlePref(null);
+    }
     if (id !== "off") lastSubtitleIdRef.current = id;
-  }, []);
+  }, [embeddedSubs]);
 
   const toggleCaptions = useCallback(() => {
     if (effectiveSubtitleId !== "off") {
@@ -567,60 +590,44 @@ export function CustomPlayer({
       {isResolving && (
         <div className={styles.resolvingOverlay}>
           <div className={styles.resolvingCenter} role="status" aria-live="polite">
-            <p className={styles.resolvingTitle}>{title.title}</p>
-            <p className={styles.resolvingHint}>
-              {[
-                title.year > 0 ? String(title.year) : "",
-                isSeries ? `S${String(season).padStart(2, "0")}E${String(episode).padStart(2, "0")}` : "",
-                savedResume > 5 ? `Resuming at ${formatTime(savedResume)}` : "",
-              ].filter(Boolean).join(" · ") || "Preparing playback"}
-            </p>
-            <div className={styles.resolvingTrack} aria-hidden>
-              <span style={{ width: `${Math.max(8, (answeredCount / Math.max(1, activeProviderCount)) * 100)}%` }} />
+            <div className={styles.resolvingHead}>
+              <p className={styles.resolvingTitle}>{title.title}</p>
+              <span className={styles.resolvingMeta}>
+                {[
+                  title.year > 0 ? String(title.year) : "",
+                  isSeries ? `S${String(season).padStart(2, "0")}E${String(episode).padStart(2, "0")}` : "",
+                  `${resolveElapsed}s`,
+                ].filter(Boolean).join(" · ")}
+              </span>
             </div>
-            <p className={styles.resolvingFoot}>
-              {foundSourcesCount > 0
-                ? `${foundSourcesCount} stream${foundSourcesCount === 1 ? "" : "s"} found · ${resolveElapsed}s`
-                : `Finding streams · ${resolveElapsed}s`}
-            </p>
 
-            {activeProviders.length > 0 && (
-              <div
-                className={`${styles.streamLedger} ${activeProviders.length <= 2 ? styles.streamLedgerSingle : ""}`}
-                aria-label="Stream providers"
-              >
+            <div className={styles.resolvingTrack} aria-hidden>
+              <span style={{ width: `${Math.max(6, (answeredCount / Math.max(1, activeProviderCount)) * 100)}%` }} />
+            </div>
+
+            <div className={styles.resolvingFooter}>
+              <div className={styles.sourceInline} aria-label="Stream providers">
                 {activeProviders.map((provider) => {
                   const state = providerProgress[provider.id];
                   const status = state?.status ?? "queued";
-                  const latency = state?.latencyMs ? ` · ${state.latencyMs}ms` : "";
-                  const statusLabel =
-                    status === "ok"
-                      ? `${state?.sources ?? 0} ready${latency}`
-                      : status === "querying"
-                        ? "Checking"
-                        : status === "empty"
-                          ? "None"
-                          : status === "error"
-                            ? "Failed"
-                            : status === "skipped"
-                              ? "Cooling"
-                              : "Queued";
+                  const count = status === "ok" ? (state?.sources ?? 0) : 0;
                   return (
-                    <div
+                    <span
                       key={provider.id}
-                      className={`${styles.ledgerRow} ${styles[`ledger_${status}`]}`}
-                      title={state?.error}
+                      className={`${styles.sourceItem} ${styles[`source_${status}`]}`}
+                      title={state?.error ?? status}
                     >
-                      <span className={styles.ledgerName}>
-                        <span className={styles.ledgerDot} aria-hidden />
-                        {provider.label}
-                      </span>
-                      <span className={styles.ledgerStatus}>{statusLabel}</span>
-                    </div>
+                      <span>{provider.label}</span>
+                      {count > 0 && <sup>{count}</sup>}
+                    </span>
                   );
                 })}
               </div>
-            )}
+              <span className={styles.resolvingCount}>
+                {foundSourcesCount > 0 ? `${foundSourcesCount} ready` : "Searching"}
+                {savedResume > 5 ? ` · from ${formatTime(savedResume)}` : ""}
+              </span>
+            </div>
           </div>
         </div>
       )}
