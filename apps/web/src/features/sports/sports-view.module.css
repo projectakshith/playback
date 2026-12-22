@@ -945,3 +945,143 @@
   transform: scale(1.04);
   pointer-events: none;
 }
+
+/* ---------- Rich artwork pass ---------- */
+
+.hero {
+  min-height: 500px;
+  display: flex;
+  align-items: flex-end;
+}
+
+.heroBackdrop {
+  opacity: .78;
+  filter: saturate(1.14) contrast(1.02);
+  transform: scale(1.03);
+}
+
+.heroGlow {
+  z-index: 0;
+  background:
+    linear-gradient(90deg, #08090f 0%, #08090fee 30%, #08090f99 56%, #08090f1f 86%, #08090f47 100%),
+    linear-gradient(0deg, #08090f 0%, #08090fbd 17%, transparent 50%),
+    linear-gradient(180deg, #08090fb8 0%, transparent 26%);
+}
+
+.heroInner {
+  z-index: 1;
+  padding: 54px var(--gutter) 48px;
+  gap: 22px;
+}
+
+.heroStage {
+  min-height: 220px;
+}
+
+.heroCopy h1 {
+  text-shadow: 0 8px 34px #000000b8;
+}
+
+.heroMatchup {
+  padding: 20px 26px;
+  border-radius: 22px;
+  background: #0b0c10a6;
+  border: 1px solid #ffffff14;
+  backdrop-filter: blur(18px);
+  box-shadow: 0 24px 54px #00000066, inset 0 1px 0 #ffffff14;
+}
+
+/* Match cards with event artwork */
+.matchTileArt {
+  padding: 12px 14px;
+  background: #10131c;
+}
+
+.matchArt {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform .5s var(--motion-ease);
+}
+
+.matchCard:hover:not(:disabled) .matchArt {
+  transform: scale(1.045);
+}
+
+.matchShade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, #06080e8c 0%, transparent 30%, transparent 62%, #06080ebf 100%);
+}
+
+.matchTileArt .matchTop {
+  position: relative;
+  z-index: 2;
+}
+
+.matchTileArt .matchCat,
+.matchTileArt .matchStatus {
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: #080b12b8;
+  backdrop-filter: blur(10px);
+  color: #fff;
+  box-shadow: inset 0 0 0 1px #ffffff1c;
+}
+
+.matchTileArt .matchLive {
+  color: #fff;
+}
+
+.matchTileArt .matchPlay {
+  z-index: 3;
+  background: #06080e66;
+  backdrop-filter: blur(2px);
+}
+
+/* Channel tiles: designed network banners when available */
+.channelBanner {
+  object-fit: cover;
+}
+
+.channelShade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, transparent 58%, #06080ec7 100%);
+}
+
+.channelLiveBadge {
+  position: absolute;
+  top: 9px;
+  left: 9px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: #070a11bd;
+  backdrop-filter: blur(8px);
+  box-shadow: inset 0 0 0 1px #ffffff1a;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: .08em;
+}
+
+.channelMonogram {
+  background: linear-gradient(145deg, #1b2233, #0e1119);
+  width: 76px;
+  height: 76px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px #ffffff1a;
+  color: #fff;
+  font-size: 22px;
+}

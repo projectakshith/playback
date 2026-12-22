@@ -232,8 +232,11 @@ function ChannelCard({
   onOpen: () => void;
 }) {
   const [failed, setFailed] = useState(false);
+  const rawPoster = channel.poster?.trim();
+  const isBanner = Boolean(rawPoster && /nuviosports\.xyz\/img\?/.test(rawPoster));
   const logoSrc = useMemo(() => extractChannelLogo(channel.poster), [channel.poster]);
-  const showLogo = Boolean(logoSrc) && !failed;
+  const artSrc = isBanner ? rawPoster : logoSrc;
+  const showArt = Boolean(artSrc) && !failed;
   const meta = opening
     ? "Connecting…"
     : [
@@ -250,15 +253,15 @@ function ChannelCard({
       onClick={onOpen}
     >
       <span className={styles.channelTile}>
-        {showLogo && logoSrc ? (
+        {showArt && artSrc ? (
           <Image
-            src={logoSrc}
+            src={artSrc}
             alt=""
             fill
             unoptimized
             loading="lazy"
-            sizes="196px"
-            className={styles.channelLogo}
+            sizes="240px"
+            className={isBanner ? styles.channelBanner : styles.channelLogo}
             onError={() => setFailed(true)}
           />
         ) : (
@@ -266,8 +269,13 @@ function ChannelCard({
             {teamInitials(channel.name) || "TV"}
           </span>
         )}
+        {isBanner && <span className={styles.channelShade} aria-hidden />}
+        <span className={styles.channelLiveBadge}>
+          <span className={styles.liveDot} aria-hidden />
+          LIVE
+        </span>
         <span className={styles.tilePlay} aria-hidden>
-          {opening ? <span className={styles.spinner} /> : <Play size={15} fill="currentColor" />}
+          {opening ? <span className={styles.spinner} /> : <Play size={17} fill="currentColor" />}
         </span>
       </span>
       <span className={styles.cardMeta}>
@@ -290,6 +298,9 @@ function MatchCard({
   onOpen: () => void;
 }) {
   const meta = useMemo(() => parseEventMeta(event), [event]);
+  const [artFailed, setArtFailed] = useState(false);
+  const rawArt = (event.background || event.poster || "").trim();
+  const art = rawArt && !artFailed ? rawArt : "";
   const isLive = (event.status ?? "").toLowerCase() === "live";
   const hasMatchup = Boolean(meta.homeTeam && meta.awayTeam);
   const subText = opening
@@ -304,7 +315,17 @@ function MatchCard({
       aria-busy={opening || undefined}
       onClick={onOpen}
     >
-      <span className={styles.matchTile}>
+      <span className={`${styles.matchTile} ${art ? styles.matchTileArt : ""}`}>
+        {art && (
+          <img
+            src={art}
+            alt=""
+            loading="lazy"
+            className={styles.matchArt}
+            onError={() => setArtFailed(true)}
+          />
+        )}
+        {art && <span className={styles.matchShade} aria-hidden />}
         <span className={styles.matchTop}>
           <span className={styles.matchCat}>{event.category || "Sports"}</span>
           <span className={`${styles.matchStatus} ${isLive ? styles.matchLive : ""}`}>
@@ -313,7 +334,7 @@ function MatchCard({
           </span>
         </span>
 
-        {hasMatchup ? (
+        {!art && (hasMatchup ? (
           <span className={styles.matchCrests}>
             <span className={styles.matchSide}>
               <CrestImage src={meta.homeBadge} size={42} fallbackText={teamInitials(meta.homeTeam)} />
@@ -325,10 +346,10 @@ function MatchCard({
           </span>
         ) : (
           <span className={styles.matchHeadline}>{event.event}</span>
-        )}
+        ))}
 
         <span className={styles.matchPlay} aria-hidden>
-          {opening ? <span className={styles.spinner} /> : <Play size={16} fill="currentColor" />}
+          {opening ? <span className={styles.spinner} /> : <Play size={22} fill="currentColor" />}
         </span>
       </span>
 
