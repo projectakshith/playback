@@ -1,0 +1,136 @@
+.section {
+  margin-bottom: 58px;
+  scroll-margin-top: 90px;
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin-bottom: 22px;
+}
+
+.titleRow {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.titleRow h2 {
+  margin: 0;
+  font-size: clamp(19px, 1.8vw, 24px);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+}
+
+.rule {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, #ffffff1a, transparent);
+}
+
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 2px 0;
+}
+
+.tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 18px;
+  border: 0;
+  border-radius: 999px;
+  background: #ffffff0a;
+  color: #d4d4d8bf;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background .25s var(--motion-ease), color .25s var(--motion-ease), transform .25s var(--motion-ease);
+}
+
+.tab:has(img) {
+  padding-left: 8px;
+}
+
+.tab img {
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.tab:hover {
+  background: #ffffff18;
+  color: #fff;
+}
+
+.tab[aria-selected="true"] {
+  background: #f5f3ef;
+  color: #0c0d11;
+}
+
+.track {
+  display: grid;
+  grid-auto-flow: column;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+  padding: 8px 2px 14px;
+  margin: -8px -2px -14px;
+  gap: 18px;
+  animation: shelf-enter .48s var(--motion-ease) both;
+}
+
+.track::-webkit-scrollbar {
+  display: none;
+}
+
+.track > * {
+  scroll-snap-align: start;
+}
+
+.landscape {
+  grid-auto-columns: minmax(290px, 340px);
+}
+
+.poster {
+  grid-auto-columns: minmax(175px, 205px);
+}
+
+@keyframes shelf-enter {
+  from {
+    opacity: 0.2;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (max-width: 700px) {
+  .section {
+    margin-bottom: 42px;
+  }
+
+  .track {
+    padding: 6px var(--gutter) 12px;
+    margin: -6px calc(-1 * var(--gutter)) -12px;
+  }
+
+  .landscape {
+    grid-auto-columns: 76%;
+  }
+
+  .poster {
+    grid-auto-columns: 42%;
+  }
+}
