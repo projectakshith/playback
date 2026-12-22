@@ -25,13 +25,18 @@ import {
 import type { MediaTitle } from "@/features/catalog/types";
 import type { PlaybackPlan, SubtitleTrack } from "./types";
 import { srtToVttBlobUrl, useHlsPlayer } from "./use-hls-player";
-import { saveWatchProgress } from "./continue-watching-store";
+import { NETWORK_MODE_OPTIONS, useNetworkMode } from "./bandwidth";
+import { getWatchProgress, saveWatchProgress } from "./continue-watching-store";
 import styles from "./custom-player.module.css";
 
 interface CustomPlayerProps {
   title: MediaTitle;
   plan: PlaybackPlan;
+  season?: number;
+  episode?: number;
 }
+
+type SettingsPage = "root" | "quality" | "speed" | "sleep" | "audio" | "source" | "network" | "captions";
 
 const speeds = [0.5, 0.75, 1, 1.25, 1.5, 2];
 const sleepOptions = [
@@ -62,25 +67,48 @@ function formatTime(seconds: number): string {
   return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
 }
 
-export function CustomPlayer({ title, plan }: CustomPlayerProps) {
+export function CustomPlayer({ title, plan, season = 1, episode = 1 }: CustomPlayerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const hideTimer = useRef<number | null>(null);
   const sleepTimer = useRef<number | null>(null);
+  const toastTimer = useRef<number | null>(null);
+  const isSeries = title.kind === "series" || title.id.startsWith("tv-");
+  const episodeKey = isSeries ? `s${season}e${episode}` : "";
+  const progressId = title.id;
+  const [resumeAt, setResumeAt] = useState(() => {
+    if (typeof window === "undefined") return 0;
+    const saved = getWatchProgress(progressId, episodeKey);
+    return saved && saved.currentTime > 5 ? saved.currentTime : 0;
+  });
+  const failedIdsRef = useRef<Set<string>>(new Set());
+  const lastSubtitleIdRef = useRef("off");
+  const handleSourceFailedRef = useRef<(reason: string) => void>(() => {});
 
+  const { mode: networkMode, setMode: setNetworkMode, profile } = useNetworkMode();
+
+  const sources = useMemo(() => plan.sources ?? [], [plan.sources]);
+  const skipSegments = useMemo(() => plan.skipSegments ?? [], [plan.skipSegments]);
   const [sourceIndex, setSourceIndex] = useState(0);
-  const activeSource = plan.sources[sourceIndex];
+  const activeSource = sources[sourceIndex];
+  const embeddedSubs = useMemo<SubtitleTrack[]>(() => activeSource?.subtitles ?? [], [activeSource]);
 
   const {
     videoRef,
     qualities,
     activeQuality,
+    currentHeight,
+    currentBitrateKbps,
     setQuality,
     audioTracks,
     activeAudio,
     setAudioTrack,
     streamError,
-  } = useHlsPlayer(activeSource);
+  } = useHlsPlayer(activeSource, {
+    networkMode,
+    startPosition: resumeAt,
+    onSourceFailed: (reason) => handleSourceFailedRef.current(reason),
+  });
 
   const [playing, setPlaying] = useState(false);
   const [buffering, setBuffering] = useState(false);
@@ -95,22 +123,128 @@ export function CustomPlayer({ title, plan }: CustomPlayerProps) {
   const [fullscreen, setFullscreen] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsPage, setSettingsPage] = useState<"root" | "quality" | "speed" | "sleep" | "audio" | "source">("root");
+  const [settingsPage, setSettingsPage] = useState<SettingsPage>("root");
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [hoverTime, setHoverTime] = useState<{ x: number; time: number } | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const [customSub, setCustomSub] = useState<SubtitleTrack | null>(null);
-  const [captionsOn, setCaptionsOn] = useState(false);
+  const [selectedSubtitleId, setSelectedSubtitleId] = useState("off");
+  const [toast, setToast] = useState<string | null>(null);
+  const [allFailed, setAllFailed] = useState<string | null>(null);
+
+  const subtitleStillAvailable =
+    selectedSubtitleId === "off" ||
+    (selectedSubtitleId === "custom"
+      ? Boolean(customSub)
+      : embeddedSubs.some((sub) => `embedded:${sub.id}` === selectedSubtitleId));
+  const effectiveSubtitleId = subtitleStillAvailable ? selectedSubtitleId : "off";
+  const captionsOn = effectiveSubtitleId !== "off";
+
+  const showToast = useCallback((message: string) => {
+    setToast(message);
+    if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 5000);
+  }, []);
+
+  const handleSourceFailed = useCallback((reason: string) => {
+    const current = sources[sourceIndex];
+    if (!current) return;
+    failedIdsRef.current.add(current.id);
+    setResumeAt(videoRef.current?.currentTime ?? 0);
+
+    const nextIndex = sources.findIndex(
+      (source, index) => index !== sourceIndex && !failedIdsRef.current.has(source.id),
+    );
+    if (nextIndex === -1) {
+      setAllFailed(`All ${sources.length} source${sources.length === 1 ? "" : "s"} failed. Pick another source in Settings or try again later.`);
+      return;
+    }
+
+    const next = sources[nextIndex];
+    setAllFailed(null);
+    setSourceIndex(nextIndex);
+    showToast(`"${current.label}" failed (${reason}). Trying "${next.label}"…`);
+  }, [sources, sourceIndex, videoRef, showToast]);
+
+  useEffect(() => {
+    handleSourceFailedRef.current = handleSourceFailed;
+  }, [handleSourceFailed]);
+
+  const selectSource = useCallback((index: number) => {
+    const source = sources[index];
+    if (!source) return;
+    setResumeAt(videoRef.current?.currentTime ?? 0);
+    failedIdsRef.current.delete(source.id);
+    setAllFailed(null);
+    setSourceIndex(index);
+  }, [sources, videoRef]);
+
+  const chooseSubtitle = useCallback((id: string) => {
+    setSelectedSubtitleId(id);
+    if (id !== "off") lastSubtitleIdRef.current = id;
+  }, []);
+
+  const toggleCaptions = useCallback(() => {
+    if (effectiveSubtitleId !== "off") {
+      setSelectedSubtitleId("off");
+      return;
+    }
+    const options = [
+      ...embeddedSubs.map((sub) => `embedded:${sub.id}`),
+      ...(customSub ? ["custom"] : []),
+    ];
+    if (options.length === 0) {
+      fileInputRef.current?.click();
+      return;
+    }
+    const last = lastSubtitleIdRef.current;
+    const preferred =
+      options.includes(last)
+        ? last
+        : embeddedSubs.find((sub) => /english/i.test(sub.label) || /^en\b/i.test(sub.language))
+          ? `embedded:${embeddedSubs.find((sub) => /english/i.test(sub.label) || /^en\b/i.test(sub.language))!.id}`
+          : options[0];
+    chooseSubtitle(preferred);
+  }, [effectiveSubtitleId, embeddedSubs, customSub, chooseSubtitle]);
+
+  // Track element order is [embedded..., custom]; keep textTracks in sync with
+  // the selected subtitle option.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const order = [
+      ...embeddedSubs.map((sub) => `embedded:${sub.id}`),
+      ...(customSub ? ["custom"] : []),
+    ];
+    const targetIndex = order.indexOf(effectiveSubtitleId);
+    const tracks = video.textTracks;
+    for (let i = 0; i < tracks.length; i += 1) {
+      const mode = i === targetIndex ? "showing" : "disabled";
+      if (tracks[i].mode !== mode) tracks[i].mode = mode;
+    }
+  }, [effectiveSubtitleId, embeddedSubs, customSub, activeSource?.id, videoRef]);
 
   const activeSkip = useMemo(() => {
     const ms = currentTime * 1000;
-    return plan.skipSegments.find((seg) => ms >= seg.startMs && ms < seg.endMs - 500);
-  }, [currentTime, plan.skipSegments]);
+    return skipSegments.find((seg) => ms >= seg.startMs && ms < seg.endMs - 500);
+  }, [currentTime, skipSegments]);
 
   const activeQualityLabel = useMemo(() => {
-    if (activeQuality === -1) return "Auto";
-    return qualities.find((q) => q.index === activeQuality)?.label ?? "Auto";
-  }, [activeQuality, qualities]);
+    if (activeQuality !== -1) {
+      return qualities.find((q) => q.index === activeQuality)?.label ?? "Auto";
+    }
+    const parts = ["Auto"];
+    if (currentHeight) parts.push(`${currentHeight}p`);
+    if (currentBitrateKbps) parts.push(`${(currentBitrateKbps / 1000).toFixed(1)} Mbps`);
+    return parts.length > 1 ? parts.join(" · ") : "Auto";
+  }, [activeQuality, qualities, currentHeight, currentBitrateKbps]);
+
+  const selectedSubtitleLabel = useMemo(() => {
+    if (effectiveSubtitleId === "off") return "Off";
+    if (effectiveSubtitleId === "custom") return customSub?.label ?? "Custom";
+    const embedded = embeddedSubs.find((sub) => `embedded:${sub.id}` === effectiveSubtitleId);
+    return embedded?.label ?? "Off";
+  }, [effectiveSubtitleId, embeddedSubs, customSub]);
 
   const wakeControls = useCallback(() => {
     setControlsVisible(true);
@@ -124,7 +258,9 @@ export function CustomPlayer({ title, plan }: CustomPlayerProps) {
     const video = videoRef.current;
     if (!video) return;
     if (video.paused) {
-      void video.play();
+      // Source switches and cleanup can abort a pending play(); swallow that
+      // AbortError instead of letting it surface as an unhandled rejection.
+      void video.play().catch(() => {});
     } else {
       video.pause();
     }
@@ -193,7 +329,7 @@ export function CustomPlayer({ title, plan }: CustomPlayerProps) {
       if (customSub?.url.startsWith("blob:")) URL.revokeObjectURL(customSub.url);
       const url = srtToVttBlobUrl(reader.result, file.name);
       setCustomSub({ id: "local-sub", label: file.name, language: "en", url, format: "vtt" });
-      setCaptionsOn(true);
+      chooseSubtitle("custom");
     };
     reader.readAsText(file);
   };
@@ -216,14 +352,6 @@ export function CustomPlayer({ title, plan }: CustomPlayerProps) {
     document.addEventListener("fullscreenchange", onFsChange);
     return () => document.removeEventListener("fullscreenchange", onFsChange);
   }, []);
-
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video) return;
-    for (let i = 0; i < video.textTracks.length; i += 1) {
-      video.textTracks[i].mode = captionsOn ? "showing" : "hidden";
-    }
-  }, [captionsOn, customSub, videoRef]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -253,7 +381,7 @@ export function CustomPlayer({ title, plan }: CustomPlayerProps) {
           void toggleFullscreen();
           break;
         case "c":
-          if (customSub) setCaptionsOn((prev) => !prev);
+          toggleCaptions();
           break;
         case "escape":
           setSettingsOpen(false);
@@ -266,30 +394,31 @@ export function CustomPlayer({ title, plan }: CustomPlayerProps) {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [togglePlay, seekBy, toggleMute, toggleFullscreen, customSub]);
-
-  const lastSavedBucketRef = useRef(-1);
+  }, [togglePlay, seekBy, toggleMute, toggleFullscreen, toggleCaptions]);
 
   useEffect(() => {
     const artwork = title.images?.backdrop || title.artwork || title.poster || "";
     if (!artwork || duration <= 0 || currentTime < 10) return;
-    const bucket = Math.floor(currentTime / 5);
-    if (bucket === lastSavedBucketRef.current) return;
-    lastSavedBucketRef.current = bucket;
+    const rounded = Math.floor(currentTime / 5) * 5;
+    if (rounded <= 0) return;
     saveWatchProgress({
-      id: title.id,
+      id: progressId,
       title: title.title,
       kind: title.kind,
       artwork,
       currentTime,
       duration,
+      episodeKey,
+      season: isSeries ? season : undefined,
+      episode: isSeries ? episode : undefined,
     });
-  }, [currentTime, duration, title.id, title.title, title.kind, title.artwork, title.poster, title.images]);
+  }, [currentTime, duration, title.id, title.title, title.kind, title.artwork, title.poster, title.images, progressId, episodeKey, isSeries, season, episode]);
 
   useEffect(() => {
     return () => {
       if (hideTimer.current) window.clearTimeout(hideTimer.current);
       if (sleepTimer.current) window.clearTimeout(sleepTimer.current);
+      if (toastTimer.current) window.clearTimeout(toastTimer.current);
       if (customSub?.url.startsWith("blob:")) URL.revokeObjectURL(customSub.url);
     };
   }, [customSub]);
@@ -297,6 +426,17 @@ export function CustomPlayer({ title, plan }: CustomPlayerProps) {
   const progress = duration > 0 ? (currentTime / duration) * 100 : 0;
   const bufferPct = duration > 0 ? (buffered / duration) * 100 : 0;
   const eyebrow = `${title.kind === "movie" ? "MOVIE" : "SERIES"}${title.year > 0 ? ` · ${title.year}` : ""}`;
+  const bannerError = allFailed ?? streamError;
+  const showBandwidthChip = profile.lowBandwidth || networkMode === "saver";
+
+  const subtitleOptions = [
+    ...embeddedSubs.map((sub, index) => ({
+      id: `embedded:${sub.id}`,
+      label: `${sub.label || `Subtitle ${index + 1}`}${sub.language ? ` · ${sub.language.toUpperCase()}` : ""}`,
+      kind: "embedded" as const,
+    })),
+    ...(customSub ? [{ id: "custom", label: `Local file · ${customSub.label}`, kind: "custom" as const }] : []),
+  ];
 
   return (
     <div
@@ -328,6 +468,7 @@ export function CustomPlayer({ title, plan }: CustomPlayerProps) {
           if (sleepChoice === -1) setSleepChoice(0);
         }}
         onWaiting={() => setBuffering(true)}
+        onPlaying={() => setBuffering(false)}
         onCanPlay={() => setBuffering(false)}
         onTimeUpdate={(e) => {
           const v = e.currentTarget;
@@ -338,13 +479,22 @@ export function CustomPlayer({ title, plan }: CustomPlayerProps) {
         }}
         onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
       >
+        {embeddedSubs.map((sub, index) => (
+          <track
+            key={`${activeSource?.id ?? "source"}-${sub.id || "sub"}-${index}`}
+            kind="subtitles"
+            label={sub.label || `Subtitle ${index + 1}`}
+            srcLang={sub.language || "und"}
+            src={sub.url}
+          />
+        ))}
         {customSub && (
           <track
+            key={customSub.url}
             kind="subtitles"
             label={customSub.label}
             srcLang={customSub.language}
             src={customSub.url}
-            default
           />
         )}
       </video>
@@ -353,7 +503,8 @@ export function CustomPlayer({ title, plan }: CustomPlayerProps) {
 
       {dragActive && <div className={styles.dropOverlay}>Drop .vtt or .srt subtitle file</div>}
       {buffering && <div className={styles.spinner} aria-label="Buffering" />}
-      {streamError && <div className={styles.errorBanner}>{streamError}</div>}
+      {bannerError && <div className={styles.errorBanner}>{bannerError}</div>}
+      {toast && <div className={styles.toast} role="status">{toast}</div>}
 
       {/* Top chrome */}
       <div className={`${styles.chrome} ${styles.topBar} ${controlsVisible || !playing ? styles.visible : ""}`}>
@@ -369,6 +520,27 @@ export function CustomPlayer({ title, plan }: CustomPlayerProps) {
 
         <div className={styles.topActions}>
           {plan.mode === "preview" && <span className={styles.statusChip}>HLS preview</span>}
+          {activeSource && (
+            <button
+              type="button"
+              className={`${styles.statusChip} ${styles.sourceChip}`}
+              title={activeSource.label}
+              onClick={() => {
+                if (sources.length <= 1) return;
+                setSettingsOpen(true);
+                setSettingsPage("source");
+                setShortcutsOpen(false);
+              }}
+            >
+              {sourceIndex + 1}/{sources.length} · {activeSource.label}
+              {" · "}
+              {currentHeight ? `${currentHeight}p` : activeSource.quality || activeSource.type.toUpperCase()}
+              {currentBitrateKbps ? ` · ${(currentBitrateKbps / 1000).toFixed(1)} Mbps` : ""}
+            </button>
+          )}
+          {showBandwidthChip && (
+            <span className={styles.statusChip}>{profile.label} · ≤{profile.maxHeight}p</span>
+          )}
           {sleepChoice !== 0 && (
             <span className={styles.statusChip}>
               Sleep · {sleepChoice === -1 ? "End" : `${sleepChoice}m`}
@@ -464,15 +636,22 @@ export function CustomPlayer({ title, plan }: CustomPlayerProps) {
                     <ChevronRight size={14} aria-hidden />
                   </span>
                 </button>
-                {plan.sources.length > 1 && (
+                {sources.length > 1 && (
                   <button type="button" className={styles.menuRow} onClick={() => setSettingsPage("source")}>
                     <span>Source</span>
-                    <span className={styles.menuValue}>{activeSource?.type.toUpperCase()}<ChevronRight size={14} aria-hidden /></span>
+                    <span className={styles.menuValue}>
+                      {sourceIndex + 1}/{sources.length}
+                      <ChevronRight size={14} aria-hidden />
+                    </span>
                   </button>
                 )}
-                <button type="button" className={styles.menuRow} onClick={() => fileInputRef.current?.click()}>
+                <button type="button" className={styles.menuRow} onClick={() => setSettingsPage("network")}>
+                  <span>Data saver</span>
+                  <span className={styles.menuValue}>{profile.label} · ≤{profile.maxHeight}p<ChevronRight size={14} aria-hidden /></span>
+                </button>
+                <button type="button" className={styles.menuRow} onClick={() => setSettingsPage("captions")}>
                   <span>Subtitles</span>
-                  <span className={styles.menuValue}>{customSub ? "Loaded" : "Add file"}<ChevronRight size={14} aria-hidden /></span>
+                  <span className={styles.menuValue}>{selectedSubtitleLabel}<ChevronRight size={14} aria-hidden /></span>
                 </button>
               </div>
 
@@ -502,7 +681,9 @@ export function CustomPlayer({ title, plan }: CustomPlayerProps) {
                       : settingsPage === "speed" ? "Speed"
                         : settingsPage === "sleep" ? "Sleep timer"
                           : settingsPage === "audio" ? "Audio"
-                            : "Source"}
+                            : settingsPage === "source" ? "Source"
+                              : settingsPage === "network" ? "Data saver"
+                                : "Subtitles"}
                   </span>
                 </button>
                 <button type="button" onClick={() => { setSettingsOpen(false); setSettingsPage("root"); }} aria-label="Close settings">
@@ -559,17 +740,67 @@ export function CustomPlayer({ title, plan }: CustomPlayerProps) {
                   </button>
                 ))}
 
-                {settingsPage === "source" && plan.sources.map((src, idx) => (
+                {settingsPage === "source" && sources.map((src, idx) => (
                   <button
                     key={src.id}
                     type="button"
                     className={styles.optionRow}
-                    onClick={() => { setSourceIndex(idx); setSettingsPage("root"); }}
+                    onClick={() => { selectSource(idx); setSettingsPage("root"); }}
                   >
-                    <span>{src.label}</span>
+                    <span>
+                      {src.label}{src.quality ? ` · ${src.quality}` : ""}
+                      {src.subtitles && src.subtitles.length > 0 ? <span className={styles.optionMeta}> · CC {src.subtitles.length}</span> : null}
+                    </span>
                     {idx === sourceIndex && <Check size={15} aria-hidden />}
                   </button>
                 ))}
+
+                {settingsPage === "network" && NETWORK_MODE_OPTIONS.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    className={styles.optionRow}
+                    onClick={() => { setNetworkMode(option.value); setSettingsPage("root"); }}
+                  >
+                    <span>{option.label} <span className={styles.optionMeta}>· {option.hint}</span></span>
+                    {option.value === networkMode && <Check size={15} aria-hidden />}
+                  </button>
+                ))}
+
+                {settingsPage === "captions" && (
+                  <>
+                    <button
+                      type="button"
+                      className={styles.optionRow}
+                      onClick={() => { chooseSubtitle("off"); setSettingsPage("root"); }}
+                    >
+                      <span>Off</span>
+                      {effectiveSubtitleId === "off" && <Check size={15} aria-hidden />}
+                    </button>
+                    {subtitleOptions.map((option, optionIndex) => (
+                      <button
+                        key={`${option.id}-${optionIndex}`}
+                        type="button"
+                        className={styles.optionRow}
+                        onClick={() => { chooseSubtitle(option.id); setSettingsPage("root"); }}
+                      >
+                        <span>{option.label}</span>
+                        {effectiveSubtitleId === option.id && <Check size={15} aria-hidden />}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      className={styles.optionRow}
+                      onClick={() => {
+                        setSettingsOpen(false);
+                        setSettingsPage("root");
+                        fileInputRef.current?.click();
+                      }}
+                    >
+                      <span>Load .vtt or .srt file…</span>
+                    </button>
+                  </>
+                )}
               </div>
             </>
           )}
@@ -602,7 +833,7 @@ export function CustomPlayer({ title, plan }: CustomPlayerProps) {
             )}
             <div className={styles.track}>
               <span className={styles.buffered} style={{ width: `${bufferPct}%` }} />
-              {duration > 0 && plan.skipSegments.map((seg) => (
+              {duration > 0 && skipSegments.map((seg) => (
                 <span
                   key={`${seg.type}-${seg.startMs}`}
                   className={styles.marker}
@@ -662,11 +893,8 @@ export function CustomPlayer({ title, plan }: CustomPlayerProps) {
               type="button"
               className={`${styles.dockBtn} ${captionsOn ? styles.dockBtnHighlight : ""}`}
               aria-label="Subtitles"
-              title={customSub ? customSub.label : "Load .vtt or .srt subtitles"}
-              onClick={() => {
-                if (customSub) setCaptionsOn((prev) => !prev);
-                else fileInputRef.current?.click();
-              }}
+              title={captionsOn ? selectedSubtitleLabel : "Subtitles"}
+              onClick={toggleCaptions}
             >
               <Captions size={18} strokeWidth={1.7} aria-hidden />
             </button>
