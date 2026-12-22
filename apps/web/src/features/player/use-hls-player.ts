@@ -183,6 +183,9 @@ export function useHlsPlayer(source: StreamSource | undefined, options: UseHlsPl
         enableWorker: true,
         lowLatencyMode: false,
         capLevelToPlayerSize: true,
+        // Local torrent remux playlists are EVENT (growing) until ffmpeg ends;
+        // start them at 0 instead of hls.js's default live-edge sync position.
+        startPosition: source?.skipRuntimeCheck ? 0 : -1,
         backBufferLength: initialProfile.backBufferLength,
         maxBufferLength: initialProfile.maxBufferLength,
         maxMaxBufferLength: initialProfile.maxMaxBufferLength,

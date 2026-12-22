@@ -15,6 +15,8 @@ export interface StreamSource {
   headers?: Record<string, string>;
   subtitles?: SubtitleTrack[];
   demo?: boolean;
+  /** Growing HLS event playlists (local torrent remux) report a short initial duration. */
+  skipRuntimeCheck?: boolean;
 }
 
 export interface SkipSegment {

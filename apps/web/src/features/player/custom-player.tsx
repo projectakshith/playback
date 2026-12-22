@@ -95,6 +95,12 @@ function runtimeMismatchReason(
   return null;
 }
 
+function formatDataSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 MB";
+  if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(2)} GB`;
+  return `${Math.round(bytes / 1e6)} MB`;
+}
+
 function formatTime(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
   const total = Math.floor(seconds);
@@ -410,6 +416,7 @@ export function CustomPlayer({
           type: "hls",
           url: remux.url,
           quality,
+          skipRuntimeCheck: true,
         });
       }
       const switchPosition = videoRef.current?.currentTime ?? 0;
@@ -783,10 +790,12 @@ export function CustomPlayer({
         }}
         onLoadedMetadata={(e) => {
           const v = e.currentTarget;
-          const mismatch = runtimeMismatchReason(v.duration, expectedRuntimeMinutes, isSeries);
-          if (mismatch) {
-            handleSourceFailed(mismatch);
-            return;
+          if (!activeSource?.skipRuntimeCheck) {
+            const mismatch = runtimeMismatchReason(v.duration, expectedRuntimeMinutes, isSeries);
+            if (mismatch) {
+              handleSourceFailed(mismatch);
+              return;
+            }
           }
           setDuration(v.duration);
           if (startPosition > 2 && Number.isFinite(v.duration)) {
@@ -1247,9 +1256,10 @@ export function CustomPlayer({
                           <div className={styles.torrentSession}>
                             <strong>{torrentRemux ? "Remuxing" : "Streaming"} local torrent</strong>
                             <span>
-                              {Math.round((torrentSession.status.progress ?? 0) * 100)}%
+                              {formatDataSize(torrentSession.status.bytesCompleted)}
                               {" · "}{(torrentSession.status.downloadRate / 1e6).toFixed(1)} MB/s
                               {" · "}{torrentSession.status.peers} peers
+                              {" · "}{Math.round((torrentSession.status.progress ?? 0) * 100)}%
                             </span>
                           </div>
                         )}
