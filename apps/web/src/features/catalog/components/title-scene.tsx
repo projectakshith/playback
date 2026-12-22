@@ -3,11 +3,13 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ArrowLeft, Pause, Play, Star, Volume2, VolumeX } from "lucide-react";
 import type { MediaTitle } from "../types";
 import { MediaCard } from "./media-card";
 import { TitleLogo } from "./title-logo";
 import { WatchlistButton } from "@/features/watchlist/watchlist-button";
+import { prefetchPlaybackPlan } from "@/features/player/playback-cache";
 import { gsap, isOpeningFilm, motionEase, prefersReducedMotion, useGSAP } from "@/components/motion/gsap";
 import styles from "./title-scene.module.css";
 
@@ -34,12 +36,31 @@ export function TitleScene({
   trailerKey,
   afterHero,
 }: TitleSceneProps) {
+  const router = useRouter();
   const scene = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [showTrailer, setShowTrailer] = useState(false);
   const [trailerReady, setTrailerReady] = useState(false);
   const [trailerPaused, setTrailerPaused] = useState(false);
   const [muted, setMuted] = useState(true);
+
+  const isSeries = title.kind === "series" || title.id.startsWith("tv-");
+
+  // Speculatively warm the /watch route, stream plan, and first HLS manifest after hero paint.
+  useEffect(() => {
+    router.prefetch(`/watch/${title.id}`);
+    const timer = window.setTimeout(() => {
+      prefetchPlaybackPlan({
+        id: title.id,
+        title: title.title,
+        year: title.year,
+        isSeries,
+        season: 1,
+        episode: 1,
+      });
+    }, 800);
+    return () => window.clearTimeout(timer);
+  }, [router, title.id, title.title, title.year, isSeries]);
 
   useEffect(() => {
     if (!trailerKey || prefersReducedMotion()) return;
@@ -255,7 +276,20 @@ export function TitleScene({
               )}
 
               <div className={styles.actions}>
-                <div data-scene-reveal data-film-reveal="play">{playControl}</div>
+                <div
+                  data-scene-reveal
+                  data-film-reveal="play"
+                  onPointerEnter={() => prefetchPlaybackPlan({
+                    id: title.id,
+                    title: title.title,
+                    year: title.year,
+                    isSeries,
+                    season: 1,
+                    episode: 1,
+                  }, true)}
+                >
+                  {playControl}
+                </div>
                 <div className={styles.watchlist} data-scene-reveal data-film-reveal="watchlist">
                   <WatchlistButton titleId={title.id} />
                 </div>

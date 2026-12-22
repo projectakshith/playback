@@ -26,7 +26,13 @@ export function TitleDetail({ title, details, related }: TitleDetailProps) {
         trailerKey={trailer?.site === "YouTube" ? trailer.key : undefined}
         afterHero={
           hasEpisodes && details?.seasonList ? (
-            <SeasonEpisodes key={title.id} titleId={title.id} seasons={details.seasonList} />
+            <SeasonEpisodes
+              key={title.id}
+              titleId={title.id}
+              titleName={title.title}
+              titleYear={title.year}
+              seasons={details.seasonList}
+            />
           ) : undefined
         }
         playControl={

@@ -5,12 +5,15 @@ import Image from "next/image";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Play, Star } from "lucide-react";
 import { useScrollFade } from "@/components/motion/use-scroll-fade";
+import { prefetchPlaybackPlan } from "@/features/player/playback-cache";
 import { fetchSeasonEpisodes } from "../api";
 import type { EpisodeSummary, SeasonSummary } from "../types";
 import styles from "./season-episodes.module.css";
 
 interface SeasonEpisodesProps {
   titleId: string;
+  titleName?: string;
+  titleYear?: number;
   seasons: SeasonSummary[];
 }
 
@@ -25,7 +28,7 @@ function formatAirDate(raw?: string) {
   });
 }
 
-export function SeasonEpisodes({ titleId, seasons }: SeasonEpisodesProps) {
+export function SeasonEpisodes({ titleId, titleName, titleYear, seasons }: SeasonEpisodesProps) {
   const validSeasons = useMemo(
     () => seasons.filter((season) => season.seasonNumber > 0),
     [seasons],
@@ -167,6 +170,17 @@ export function SeasonEpisodes({ titleId, seasons }: SeasonEpisodesProps) {
               key={`${episode.seasonNumber}-${episode.episodeNumber}`}
               href={`/watch/${titleId}?season=${episode.seasonNumber}&episode=${episode.episodeNumber}`}
               className={styles.episodeCard}
+              onPointerEnter={() => {
+                if (!titleName) return;
+                prefetchPlaybackPlan({
+                  id: titleId,
+                  title: titleName,
+                  year: titleYear,
+                  isSeries: true,
+                  season: episode.seasonNumber,
+                  episode: episode.episodeNumber,
+                }, true);
+              }}
             >
               <div className={styles.still}>
                 {episode.still ? (

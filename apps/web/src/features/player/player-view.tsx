@@ -3,6 +3,12 @@
 import { useEffect, useState } from "react";
 import type { MediaTitle } from "@/features/catalog/types";
 import { CustomPlayer } from "./custom-player";
+import {
+  buildPlaybackKey,
+  getCachedPlaybackPlan,
+  getInFlightPlaybackPlan,
+  storePlaybackPlan,
+} from "./playback-cache";
 import type { PlaybackPlan } from "./types";
 import type { ProviderProgress, ProviderStatus } from "./providers";
 
@@ -33,8 +39,11 @@ interface PlayerViewProps {
 }
 
 export function PlayerView({ title, season = 1, episode = 1 }: PlayerViewProps) {
-  const requestKey = `${title.id}:${season}:${episode}`;
-  const [loaded, setLoaded] = useState<{ key: string; plan: PlaybackPlan } | null>(null);
+  const requestKey = buildPlaybackKey(title.id, season, episode);
+  const [loaded, setLoaded] = useState<{ key: string; plan: PlaybackPlan } | null>(() => {
+    const cached = getCachedPlaybackPlan(requestKey);
+    return cached ? { key: requestKey, plan: cached } : null;
+  });
   const [progressState, setProgressState] = useState<{ key: string; providers: Record<string, ProviderProgress> }>({
     key: "",
     providers: {},
@@ -128,8 +137,25 @@ export function PlayerView({ title, season = 1, episode = 1 }: PlayerViewProps) 
     };
 
     const loadPlan = async () => {
+      const cached = getCachedPlaybackPlan(requestKey);
+      if (cached) {
+        if (mounted) setLoaded({ key: requestKey, plan: cached });
+        return;
+      }
+
+      const pending = getInFlightPlaybackPlan(requestKey);
+      if (pending) {
+        const prefetched = await pending;
+        if (!mounted || controller.signal.aborted) return;
+        if (prefetched && prefetched.sources.length > 0) {
+          setLoaded({ key: requestKey, plan: prefetched });
+          return;
+        }
+      }
+
       try {
         const data = await consumeEvents();
+        storePlaybackPlan(requestKey, data);
         if (mounted) setLoaded({ key: requestKey, plan: data });
         return;
       } catch (error) {
@@ -141,6 +167,7 @@ export function PlayerView({ title, season = 1, episode = 1 }: PlayerViewProps) 
         const res = await fetch(planURL, { signal: controller.signal });
         if (!res.ok) throw new Error(`plan HTTP ${res.status}`);
         const data = (await res.json()) as PlaybackPlan;
+        storePlaybackPlan(requestKey, data);
         if (mounted) setLoaded({ key: requestKey, plan: data });
       } catch (error) {
         if (!mounted || controller.signal.aborted) return;
