@@ -421,8 +421,13 @@
   transition: transform .18s var(--motion-ease);
 }
 
-.timelineWrap:hover .thumb {
+.timelineWrap:hover .thumb,
+.timelineScrubbing .thumb {
   transform: translate(-50%, -50%) scale(1);
+}
+
+.timelineScrubbing .track {
+  height: 5px;
 }
 
 .hoverPill {

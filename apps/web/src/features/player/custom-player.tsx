@@ -123,6 +123,9 @@ export function CustomPlayer({
   const [buffering, setBuffering] = useState(false);
   const [mediaReady, setMediaReady] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
+  const [scrubTime, setScrubTime] = useState<number | null>(null);
+  const pendingSeekRef = useRef<number | null>(null);
+  const scrubbingRef = useRef(false);
   const [duration, setDuration] = useState(0);
   const [buffered, setBuffered] = useState(0);
   const [volume, setVolume] = useState(1);
@@ -277,12 +280,24 @@ export function CustomPlayer({
     wakeControls();
   }, [videoRef, wakeControls, activeSource]);
 
+  const commitSeek = useCallback((target: number) => {
+    const video = videoRef.current;
+    const cap = video && Number.isFinite(video.duration) && video.duration > 0 ? video.duration : target;
+    const clamped = Math.max(0, Math.min(cap, target));
+    pendingSeekRef.current = clamped;
+    setCurrentTime(clamped);
+    if (video) {
+      video.currentTime = clamped;
+    }
+    wakeControls();
+  }, [videoRef, wakeControls]);
+
   const seekBy = useCallback((delta: number) => {
     const video = videoRef.current;
     if (!video || !activeSource) return;
-    video.currentTime = Math.max(0, Math.min(video.duration || 0, video.currentTime + delta));
-    wakeControls();
-  }, [videoRef, wakeControls, activeSource]);
+    const base = pendingSeekRef.current ?? video.currentTime;
+    commitSeek(base + delta);
+  }, [videoRef, activeSource, commitSeek]);
 
   const toggleMute = useCallback(() => {
     const video = videoRef.current;
@@ -434,7 +449,7 @@ export function CustomPlayer({
   }, [customSub]);
 
   const showSavedPosition = !mediaReady && savedProgress !== null;
-  const displayTime = showSavedPosition ? savedResume : currentTime;
+  const displayTime = scrubTime !== null ? scrubTime : showSavedPosition ? savedResume : currentTime;
   const displayDuration = showSavedPosition && savedProgress ? savedProgress.duration : duration;
   const progress = displayDuration > 0 ? (displayTime / displayDuration) * 100 : 0;
   const bufferPct = displayDuration > 0 ? (buffered / displayDuration) * 100 : 0;
@@ -491,8 +506,17 @@ export function CustomPlayer({
         onWaiting={() => setBuffering(true)}
         onPlaying={() => setBuffering(false)}
         onCanPlay={() => setBuffering(false)}
+        onSeeked={() => {
+          pendingSeekRef.current = null;
+        }}
         onTimeUpdate={(e) => {
           const v = e.currentTarget;
+          if (pendingSeekRef.current !== null && Math.abs(v.currentTime - pendingSeekRef.current) > 1.5) {
+            return;
+          }
+          if (pendingSeekRef.current !== null) {
+            pendingSeekRef.current = null;
+          }
           setCurrentTime(v.currentTime);
           if (v.buffered.length > 0) {
             setBuffered(v.buffered.end(v.buffered.length - 1));
@@ -637,7 +661,7 @@ export function CustomPlayer({
           type="button"
           className={styles.skipBtn}
           onClick={() => {
-            if (videoRef.current) videoRef.current.currentTime = activeSkip.endMs / 1000;
+            commitSeek(activeSkip.endMs / 1000);
           }}
         >
           <FastForward size={15} aria-hidden />
@@ -867,18 +891,45 @@ export function CustomPlayer({
         <div className={styles.timelineRow}>
           <span className={styles.time}>{formatTime(displayTime)}</span>
           <div
-            className={styles.timelineWrap}
-            onMouseMove={(e) => {
+            className={`${styles.timelineWrap} ${scrubTime !== null ? styles.timelineScrubbing : ""}`}
+            onPointerDown={(e) => {
+              if (e.button !== 0 && e.pointerType === "mouse") return;
+              if (displayDuration <= 0) return;
+              scrubbingRef.current = true;
+              e.currentTarget.setPointerCapture(e.pointerId);
               const rect = e.currentTarget.getBoundingClientRect();
               const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-              setHoverTime({ x: e.clientX - rect.left, time: ratio * displayDuration });
+              const nextTime = ratio * displayDuration;
+              setScrubTime(nextTime);
+              setHoverTime({ x: ratio * rect.width, time: nextTime });
+              wakeControls();
             }}
-            onMouseLeave={() => setHoverTime(null)}
-            onClick={(e) => {
-              if (!videoRef.current || displayDuration <= 0) return;
+            onPointerMove={(e) => {
               const rect = e.currentTarget.getBoundingClientRect();
               const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-              videoRef.current.currentTime = ratio * displayDuration;
+              const nextTime = ratio * displayDuration;
+              setHoverTime({ x: ratio * rect.width, time: nextTime });
+              if (scrubbingRef.current && displayDuration > 0) {
+                setScrubTime(nextTime);
+              }
+            }}
+            onPointerUp={(e) => {
+              if (!scrubbingRef.current) return;
+              scrubbingRef.current = false;
+              const rect = e.currentTarget.getBoundingClientRect();
+              const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+              const target = ratio * displayDuration;
+              setScrubTime(null);
+              if (displayDuration > 0) {
+                commitSeek(target);
+              }
+            }}
+            onPointerCancel={() => {
+              scrubbingRef.current = false;
+              setScrubTime(null);
+            }}
+            onPointerLeave={() => {
+              if (!scrubbingRef.current) setHoverTime(null);
             }}
           >
             {hoverTime && displayDuration > 0 && (
