@@ -27,6 +27,7 @@ func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
 	resp := feed.BuildHome(items, source, s.cfg.ProxyImages, seed, time.Now())
 
 	if source == "tmdb" {
+		s.tmdb.AttachLogos(r.Context(), resp.Hero)
 		regional, providers := s.tmdb.FetchRegionalShelves(r.Context())
 		if len(regional) > 0 {
 			resp.Feed = append(resp.Feed, regional...)

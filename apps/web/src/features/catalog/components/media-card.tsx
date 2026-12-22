@@ -78,7 +78,12 @@ export function MediaCard({ title, variant = "landscape", rank }: MediaCardProps
   if (rank !== undefined) {
     return (
       <div className={styles.ranked}>
-        <span className={styles.rankNumber} aria-hidden="true">{rank}</span>
+        <span
+          className={`${styles.rankNumber} ${rank >= 10 ? styles.rankDouble : ""}`}
+          aria-hidden="true"
+        >
+          {rank}
+        </span>
         {cardBody}
       </div>
     );

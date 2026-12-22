@@ -16,11 +16,13 @@ interface TitleLogoProps {
 export function TitleLogo({ title, className = "", priority = true, onReady }: TitleLogoProps) {
   const imgRef = useRef<HTMLImageElement>(null);
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const src = title.logo?.src ?? "";
-  const isReady = !src || loadedSrc === src;
+  const showImage = Boolean(title.logo && src && failedSrc !== src);
+  const isReady = !showImage || loadedSrc === src;
 
   useEffect(() => {
-    if (!src) return;
+    if (!showImage) return;
     const node = imgRef.current;
     if (!node || !node.complete || node.naturalWidth === 0) return;
     const raf = window.requestAnimationFrame(() => {
@@ -28,7 +30,7 @@ export function TitleLogo({ title, className = "", priority = true, onReady }: T
       onReady?.();
     });
     return () => window.cancelAnimationFrame(raf);
-  }, [src, onReady]);
+  }, [showImage, src, onReady]);
 
   return (
     <ViewTransition
@@ -37,7 +39,7 @@ export function TitleLogo({ title, className = "", priority = true, onReady }: T
       default="none"
     >
       <h1 className={`${styles.title} ${className}`}>
-        {title.logo ? (
+        {showImage && title.logo ? (
           <Image
             ref={imgRef}
             src={title.logo.src}
@@ -51,6 +53,10 @@ export function TitleLogo({ title, className = "", priority = true, onReady }: T
             decoding="async"
             onLoad={() => {
               setLoadedSrc(src);
+              onReady?.();
+            }}
+            onError={() => {
+              setFailedSrc(src);
               onReady?.();
             }}
             className={`${styles.logo} ${isReady ? styles.logoReady : styles.logoPending}`}

@@ -186,40 +186,72 @@
   color: #656971;
 }
 
-/* Top 10 ranked poster card layout — fixed poster width so #1 through #10 match exactly. */
+/* Top 10 ranked poster card layout — consistent poster width and clean alignment for #1 through #10. */
 .ranked {
   position: relative;
-  padding-left: 52px;
+  padding-left: 64px;
   min-width: 0;
 }
 
 .rankNumber {
   position: absolute;
   left: 0;
-  bottom: 44px;
-  width: 78px;
-  font-size: 118px;
+  bottom: 52px;
+  width: 64px;
+  padding-right: 10px;
+  font-size: 82px;
   font-weight: 800;
-  line-height: 0.8;
-  letter-spacing: -0.06em;
-  text-align: left;
-  color: #0c0d11;
-  -webkit-text-stroke: 1.75px #ffffff5c;
+  font-variant-numeric: tabular-nums;
+  line-height: 0.78;
+  letter-spacing: -0.05em;
+  text-align: right;
+  background: linear-gradient(180deg, #ffffff70 0%, #ffffff16 95%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  opacity: 0.85;
   user-select: none;
   pointer-events: none;
   z-index: 0;
-  transition: -webkit-text-stroke-color .35s var(--motion-ease), transform .4s var(--motion-ease);
+  transition: opacity .35s var(--motion-ease), transform .4s var(--motion-ease);
+}
+
+.rankDouble {
+  padding-right: 8px;
+  font-size: 56px;
+  letter-spacing: -0.07em;
+  line-height: 0.84;
 }
 
 .ranked:hover .rankNumber {
-  -webkit-text-stroke-color: #f5f3efd9;
-  transform: translateX(-4px);
+  opacity: 1;
+  transform: translateY(-4px);
 }
 
 .ranked .card {
   position: relative;
   z-index: 1;
   width: 100%;
+}
+
+@media (max-width: 700px) {
+  .ranked {
+    padding-left: 48px;
+  }
+
+  .rankNumber {
+    width: 48px;
+    padding-right: 8px;
+    bottom: 50px;
+    font-size: 62px;
+  }
+
+  .rankDouble {
+    padding-right: 6px;
+    font-size: 42px;
+    letter-spacing: -0.07em;
+    line-height: 0.86;
+  }
 }
 
 @media (hover: none) {

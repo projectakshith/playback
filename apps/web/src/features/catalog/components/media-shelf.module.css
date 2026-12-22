@@ -82,8 +82,8 @@
 }
 
 .ranked {
-  grid-auto-columns: 248px;
-  gap: 26px;
+  grid-auto-columns: 256px;
+  gap: 22px;
 }
 
 .navButton {
@@ -145,7 +145,7 @@
   }
 
   .ranked {
-    grid-auto-columns: 218px;
+    grid-auto-columns: 214px;
     gap: 18px;
   }
 

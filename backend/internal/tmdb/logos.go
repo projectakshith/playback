@@ -7,10 +7,13 @@ import (
 	"net/url"
 	"sort"
 	"sync"
+	"time"
 
 	"github.com/playback/backend/internal/images"
 	"github.com/playback/backend/internal/model"
 )
+
+const emptyLogoTTL = 2 * time.Minute
 
 type imagesResponse struct {
 	Logos []logoAsset `json:"logos"`
@@ -25,7 +28,35 @@ type logoAsset struct {
 	AspectRatio float64 `json:"aspect_ratio"`
 }
 
-// attachHeroLogos enriches up to limit movies with proxied TMDB PNG title logos (w500).
+// AttachLogos enriches any movie or series item missing a logo using cached full-resolution TMDB PNG logos.
+func (c *Client) AttachLogos(ctx context.Context, items []model.MediaTitle) {
+	if !c.Enabled() || len(items) == 0 {
+		return
+	}
+
+	var wg sync.WaitGroup
+	for i := range items {
+		if items[i].Logo != nil || items[i].TMDBID <= 0 {
+			continue
+		}
+		mediaKind := "movie"
+		if items[i].Kind == model.KindSeries {
+			mediaKind = "tv"
+		}
+		wg.Add(1)
+		go func(idx int, kind string, tmdbID int) {
+			defer wg.Done()
+			logo, path := c.fetchBestLogoCached(ctx, kind, tmdbID)
+			if logo == nil {
+				return
+			}
+			c.applyLogo(&items[idx], logo, path)
+		}(i, mediaKind, items[i].TMDBID)
+	}
+	wg.Wait()
+}
+
+// attachHeroLogos warms logo cache for up to limit trending movies.
 func (c *Client) attachHeroLogos(ctx context.Context, items []model.MediaTitle, limit int) {
 	targets := make([]int, 0, limit)
 	for i := range items {
@@ -42,30 +73,69 @@ func (c *Client) attachHeroLogos(ctx context.Context, items []model.MediaTitle, 
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			logo, path := c.fetchBestLogo(ctx, "movie", items[i].TMDBID)
+			logo, path := c.fetchBestLogoCached(ctx, "movie", items[i].TMDBID)
 			if logo == nil {
 				return
 			}
-			items[i].Logo = logo
-			items[i].Images.Logo = c.resolver.TMDBURL(images.SizeOriginal, path)
-			items[i].Images.LogoInline = c.resolver.TMDBURL(images.SizeLogo, path)
-			items[i].Images.LogoSmall = c.resolver.TMDBURL(images.SizeLogoInline, path)
+			c.applyLogo(&items[i], logo, path)
 		}(idx)
 	}
 	wg.Wait()
 }
 
-func (c *Client) fetchBestLogo(ctx context.Context, kind string, id int) (*model.Logo, string) {
+func (c *Client) applyLogo(item *model.MediaTitle, logo *model.Logo, path string) {
+	item.Logo = logo
+	item.Images.Logo = c.resolver.TMDBURL(images.SizeOriginal, path)
+	item.Images.LogoInline = c.resolver.TMDBURL(images.SizeLogo, path)
+	item.Images.LogoSmall = c.resolver.TMDBURL(images.SizeLogoInline, path)
+}
+
+func (c *Client) fetchBestLogoCached(ctx context.Context, kind string, id int) (*model.Logo, string) {
+	key := fmt.Sprintf("%s-%d", kind, id)
+	now := time.Now()
+
+	c.mu.RLock()
+	entry, ok := c.logoCache[key]
+	c.mu.RUnlock()
+	if ok && now.Before(entry.expiresAt) {
+		return entry.logo, entry.filePath
+	}
+
+	logo, path, fetched := c.fetchBestLogo(ctx, kind, id)
+	if !fetched {
+		// Transient HTTP or decode error: don't cache so the next request retries.
+		return nil, ""
+	}
+
+	ttl := c.ttl
+	if logo == nil {
+		ttl = emptyLogoTTL
+	}
+	c.mu.Lock()
+	c.logoCache[key] = cachedLogo{
+		logo:      logo,
+		filePath:  path,
+		expiresAt: now.Add(ttl),
+	}
+	c.mu.Unlock()
+
+	return logo, path
+}
+
+func (c *Client) fetchBestLogo(ctx context.Context, kind string, id int) (*model.Logo, string, bool) {
 	q := url.Values{"include_image_language": {"en,null"}}
 	resp, err := c.doGET(ctx, fmt.Sprintf("/%s/%d/images", kind, id), q)
 	if err != nil {
-		return nil, ""
+		return nil, "", false
 	}
 	defer resp.Body.Close()
 
 	var payload imagesResponse
-	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil || len(payload.Logos) == 0 {
-		return nil, ""
+	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
+		return nil, "", false
+	}
+	if len(payload.Logos) == 0 {
+		return nil, "", true
 	}
 
 	// Prefer English high-rated wide logos that look great centered over backdrops.
@@ -87,8 +157,8 @@ func (c *Client) fetchBestLogo(ctx context.Context, kind string, id int) (*model
 		if w <= 0 || h <= 0 {
 			w, h = 500, 180
 		}
-		return &model.Logo{Src: src, Width: w, Height: h}, asset.FilePath
+		return &model.Logo{Src: src, Width: w, Height: h}, asset.FilePath, true
 	}
 
-	return nil, ""
+	return nil, "", true
 }
