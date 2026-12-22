@@ -20,6 +20,9 @@ coverage/
 # Rust
 target/
 
+# Go
+backend/bin/
+
 # Swift and Xcode
 .build/
 DerivedData/

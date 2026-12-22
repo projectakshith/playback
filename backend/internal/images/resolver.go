@@ -1,0 +1,122 @@
+package images
+
+import (
+	"fmt"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/playback/backend/internal/model"
+)
+
+const (
+	tmdbBase    = "https://image.tmdb.org/t/p"
+	anilistHost = "s4.anilist.co"
+)
+
+// Slot sizes matching the reference image specification.
+const (
+	SizePosterTiny   = "w92"
+	SizePosterSmall  = "w185"
+	SizePosterCard   = "w342"
+	SizeLogoSmall    = "w154"
+	SizeLogoInline   = "w300"
+	SizeLogo         = "w500"
+	SizeProviderLogo = "w154"
+	SizeProfileSmall = "w185"
+	SizeProfileMid   = "w300"
+	SizeProfile      = "h632"
+	SizeBackdropCard = "w780"
+	SizeEpisodeStill = "w780"
+	SizeHero         = "w1280"
+	SizeOriginal     = "original"
+)
+
+var (
+	allowedSizes = map[string]bool{
+		"w92": true, "w154": true, "w185": true, "w300": true,
+		"w342": true, "w500": true, "h632": true, "w780": true,
+		"w1280": true, "original": true,
+	}
+	safeFilePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,120}\.(jpg|jpeg|png|webp|avif)$`)
+	safeAniListPath = regexp.MustCompile(`^/file/anilistcdn/media/anime/(banner|cover)/[A-Za-z0-9/_-]+\.(jpg|jpeg|png|webp)$`)
+)
+
+// Resolver builds direct or backend-proxied image URLs per UI slot.
+type Resolver struct {
+	ProxyEnabled bool
+	BaseURL      string
+	Client       *http.Client
+}
+
+func NewResolver(proxyEnabled bool, baseURL string) *Resolver {
+	return &Resolver{
+		ProxyEnabled: proxyEnabled,
+		BaseURL:      strings.TrimRight(baseURL, "/"),
+		Client:       &http.Client{Timeout: 10 * time.Second},
+	}
+}
+
+// TMDBURL returns either the proxied URL or direct TMDB CDN URL for a slot size.
+func (r *Resolver) TMDBURL(size, filePath string) string {
+	file := strings.TrimPrefix(strings.TrimSpace(filePath), "/")
+	if file == "" || !allowedSizes[size] || !safeFilePattern.MatchString(file) {
+		return ""
+	}
+	if r.ProxyEnabled {
+		return fmt.Sprintf("%s/api/images/tmdb/%s/%s", r.BaseURL, size, file)
+	}
+	return fmt.Sprintf("%s/%s/%s", tmdbBase, size, file)
+}
+
+// AniListURL returns either the proxied URL or direct AniList banner/cover URL.
+func (r *Resolver) AniListURL(rawURL string) string {
+	parsed, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil || parsed.Scheme != "https" || parsed.Host != anilistHost || !safeAniListPath.MatchString(parsed.Path) {
+		return ""
+	}
+	if r.ProxyEnabled {
+		return fmt.Sprintf("%s/api/images/anilist?url=%s", r.BaseURL, url.QueryEscape(parsed.String()))
+	}
+	return parsed.String()
+}
+
+// BuildTMDBSet populates every slot size for a TMDB media entry.
+func (r *Resolver) BuildTMDBSet(posterPath, backdropPath, logoPath string) model.ImageSet {
+	set := model.ImageSet{}
+	if posterPath != "" {
+		set.Poster = r.TMDBURL(SizePosterCard, posterPath)
+		set.PosterSmall = r.TMDBURL(SizePosterSmall, posterPath)
+		set.PosterTiny = r.TMDBURL(SizePosterTiny, posterPath)
+	}
+	if backdropPath != "" {
+		set.Backdrop = r.TMDBURL(SizeBackdropCard, backdropPath)
+		set.Hero = r.TMDBURL(SizeHero, backdropPath)
+		set.HeroOriginal = r.TMDBURL(SizeOriginal, backdropPath)
+		set.EpisodeStill = r.TMDBURL(SizeEpisodeStill, backdropPath)
+	}
+	if logoPath != "" {
+		set.Logo = r.TMDBURL(SizeLogo, logoPath)
+		set.LogoInline = r.TMDBURL(SizeLogoInline, logoPath)
+		set.LogoSmall = r.TMDBURL(SizeLogoSmall, logoPath)
+	}
+	return set
+}
+
+// BuildLocalSet mirrors the slot contract for local /artwork assets when TMDB isn't configured.
+func (r *Resolver) BuildLocalSet(poster, backdrop, hero, logo string) model.ImageSet {
+	return model.ImageSet{
+		Poster:       poster,
+		PosterSmall:  poster,
+		PosterTiny:   poster,
+		Backdrop:     backdrop,
+		Hero:         hero,
+		HeroOriginal: hero,
+		Logo:         logo,
+		LogoInline:   logo,
+		LogoSmall:    logo,
+		EpisodeStill: backdrop,
+	}
+}

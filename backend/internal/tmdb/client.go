@@ -1,0 +1,205 @@
+package tmdb
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/playback/backend/internal/images"
+	"github.com/playback/backend/internal/model"
+)
+
+const apiBase = "https://api.themoviedb.org/3"
+
+// Client fetches trending/popular catalog metadata server-side so TMDB keys never leak to browsers.
+type Client struct {
+	readToken string
+	apiKey    string
+	resolver  *images.Resolver
+	http      *http.Client
+	ttl       time.Duration
+
+	mu        sync.RWMutex
+	cached    []model.MediaTitle
+	expiresAt time.Time
+}
+
+func NewClient(readToken, apiKey string, resolver *images.Resolver, ttl time.Duration) *Client {
+	return &Client{
+		readToken: readToken,
+		apiKey:    apiKey,
+		resolver:  resolver,
+		http:      &http.Client{Timeout: 8 * time.Second},
+		ttl:       ttl,
+	}
+}
+
+func (c *Client) Enabled() bool {
+	return c.readToken != "" || c.apiKey != ""
+}
+
+type listResponse struct {
+	Results []listItem `json:"results"`
+}
+
+type listItem struct {
+	ID           int     `json:"id"`
+	MediaType    string  `json:"media_type"`
+	Title        string  `json:"title"`
+	Name         string  `json:"name"`
+	Overview     string  `json:"overview"`
+	PosterPath   string  `json:"poster_path"`
+	BackdropPath string  `json:"backdrop_path"`
+	ReleaseDate  string  `json:"release_date"`
+	FirstAirDate string  `json:"first_air_date"`
+	GenreIDs     []int   `json:"genre_ids"`
+	VoteAverage  float64 `json:"vote_average"`
+	VoteCount    int     `json:"vote_count"`
+	Popularity   float64 `json:"popularity"`
+}
+
+var genreNames = map[int]string{
+	28: "Action", 12: "Adventure", 16: "Animation", 35: "Comedy",
+	80: "Crime", 99: "Documentary", 18: "Drama", 10751: "Family",
+	14: "Fantasy", 36: "History", 27: "Horror", 9648: "Mystery",
+	10749: "Romance", 878: "Sci-fi", 53: "Thriller", 10759: "Action",
+	10765: "Sci-fi",
+}
+
+// FetchCatalog returns cached trending movies + series mapped into Playback's image-slot model.
+func (c *Client) FetchCatalog(ctx context.Context) ([]model.MediaTitle, error) {
+	if !c.Enabled() {
+		return nil, fmt.Errorf("tmdb credentials not configured")
+	}
+
+	c.mu.RLock()
+	if len(c.cached) > 0 && time.Now().Before(c.expiresAt) {
+		out := make([]model.MediaTitle, len(c.cached))
+		copy(out, c.cached)
+		c.mu.RUnlock()
+		return out, nil
+	}
+	c.mu.RUnlock()
+
+	movies, err := c.fetchTrending(ctx, "movie")
+	if err != nil {
+		return nil, err
+	}
+	shows, err := c.fetchTrending(ctx, "tv")
+	if err != nil {
+		return nil, err
+	}
+
+	combined := append(movies, shows...)
+	c.mu.Lock()
+	c.cached = combined
+	c.expiresAt = time.Now().Add(c.ttl)
+	c.mu.Unlock()
+
+	out := make([]model.MediaTitle, len(combined))
+	copy(out, combined)
+	return out, nil
+}
+
+func (c *Client) fetchTrending(ctx context.Context, kind string) ([]model.MediaTitle, error) {
+	endpoint := fmt.Sprintf("%s/trending/%s/week", apiBase, kind)
+	parsed, _ := url.Parse(endpoint)
+	q := parsed.Query()
+	q.Set("language", "en-US")
+	if c.readToken == "" && c.apiKey != "" {
+		q.Set("api_key", c.apiKey)
+	}
+	parsed.RawQuery = q.Encode()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, parsed.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Accept", "application/json")
+	if c.readToken != "" {
+		req.Header.Set("Authorization", "Bearer "+c.readToken)
+	}
+
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("tmdb %s returned status %d", kind, resp.StatusCode)
+	}
+
+	var payload listResponse
+	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
+		return nil, err
+	}
+
+	mediaKind := model.KindMovie
+	prefix := "movie"
+	if kind == "tv" {
+		mediaKind = model.KindSeries
+		prefix = "tv"
+	}
+
+	out := make([]model.MediaTitle, 0, len(payload.Results))
+	for _, item := range payload.Results {
+		title := strings.TrimSpace(item.Title)
+		if title == "" {
+			title = strings.TrimSpace(item.Name)
+		}
+		if title == "" || item.PosterPath == "" || item.BackdropPath == "" {
+			continue
+		}
+
+		release := item.ReleaseDate
+		if release == "" {
+			release = item.FirstAirDate
+		}
+		year := 0
+		if len(release) >= 4 {
+			year, _ = strconv.Atoi(release[:4])
+		}
+
+		genres := make([]string, 0, 2)
+		for _, gid := range item.GenreIDs {
+			if name, ok := genreNames[gid]; ok {
+				genres = append(genres, name)
+				if len(genres) == 2 {
+					break
+				}
+			}
+		}
+		if len(genres) == 0 {
+			genres = []string{"Drama"}
+		}
+
+		imgSet := c.resolver.BuildTMDBSet(item.PosterPath, item.BackdropPath, "")
+		out = append(out, model.MediaTitle{
+			ID:          fmt.Sprintf("%s-%d", prefix, item.ID),
+			TMDBID:      item.ID,
+			Title:       title,
+			Kind:        mediaKind,
+			Year:        year,
+			ReleaseDate: release,
+			Genres:      genres,
+			Synopsis:    strings.TrimSpace(item.Overview),
+			Artwork:     imgSet.Hero,
+			Backdrop:    imgSet.Hero,
+			Poster:      imgSet.Poster,
+			VoteAverage: item.VoteAverage,
+			VoteCount:   item.VoteCount,
+			Popularity:  item.Popularity,
+			Source:      "tmdb",
+			Images:      imgSet,
+		})
+	}
+
+	return out, nil
+}
