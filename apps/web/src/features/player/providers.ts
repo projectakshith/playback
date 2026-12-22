@@ -14,7 +14,6 @@ export const PLAYBACK_PROVIDERS: { id: string; label: string; anime?: boolean }[
   { id: "playapi", label: "PlayAPI" },
   { id: "movenerds", label: "Movenerds" },
   { id: "novahd", label: "NovaHD" },
-  { id: "vuflix", label: "Vuflix" },
   { id: "movix", label: "Movix" },
   { id: "rivo", label: "Rivo" },
   { id: "yenime", label: "YeniMe" },

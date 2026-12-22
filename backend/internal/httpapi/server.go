@@ -49,7 +49,6 @@ func NewServer(cfg config.Config) *Server {
 		providers.NewPlayAPI(),
 		providers.NewMovenerds(),
 		providers.NewNovaHD(),
-		providers.NewVuflix(),
 		providers.NewMovix(),
 		providers.NewRivo(),
 		providers.NewYenime(),
