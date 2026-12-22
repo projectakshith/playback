@@ -20,6 +20,7 @@ The backend aggregates supported providers, manages shared user data and resolve
 ## Documentation
 
 - [`docs/PLAYBACK.md`](docs/PLAYBACK.md) — playback engine docs: provider adapters, health/circuit breaker, signed stream proxy (HLS rewrite + PNG→TS unwrapping), HTTP/NDJSON API, player bandwidth adaptation, captions, resume, auto-fallback, run/verify commands, limitations.
+- [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md) — performance & low-bandwidth architecture: LRU image proxy cache, smart Retina sizing, ordered `/title/[id]` loading, shared SSE prefetch & initial segment warmup, `<Suspense>` streaming SSR, `content-visibility`, animation guidelines, and roadmap.
 - [`docs/REMUX_STREAMING.md`](docs/REMUX_STREAMING.md) — remux/torrent research: Stremio addon indexers, TorBox/Real-Debrid flows, libtorrent/anacrolix local P2P streaming, ffmpeg remux/transcode recipes, codec/HDR/DV matrix, implementation plan.
 - [`backend/README.md`](backend/README.md) — backend structure and running locally.
 - [`apps/web/README.md`](apps/web/README.md) — web app and player features.
