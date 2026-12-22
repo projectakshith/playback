@@ -37,7 +37,7 @@ backend (Go + chi)
   subtitle request. This bypasses CORS and player-header restrictions without
   leaking tokens in URLs.
 - Provider priority (source order in plans):
-  VOD: `cyneva → punkflix → playapi → movenerds → novahd → vuflix → movix → rivo → yenime → flikhub`.
+  VOD: `cyneva → punkflix → playapi → movenerds → novahd → movix → rivo → yenime → flikhub`.
   Anime (`anime-<anilistId>`): `anilight` only (other adapters are skipped for anime and
   AniLight is skipped for movie/TV).
 
@@ -61,7 +61,6 @@ backend/
     │   ├── playapi.go                    # PlayAPI CastleTV + OneTouchTV (parallel)
     │   ├── movenerds.go                  # Movenerds relay aggregator
     │   ├── novahd.go                     # NovaHD Falcon HLS
-    │   ├── vuflix.go                     # Vuflix / chillflix.pw
     │   ├── movix.go                      # Movix (movie only)
     │   ├── rivo.go                       # Rivo (session-gated, fails gracefully)
     │   ├── yenime.go                     # YeniMe + FlikHub (DASH filtered; 4s timeouts)
@@ -106,7 +105,6 @@ decode errors) count toward circuit opening.
 | **PlayAPI** | `https://tmdb-embed-api.stayawayx.workers.dev/api/streams/{castletv\|onetouchtv}/movie/{tmdb}` · `/{provider}/tv/{tmdb}?s=&e=` | UA (streams carry their own headers) | Both providers queried in parallel, 12 s timeout each. CastleTV HLS index playlists on `img1.fcxmb.com`/`img1.hscow.com`; OneTouchTV. Multi-language streams; VTT subtitles (verified 200). |
 | **Movenerds** | `https://api.movenerds.space/api/stream?tmdbId=&type=movie\|tv&title=&language=en&year=&season=&episode=` | `Origin: https://movenerds.space`, `Referer: https://movenerds.space/` | Relay URLs `https://api.movenerds.space/api/proxy/master.m3u8?url=…&headers=…`; variants/segments stay on the relay. 1.7 MB variant playlist supported (proxy cap 8 MiB). 8 s timeout. Subtitle proxy returned 502 → dropped. |
 | **NovaHD** | `https://novahd.cc/api/sources?type=movie\|show&tmdbId=[&season=&episode=]` | none | Falcon 1080p `novahd.cc/api/hls/index.m3u8?e=` → MPEG-TS. 6 s timeout. |
-| **Vuflix** | `https://www.chillflix.pw/api/cinepro/sources?type=movie\|tv&tmdbId=[&season&episode]&fresh=1` | `clientPlaybackHeaders` per source (`Referer: https://www.chillflix.pw/`) | Cineverse MP4 720p + HLS 1080p. Currently flaky/slow; 6 s timeout, circuit handles. |
 | **Movix** | `https://api.movix.tokyo/api/purstream/movie/{tmdb}/stream` | none | Movies only; TV returns `ErrNoSources`. 6 s timeout. pulse 1080p m3u8 → TS. |
 | **Rivo** | `https://f.rivo.st/api/source/movie/{tmdb}?server=1..3` | `Origin/Referer: https://f.rivo.st` | Browser-session gated; currently 403 → circuit opens after 2 failures; kept for recovery. 5 s timeout. |
 | **YeniMe** | `https://proxy.yenime.net/movie?id=&mode=json&sources=zendaya&hevc=1` · `/tv?...` | `Origin/Referer: https://player.cinezo.live` | Origin currently hangs/522. Filters unsupported DASH; 4 s timeout. |
@@ -136,7 +134,7 @@ decode errors) count toward circuit opening.
 
 - Plans cached in memory for **5 minutes** keyed by `movie:<tmdb>` or
   `tv:<tmdb>:<season>:<episode>`.
-- Preview fallback plans are never cached; only live plans with ≥1 source are.
+- Unavailable/empty plans are never cached; only live plans with ≥1 source are.
 - Cached plans are cloned deeply (source headers, subtitle headers, slices) so
   handler-side proxy wrapping never mutates cache entries.
 - Fan-out is parallel; each adapter derives a shorter context timeout (4–12 s).
@@ -283,7 +281,7 @@ player.
   `"<old>" failed (<reason>). Trying "<new>"…`; if none remain, an all-failed
   banner is shown. Manual pick retries a source and clears its failure.
 - Plan sources are ordered by provider priority (Cyneva, Punkflix, PlayAPI,
-  Movenerds, NovaHD, Vuflix, Movix, Rivo, YeniMe, FlikHub).
+  Movenerds, NovaHD, Movix, Rivo, YeniMe, FlikHub).
 
 ### Captions
 
@@ -396,7 +394,7 @@ subtitles 200 `text/vtt` with CORS.
 ## 9. Known limitations / notes
 
 - Rivo is 403 (session-gated); YeniMe/FlikHub origins hang/time out → circuit
-  breaker opens and skips them; Vuflix intermittently slow (6 s timeout).
+  breaker opens and skips them.
 - Movix has no verified TV endpoint (soft empty); CineJoy Light 2160p and some
   KKPhim/Cyneva entries return upstream 502/404; fallback handles.
 - YeniMe returns DASH; current web player only plays HLS/MP4, so unsupported
@@ -410,6 +408,16 @@ subtitles 200 `text/vtt` with CORS.
   BitTorrent swarms server-side for copyrighted titles.
 - The default demo/preview player streams were removed; titles with no provider sources show
   an unavailable state instead of playing placeholder content.
+- **Wrong-content guard**: the watch page passes the TMDB runtime hint (`runtime=` query) and
+  the player validates `loadedmetadata` duration before accepting a source. Movies allow
+  `max(6 min, 8%)` drift; series episodes allow `max(10 min, 20%)`. Sources whose runtime
+  clearly differs are skipped with `runtime mismatch (X min vs Y min)` and auto-fallback
+  continues; if every source fails the player shows “No playable sources” instead of random
+  video. Verified with Manichitrathazhu (expected 169 min; PlayAPI/NovaHD served 37/10 min)
+  and Cosmic Samson (expected 123 min; PlayAPI served 109 min).
+- Vuflix (`chillflix.pw`) was removed from the resolver list: it returned identical placeholder
+  `cinemeta`/advertise streams (4 s target-duration loop) for arbitrary/fake TMDB ids, which is
+  exactly the class of mislabeled content the runtime guard is meant to prevent.
 - CDNLiveTV fixture endpoint occasionally resets connections; the sports client retries three
   times and serves the last successful schedule from cache when possible.
 - Catflix (`catflix.mov`) was researched (SvelteKit; Cap proof-of-work gated
