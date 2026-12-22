@@ -37,6 +37,7 @@ interface CustomPlayerProps {
   episode?: number;
   providerProgress?: Record<string, ProviderProgress>;
   resolveElapsed?: number;
+  expectedRuntimeMinutes?: number;
   backHref?: string;
 }
 
@@ -61,6 +62,23 @@ const shortcuts = [
   { key: "Esc", action: "Close panel" },
 ];
 
+function runtimeMismatchReason(
+  durationSeconds: number,
+  expectedMinutes: number,
+  isSeries: boolean,
+): string | null {
+  if (!expectedMinutes || expectedMinutes <= 0) return null;
+  if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) return null;
+  const actualMinutes = durationSeconds / 60;
+  if (actualMinutes < 3) return `stream too short (${Math.round(durationSeconds)}s)`;
+  // Movies usually match TMDB runtime within a few minutes; episodes vary more.
+  const tolerance = isSeries ? Math.max(10, expectedMinutes * 0.2) : Math.max(6, expectedMinutes * 0.08);
+  if (Math.abs(actualMinutes - expectedMinutes) > tolerance) {
+    return `runtime mismatch (${Math.round(actualMinutes)} min vs ${expectedMinutes} min)`;
+  }
+  return null;
+}
+
 function formatTime(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
   const total = Math.floor(seconds);
@@ -78,6 +96,7 @@ export function CustomPlayer({
   episode = 1,
   providerProgress = {},
   resolveElapsed = 0,
+  expectedRuntimeMinutes = 0,
   backHref,
 }: CustomPlayerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -189,7 +208,7 @@ export function CustomPlayer({
       (source, index) => index !== sourceIndex && !failedIdsRef.current.has(source.id),
     );
     if (nextIndex === -1) {
-      setAllFailed(`All ${sources.length} source${sources.length === 1 ? "" : "s"} failed. Pick another source in Settings or try again later.`);
+      setAllFailed("No playable sources available");
       return;
     }
 
@@ -480,10 +499,11 @@ export function CustomPlayer({
   const progress = displayDuration > 0 ? (displayTime / displayDuration) * 100 : 0;
   const bufferPct = displayDuration > 0 ? (buffered / displayDuration) * 100 : 0;
   const eyebrow = `${title.kind === "movie" ? "MOVIE" : "SERIES"}${title.year > 0 ? ` · ${title.year}` : ""}`;
-  const bannerError = allFailed ?? streamError;
+  const bannerError = allFailed ? null : streamError;
   const showBandwidthChip = profile.lowBandwidth || networkMode === "saver";
   const isResolving = plan === null;
   const isUnavailable = plan !== null && sources.length === 0;
+  const noPlayableSources = allFailed !== null;
   const activeProviders = PLAYBACK_PROVIDERS.filter((provider) => (isAnimeTitle ? provider.anime : !provider.anime));
   const activeProviderCount = activeProviders.length;
   const answeredCount = Object.values(providerProgress).filter(
@@ -553,6 +573,11 @@ export function CustomPlayer({
         }}
         onLoadedMetadata={(e) => {
           const v = e.currentTarget;
+          const mismatch = runtimeMismatchReason(v.duration, expectedRuntimeMinutes, isSeries);
+          if (mismatch) {
+            handleSourceFailed(mismatch);
+            return;
+          }
           setDuration(v.duration);
           if (startPosition > 2 && Number.isFinite(v.duration)) {
             setCurrentTime(Math.min(startPosition, Math.max(0, v.duration - 1)));
@@ -634,12 +659,16 @@ export function CustomPlayer({
         </div>
       )}
 
-      {isUnavailable && (
+      {(isUnavailable || noPlayableSources) && (
         <div className={styles.resolvingOverlay}>
           <div className={styles.resolvingCenter} role="alert">
-            <p className={styles.resolvingTitle}>No sources found</p>
+            <p className={styles.resolvingTitle}>
+              {noPlayableSources ? "No playable sources" : "No sources found"}
+            </p>
             <p className={styles.resolvingHint}>
-              Nothing is available for {title.title} right now.
+              {noPlayableSources
+                ? `Available streams did not match ${title.title} or could not be played.`
+                : `Nothing is available for ${title.title} right now.`}
             </p>
             <p className={styles.resolvingFoot}>Try again later or choose another title</p>
           </div>
@@ -664,8 +693,8 @@ export function CustomPlayer({
             <span className={`${styles.statusChip} ${styles.resolvingChip}`}>
               <span className={styles.chipDot} aria-hidden /> Finding sources…
             </span>
-          ) : isUnavailable ? (
-            <span className={styles.statusChip}>No sources</span>
+          ) : (isUnavailable || noPlayableSources) ? (
+            <span className={styles.statusChip}>{noPlayableSources ? "No playable sources" : "No sources"}</span>
           ) : activeSource && (
             <button
               type="button"
@@ -737,7 +766,7 @@ export function CustomPlayer({
       )}
 
       {/* Center play trigger while paused */}
-      {plan && sources.length > 0 && !playing && !buffering && (
+      {plan && sources.length > 0 && !allFailed && !playing && !buffering && (
         <button type="button" className={styles.centerPlay} onClick={togglePlay} aria-label="Play">
           <Play size={30} fill="currentColor" aria-hidden />
         </button>

@@ -27,6 +27,7 @@ export default async function WatchPage({ params, searchParams }: WatchPageProps
       related={detail.related.slice(0, 4)}
       season={season}
       episode={episode}
+      runtimeMinutes={detail.details?.runtimeMinutes ?? 0}
     />
   );
 }

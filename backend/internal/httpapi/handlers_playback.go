@@ -18,7 +18,10 @@ func parsePlaybackRequest(r *http.Request) playback.ResolveRequest {
 	season, _ := strconv.Atoi(q.Get("season"))
 	episode, _ := strconv.Atoi(q.Get("episode"))
 	year, _ := strconv.Atoi(q.Get("year"))
-	return playback.ParseTitleID(id, q.Get("title"), year, season, episode)
+	runtime, _ := strconv.Atoi(q.Get("runtime"))
+	req := playback.ParseTitleID(id, q.Get("title"), year, season, episode)
+	req.RuntimeMinutes = runtime
+	return req
 }
 
 func (s *Server) handlePlaybackPlan(w http.ResponseWriter, r *http.Request) {

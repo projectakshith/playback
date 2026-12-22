@@ -6,8 +6,8 @@ import (
 )
 
 // ResolveRequest describes the title a SourceResolver should look up.
-// Kind is "movie" or "tv" for TMDB-backed titles; "anime" (AniList) is not
-// resolvable yet and falls through to the preview plan.
+// Kind is "movie", "tv", or "anime" (AniList). Unresolvable ids return an
+// empty unavailable plan.
 type ResolveRequest struct {
 	TitleID string
 	Kind    string
@@ -16,6 +16,9 @@ type ResolveRequest struct {
 	Episode int
 	Title   string
 	Year    int
+	// RuntimeMinutes is an optional expected runtime (movie or episode) used
+	// by clients to reject mislabeled provider streams whose duration differs.
+	RuntimeMinutes int
 }
 
 // Resolvable reports whether any provider adapter can handle this request.

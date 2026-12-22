@@ -36,9 +36,10 @@ interface PlayerViewProps {
   related?: MediaTitle[];
   season?: number;
   episode?: number;
+  runtimeMinutes?: number;
 }
 
-export function PlayerView({ title, season = 1, episode = 1 }: PlayerViewProps) {
+export function PlayerView({ title, season = 1, episode = 1, runtimeMinutes = 0 }: PlayerViewProps) {
   const requestKey = buildPlaybackKey(title.id, season, episode);
   const [loaded, setLoaded] = useState<{ key: string; plan: PlaybackPlan } | null>(() => {
     const cached = getCachedPlaybackPlan(requestKey);
@@ -72,6 +73,7 @@ export function PlayerView({ title, season = 1, episode = 1 }: PlayerViewProps) 
       query.set("season", String(season));
       query.set("episode", String(episode));
     }
+    if (runtimeMinutes > 0) query.set("runtime", String(runtimeMinutes));
     const queryString = query.toString();
     const eventsURL = `${API_BASE}/api/playback/events/${encodeURIComponent(title.id)}?${queryString}`;
     const planURL = `${API_BASE}/api/playback/${encodeURIComponent(title.id)}?${queryString}`;
@@ -182,7 +184,7 @@ export function PlayerView({ title, season = 1, episode = 1 }: PlayerViewProps) 
       mounted = false;
       controller.abort();
     };
-  }, [title.id, title.title, title.year, isSeries, season, episode, requestKey]);
+  }, [title.id, title.title, title.year, isSeries, season, episode, runtimeMinutes, requestKey]);
 
   return (
     <CustomPlayer
@@ -191,6 +193,7 @@ export function PlayerView({ title, season = 1, episode = 1 }: PlayerViewProps) 
       plan={plan}
       season={season}
       episode={episode}
+      expectedRuntimeMinutes={runtimeMinutes}
       providerProgress={providers}
       resolveElapsed={elapsed}
     />
