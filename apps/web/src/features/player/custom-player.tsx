@@ -532,46 +532,57 @@ export function CustomPlayer({
       {toast && <div className={styles.toast} role="status">{toast}</div>}
 
       {isResolving && (
-        <div className={styles.resolvingCard} role="status" aria-live="polite">
-          <div className={styles.resolvingHead}>
-            <span className={styles.resolvingSpinner} aria-hidden />
-            <div>
-              <p className={styles.resolvingTitle}>Finding sources</p>
-              <p className={styles.resolvingHint}>
-                {title.title}
-                {title.year > 0 ? ` · ${title.year}` : ""}
-                {isSeries ? ` · S${String(season).padStart(2, "0")}E${String(episode).padStart(2, "0")}` : ""}
-                {" · "}{resolveElapsed}s
-              </p>
+        <div className={styles.resolvingOverlay}>
+          <div className={styles.resolvingCenter} role="status" aria-live="polite">
+            <div className={styles.resolvingRing} aria-hidden />
+            <p className={styles.resolvingTitle}>Finding sources</p>
+            <p className={styles.resolvingHint}>
+              {title.title}
+              {title.year > 0 ? ` · ${title.year}` : ""}
+              {isSeries ? ` · S${String(season).padStart(2, "0")}E${String(episode).padStart(2, "0")}` : ""}
+              {" · "}{resolveElapsed}s
+            </p>
+            {savedResume > 5 && (
+              <span className={styles.resumeBadge}>Continuing from {formatTime(savedResume)}</span>
+            )}
+            <div className={styles.resolvingTrack} aria-hidden>
+              <span style={{ width: `${(answeredCount / PLAYBACK_PROVIDERS.length) * 100}%` }} />
             </div>
+            <div className={styles.providerPills}>
+              {PLAYBACK_PROVIDERS.map((provider) => {
+                const state = providerProgress[provider.id];
+                const status = state?.status ?? "queued";
+                const detail =
+                  status === "ok"
+                    ? `${state?.sources ?? 0}`
+                    : status === "empty"
+                      ? "0"
+                      : status === "error"
+                        ? "failed"
+                        : status === "skipped"
+                          ? "cooling"
+                          : "";
+                return (
+                  <div
+                    key={provider.id}
+                    className={`${styles.providerPill} ${styles[`provider_${status}`]}`}
+                    title={state?.error ?? (state ? providerStatusText(state) : "waiting")}
+                  >
+                    <span className={styles.providerDot} aria-hidden />
+                    <span className={styles.providerName}>{provider.label}</span>
+                    {detail && <span className={styles.providerCount}>{detail}</span>}
+                  </div>
+                );
+              })}
+            </div>
+            <p className={styles.resolvingFoot}>
+              {queriedCount > 0
+                ? `Checking ${queriedCount} more provider${queriedCount === 1 ? "" : "s"}…`
+                : answeredCount > 0
+                  ? `${answeredCount} of ${PLAYBACK_PROVIDERS.length} answered`
+                  : "Starting provider lookups…"}
+            </p>
           </div>
-          {savedResume > 5 && (
-            <p className={styles.resumeBadge}>Continuing from {formatTime(savedResume)}</p>
-          )}
-          <div className={styles.providerGrid}>
-            {PLAYBACK_PROVIDERS.map((provider) => {
-              const state = providerProgress[provider.id];
-              const status = state?.status ?? "queued";
-              return (
-                <div
-                  key={provider.id}
-                  className={`${styles.providerChip} ${styles[`provider_${status}`]}`}
-                  title={state?.error ?? (state?.latencyMs ? `${state.latencyMs} ms` : undefined)}
-                >
-                  <span className={styles.providerDot} aria-hidden />
-                  <span className={styles.providerName}>{provider.label}</span>
-                  <span className={styles.providerState}>{providerStatusText(state)}</span>
-                </div>
-              );
-            })}
-          </div>
-          <p className={styles.resolvingFoot}>
-            {queriedCount > 0
-              ? `Querying ${queriedCount} provider${queriedCount === 1 ? "" : "s"} in parallel…`
-              : answeredCount > 0
-                ? `${answeredCount} answered · merging sources…`
-                : "Starting provider lookups…"}
-          </p>
         </div>
       )}
 
