@@ -236,7 +236,7 @@ func (c *Client) fetchNuvioEvents(ctx context.Context) ([]Event, error) {
 		go func(index int) {
 			defer wg.Done()
 			defer func() { <-sem }()
-			streams, err := c.ResolveStreams(ctx, out[index].ID)
+			streams, err := c.resolveStreamsForEvent(ctx, out[index].ID, out[index].Category)
 			if err == nil && len(streams) > 0 {
 				out[index].Streams = streams
 			}
@@ -255,6 +255,54 @@ func (c *Client) fetchNuvioEvents(ctx context.Context) ([]Event, error) {
 // ResolveStreams fetches the direct HLS mirrors for one Nuvio live event or
 // network channel. Results are cached briefly per id.
 func (c *Client) ResolveStreams(ctx context.Context, id string) ([]string, error) {
+	return c.resolveStreams(ctx, id, "")
+}
+
+func (c *Client) resolveStreamsForEvent(ctx context.Context, id, category string) ([]string, error) {
+	return c.resolveStreams(ctx, id, category)
+}
+
+// sportStreamKeywords returns title keywords that strongly identify a feed
+// for a sport category. When at least one mirror mentions one of these terms,
+// the player offers only those feeds so a cricket match never opens a generic
+// channel that currently happens to be showing skiing or racing.
+func sportStreamKeywords(category string) []string {
+	switch strings.ToLower(strings.TrimSpace(category)) {
+	case "cricket":
+		return []string{"cricket", "willow", "star sports", "sports18", "ten sports", "sony ten"}
+	case "soccer", "football":
+		return []string{"football", "soccer", "futbol", "fútbol", "fussball", "calcio", "laliga", "la liga", "premier league", "champions league", "serie a", "bundesliga", "ligue 1", "copa", "eredivisie"}
+	case "basketball":
+		return []string{"basketball", "baloncesto", "nba", "euroleague", "euro league", "acb", "ncaa"}
+	case "hockey":
+		return []string{"hockey", "nhl", "khl", "shl", "liiga"}
+	case "tennis":
+		return []string{"tennis", "atp", "wta"}
+	case "motorsport", "f1":
+		return []string{"f1", "formula", "motogp", "moto gp", "motorsport", "racing", "nascar", "indycar", "rally", "speedway", "grand prix"}
+	case "american football", "nfl":
+		return []string{"nfl", "american football", "college football"}
+	case "mma":
+		return []string{"ufc", "mma", "fight"}
+	case "baseball":
+		return []string{"baseball", "mlb"}
+	case "rugby":
+		return []string{"rugby"}
+	case "golf":
+		return []string{"golf"}
+	case "darts":
+		return []string{"darts"}
+	case "volleyball":
+		return []string{"volleyball"}
+	case "handball":
+		return []string{"handball"}
+	case "wwe":
+		return []string{"wwe"}
+	}
+	return nil
+}
+
+func (c *Client) resolveStreams(ctx context.Context, id string, category string) ([]string, error) {
 	id = strings.TrimSpace(id)
 	if !nuvioIDPattern.MatchString(id) {
 		return nil, ErrInvalidStreamID
@@ -282,6 +330,7 @@ func (c *Client) ResolveStreams(ctx context.Context, id string) ([]string, error
 		url   string
 		score int
 		order int
+		title string
 	}
 	candidates := make([]scored, 0, len(payload.Streams))
 	seen := make(map[string]bool)
@@ -302,7 +351,26 @@ func (c *Client) ResolveStreams(ctx context.Context, id string) ([]string, error
 		if score == 0 {
 			score = 1
 		}
-		candidates = append(candidates, scored{url: raw, score: score, order: i})
+		candidates = append(candidates, scored{
+			url:   raw,
+			score: score,
+			order: i,
+			title: strings.ToLower(stream.Name + " " + stream.Title),
+		})
+	}
+	if keywords := sportStreamKeywords(category); len(keywords) > 0 {
+		specific := make([]scored, 0, len(candidates))
+		for _, candidate := range candidates {
+			for _, keyword := range keywords {
+				if strings.Contains(candidate.title, keyword) {
+					specific = append(specific, candidate)
+					break
+				}
+			}
+		}
+		if len(specific) > 0 {
+			candidates = specific
+		}
 	}
 	sort.SliceStable(candidates, func(i, j int) bool {
 		if candidates[i].score != candidates[j].score {
