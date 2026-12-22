@@ -172,13 +172,14 @@ func (c *Client) refreshAsync() {
 func (c *Client) fetchSnapshot(ctx context.Context, verifyStreams bool) (Snapshot, error) {
 
 	var (
-		famelackCh, iptvCh, nuvioCh      []Channel
-		cdnEvents, nuvioEvents, espnEv   []Event
-		famelackErr, iptvErr, nuvioChErr error
-		cdnErr, nuvioErr, espnErr        error
-		wg                               sync.WaitGroup
+		famelackCh, iptvCh, nuvioCh, fastCh []Channel
+		cdnEvents, nuvioEvents, espnEv      []Event
+		famelackErr, iptvErr, nuvioChErr    error
+		fastErr                             error
+		cdnErr, nuvioErr, espnErr           error
+		wg                                  sync.WaitGroup
 	)
-	wg.Add(6)
+	wg.Add(7)
 	go func() {
 		defer wg.Done()
 		famelackCh, famelackErr = c.fetchChannels(ctx)
@@ -203,9 +204,13 @@ func (c *Client) fetchSnapshot(ctx context.Context, verifyStreams bool) (Snapsho
 		defer wg.Done()
 		espnEv, espnErr = c.fetchESPNEvents(ctx)
 	}()
+	go func() {
+		defer wg.Done()
+		fastCh, fastErr = c.fetchFASTChannels(ctx)
+	}()
 	wg.Wait()
 
-	channels := mergeChannels(famelackCh, nuvioCh, iptvCh)
+	channels := mergeChannels(famelackCh, nuvioCh, iptvCh, fastCh)
 	// Prefer playable Nuvio events over duplicate schedule/score entries from
 	// CDNLiveTV or ESPN, then keep the richest remaining schedule.
 	events := mergeEvents(nuvioEvents, espnEv, cdnEvents)
@@ -228,6 +233,9 @@ func (c *Client) fetchSnapshot(ctx context.Context, verifyStreams bool) (Snapsho
 	}
 	if espnErr != nil {
 		warnings = append(warnings, "espn: "+espnErr.Error())
+	}
+	if fastErr != nil {
+		warnings = append(warnings, "fast: "+fastErr.Error())
 	}
 	if len(events) == 0 {
 		// Keep serving the last successful schedule when every feed resets
@@ -286,19 +294,50 @@ func (c *Client) fetchSnapshot(ctx context.Context, verifyStreams bool) (Snapsho
 // case-insensitive channel name so the same network is not listed twice.
 func mergeChannels(groups ...[]Channel) []Channel {
 	out := make([]Channel, 0)
-	seen := make(map[string]bool)
+	index := make(map[string]int)
 	for _, group := range groups {
 		for _, channel := range group {
 			name := strings.TrimSpace(channel.Name)
 			if name == "" {
 				continue
 			}
+			channel.Name = name
 			key := strings.ToLower(name)
-			if seen[key] {
+			if existingIndex, exists := index[key]; exists {
+				existing := &out[existingIndex]
+				// Merge additional mirrors/logos from duplicate entries so a
+				// channel listed by Famelack/IPTV also gets FAST streams.
+				for _, stream := range channel.Streams {
+					stream = strings.TrimSpace(stream)
+					if stream == "" {
+						continue
+					}
+					seenStream := false
+					for _, current := range existing.Streams {
+						if current == stream {
+							seenStream = true
+							break
+						}
+					}
+					if !seenStream {
+						existing.Streams = append(existing.Streams, stream)
+					}
+				}
+				if existing.Poster == "" && channel.Poster != "" {
+					existing.Poster = channel.Poster
+				}
+				if existing.Country == "" && channel.Country != "" {
+					existing.Country = channel.Country
+				}
+				if len(existing.Languages) == 0 && len(channel.Languages) > 0 {
+					existing.Languages = channel.Languages
+				}
+				if existing.Source == "" && channel.Source != "" {
+					existing.Source = channel.Source
+				}
 				continue
 			}
-			seen[key] = true
-			channel.Name = name
+			index[key] = len(out)
 			out = append(out, channel)
 		}
 	}
