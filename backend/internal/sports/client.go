@@ -26,6 +26,10 @@ type Channel struct {
 	Country   string   `json:"country,omitempty"`
 	Languages []string `json:"languages,omitempty"`
 	Streams   []string `json:"streams"`
+	// Source identifies the feed (famelack, iptv-org, nuvio). Resolvable
+	// channels have their streams fetched on demand via ResolveStreams.
+	Source     string `json:"source,omitempty"`
+	Resolvable bool   `json:"resolvable,omitempty"`
 }
 
 type Event struct {
@@ -40,6 +44,10 @@ type Event struct {
 	Tournament string `json:"tournament,omitempty"`
 	Country    string `json:"country,omitempty"`
 	Status     string `json:"status,omitempty"`
+	// Source/Resolvable mirror Channel: Nuvio live events resolve their HLS
+	// mirrors on demand through ResolveStreams.
+	Source     string `json:"source,omitempty"`
+	Resolvable bool   `json:"resolvable,omitempty"`
 }
 
 type CategoryCount struct {
@@ -64,12 +72,21 @@ type Client struct {
 	expiresAt  time.Time
 	lastEvents []Event
 	lastCats   []CategoryCount
+
+	streamMu    sync.Mutex
+	streamCache map[string]cachedStreams
+}
+
+type cachedStreams struct {
+	streams   []string
+	expiresAt time.Time
 }
 
 func NewClient() *Client {
 	return &Client{
-		http: &http.Client{Timeout: 15 * time.Second},
-		ttl:  3 * time.Minute,
+		http:        &http.Client{Timeout: 15 * time.Second},
+		ttl:         3 * time.Minute,
+		streamCache: make(map[string]cachedStreams),
 	}
 }
 
@@ -82,51 +99,87 @@ func (c *Client) Snapshot(ctx context.Context, bypassCache bool) (Snapshot, erro
 	}
 	c.mu.Unlock()
 
-	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 14*time.Second)
 	defer cancel()
 
 	var (
-		channels    []Channel
-		events      []Event
-		cats        []CategoryCount
-		eventsErr   error
-		channelsErr error
-		warnings    []string
-		wg          sync.WaitGroup
+		famelackCh, iptvCh, nuvioCh      []Channel
+		cdnEvents, nuvioEvents           []Event
+		famelackErr, iptvErr, nuvioChErr error
+		cdnErr, nuvioErr                 error
+		wg                               sync.WaitGroup
 	)
-	wg.Add(2)
+	wg.Add(5)
 	go func() {
 		defer wg.Done()
-		channels, channelsErr = c.fetchChannels(ctx)
+		famelackCh, famelackErr = c.fetchChannels(ctx)
 	}()
 	go func() {
 		defer wg.Done()
-		events, cats, eventsErr = c.fetchEvents(ctx)
+		iptvCh, iptvErr = c.fetchIPTVChannels(ctx)
+	}()
+	go func() {
+		defer wg.Done()
+		nuvioCh, nuvioChErr = c.fetchNuvioNetworks(ctx)
+	}()
+	go func() {
+		defer wg.Done()
+		cdnEvents, _, cdnErr = c.fetchEvents(ctx)
+	}()
+	go func() {
+		defer wg.Done()
+		nuvioEvents, nuvioErr = c.fetchNuvioEvents(ctx)
 	}()
 	wg.Wait()
 
-	if channelsErr != nil {
-		warnings = append(warnings, "channels: "+channelsErr.Error())
+	channels := mergeChannels(famelackCh, nuvioCh, iptvCh)
+	events := make([]Event, 0, len(cdnEvents)+len(nuvioEvents))
+	events = append(events, cdnEvents...)
+	events = append(events, nuvioEvents...)
+
+	warnings := make([]string, 0, 6)
+	if famelackErr != nil {
+		warnings = append(warnings, "famelack: "+famelackErr.Error())
 	}
-	if eventsErr != nil {
-		// Keep serving the last successful fixtures when the schedule API
-		// resets the connection transiently.
+	if iptvErr != nil {
+		warnings = append(warnings, "iptv-org: "+iptvErr.Error())
+	}
+	if nuvioChErr != nil {
+		warnings = append(warnings, "nuvio networks: "+nuvioChErr.Error())
+	}
+	if nuvioErr != nil {
+		warnings = append(warnings, "nuvio live: "+nuvioErr.Error())
+	}
+	if cdnErr != nil {
+		warnings = append(warnings, "cdnlivetv: "+cdnErr.Error())
+	}
+	if len(events) == 0 {
+		// Keep serving the last successful schedule when every feed resets
+		// the connection transiently.
 		c.mu.Lock()
-		staleEvents, staleCats := c.lastEvents, c.lastCats
+		staleEvents := append([]Event(nil), c.lastEvents...)
 		c.mu.Unlock()
 		if len(staleEvents) > 0 {
-			events, cats = staleEvents, staleCats
+			events = staleEvents
 			warnings = append(warnings, "events: using cached schedule")
-		} else {
-			warnings = append(warnings, "events: "+eventsErr.Error())
 		}
-	} else {
-		c.mu.Lock()
-		c.lastEvents, c.lastCats = events, cats
-		c.mu.Unlock()
 	}
-	if channelsErr != nil && eventsErr != nil && len(events) == 0 {
-		return Snapshot{}, fmt.Errorf("sports feeds unavailable: %v; %v", channelsErr, eventsErr)
+	if len(channels) == 0 && len(events) == 0 {
+		return Snapshot{}, fmt.Errorf("sports feeds unavailable: %v; %v; %v", famelackErr, iptvErr, nuvioErr)
+	}
+
+	// Live events first, then scheduled ones; stable within each status so
+	// each source keeps its own ordering.
+	sort.SliceStable(events, func(i, j int) bool {
+		li := strings.EqualFold(events[i].Status, "live")
+		lj := strings.EqualFold(events[j].Status, "live")
+		return li && !lj
+	})
+	cats := countCategories(events)
+	if len(events) > 0 {
+		c.mu.Lock()
+		c.lastEvents, c.lastCats = append([]Event(nil), events...), cats
+		c.mu.Unlock()
 	}
 
 	snap := Snapshot{
@@ -142,12 +195,55 @@ func (c *Client) Snapshot(ctx context.Context, bypassCache bool) (Snapshot, erro
 	if snap.Channels == nil {
 		snap.Channels = []Channel{}
 	}
+	if snap.Categories == nil {
+		snap.Categories = []CategoryCount{}
+	}
 
 	c.mu.Lock()
 	c.cached = snap
 	c.expiresAt = time.Now().Add(c.ttl)
 	c.mu.Unlock()
 	return snap, nil
+}
+
+// mergeChannels combines channel feeds in priority order, de-duplicating by
+// case-insensitive channel name so the same network is not listed twice.
+func mergeChannels(groups ...[]Channel) []Channel {
+	out := make([]Channel, 0)
+	seen := make(map[string]bool)
+	for _, group := range groups {
+		for _, channel := range group {
+			name := strings.TrimSpace(channel.Name)
+			if name == "" {
+				continue
+			}
+			key := strings.ToLower(name)
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			channel.Name = name
+			out = append(out, channel)
+		}
+	}
+	return out
+}
+
+func countCategories(events []Event) []CategoryCount {
+	counts := make(map[string]int)
+	for _, event := range events {
+		name := strings.TrimSpace(event.Category)
+		if name == "" {
+			continue
+		}
+		counts[name]++
+	}
+	out := make([]CategoryCount, 0, len(counts))
+	for name, count := range counts {
+		out = append(out, CategoryCount{Name: name, Count: count})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
 }
 
 func (c *Client) fetchChannels(ctx context.Context) ([]Channel, error) {
@@ -188,6 +284,7 @@ func (c *Client) fetchChannels(ctx context.Context) ([]Channel, error) {
 			Country:   item.Country,
 			Languages: item.Languages,
 			Streams:   streams,
+			Source:    "famelack",
 		})
 	}
 	sort.SliceStable(out, func(i, j int) bool {

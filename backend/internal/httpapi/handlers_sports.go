@@ -1,15 +1,21 @@
 package httpapi
 
 import (
+	"errors"
 	"net/http"
+	"strings"
+
+	"github.com/playback/backend/internal/sports"
 )
 
 type sportsChannelResponse struct {
-	ID        string   `json:"id"`
-	Name      string   `json:"name"`
-	Country   string   `json:"country,omitempty"`
-	Languages []string `json:"languages,omitempty"`
-	Streams   []string `json:"streams"`
+	ID         string   `json:"id"`
+	Name       string   `json:"name"`
+	Country    string   `json:"country,omitempty"`
+	Languages  []string `json:"languages,omitempty"`
+	Streams    []string `json:"streams"`
+	Source     string   `json:"source,omitempty"`
+	Resolvable bool     `json:"resolvable,omitempty"`
 }
 
 // handleSports returns live fixtures and public live sports channels. Channel
@@ -30,15 +36,17 @@ func (s *Server) handleSports(w http.ResponseWriter, r *http.Request) {
 				streams = append(streams, wrapped)
 			}
 		}
-		if len(streams) == 0 {
+		if len(streams) == 0 && !channel.Resolvable {
 			continue
 		}
 		channels = append(channels, sportsChannelResponse{
-			ID:        channel.ID,
-			Name:      channel.Name,
-			Country:   channel.Country,
-			Languages: channel.Languages,
-			Streams:   streams,
+			ID:         channel.ID,
+			Name:       channel.Name,
+			Country:    channel.Country,
+			Languages:  channel.Languages,
+			Streams:    streams,
+			Source:     channel.Source,
+			Resolvable: channel.Resolvable,
 		})
 	}
 
@@ -49,5 +57,32 @@ func (s *Server) handleSports(w http.ResponseWriter, r *http.Request) {
 		"channels":   channels,
 		"updatedAt":  snapshot.UpdatedAt,
 		"warnings":   snapshot.Warnings,
+	})
+}
+
+// handleSportsStreams resolves direct HLS mirrors for one on-demand sports
+// event or channel (Nuvio catalog ids) and wraps them through the stream
+// proxy like any other provider source.
+func (s *Server) handleSportsStreams(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimSpace(r.URL.Query().Get("id"))
+	streams, err := s.sports.ResolveStreams(r.Context(), id)
+	if err != nil {
+		if errors.Is(err, sports.ErrInvalidStreamID) {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid sports stream id"})
+			return
+		}
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "sports streams unavailable"})
+		return
+	}
+	wrapped := make([]string, 0, len(streams))
+	for _, raw := range streams {
+		if url := s.streamProxy.Wrap(raw, nil); url != "" {
+			wrapped = append(wrapped, url)
+		}
+	}
+	w.Header().Set("Cache-Control", "public, max-age=30")
+	writeJSON(w, http.StatusOK, map[string]any{
+		"id":      id,
+		"streams": wrapped,
 	})
 }

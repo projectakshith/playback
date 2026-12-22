@@ -1,0 +1,290 @@
+package sports
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/url"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+)
+
+const (
+	nuvioBaseURL            = "https://nuviosports.xyz"
+	nuvioLiveCatalogURL     = nuvioBaseURL + "/catalog/tv/nuvio_sports_live.json"
+	nuvioNetworksCatalogURL = nuvioBaseURL + "/catalog/tv/nuvio_sports_networks.json?genre=Sports"
+	nuvioStreamsTTL         = 60 * time.Second
+	nuvioStreamsMax         = 14
+)
+
+// ErrInvalidStreamID marks a request for a stream id outside the Nuvio
+// catalog namespace.
+var ErrInvalidStreamID = fmt.Errorf("invalid sports stream id")
+
+var nuvioIDPattern = regexp.MustCompile(`^nuvio_sport_[a-zA-Z0-9_-]{1,120}$`)
+
+type nuvioCatalog struct {
+	Metas []nuvioMeta `json:"metas"`
+}
+
+type nuvioMeta struct {
+	ID          string     `json:"id"`
+	Name        string     `json:"name"`
+	Genres      []string   `json:"genres"`
+	Description string     `json:"description"`
+	ReleaseInfo string     `json:"releaseInfo"`
+	Released    string     `json:"released"`
+	Cast        []string   `json:"cast"`
+	Team1       *nuvioTeam `json:"team1"`
+	Team2       *nuvioTeam `json:"team2"`
+}
+
+type nuvioTeam struct {
+	Name string `json:"name"`
+	Logo string `json:"logo"`
+}
+
+type nuvioStreamResponse struct {
+	Streams []struct {
+		URL   string `json:"url"`
+		Score int    `json:"score"`
+		Name  string `json:"name"`
+		Title string `json:"title"`
+	} `json:"streams"`
+}
+
+func cleanNuvioName(name string) string {
+	name = strings.TrimSpace(name)
+	name = strings.TrimPrefix(name, "📺")
+	return strings.TrimSpace(name)
+}
+
+func cleanNuvioEventName(name string) string {
+	name = strings.TrimSpace(name)
+	for _, prefix := range []string{"🔴 LIVE:", "LIVE:", "Live:", "🔴 Live:"} {
+		if strings.HasPrefix(name, prefix) {
+			name = strings.TrimSpace(strings.TrimPrefix(name, prefix))
+			break
+		}
+	}
+	return name
+}
+
+func nuvioCategory(genres []string) string {
+	if len(genres) == 0 {
+		return "Other"
+	}
+	raw := strings.ToLower(strings.TrimSpace(genres[0]))
+	switch raw {
+	case "football", "soccer":
+		return "Soccer"
+	case "american football", "nfl":
+		return "American Football"
+	case "basketball", "nba":
+		return "Basketball"
+	case "hockey", "nhl":
+		return "Hockey"
+	case "baseball", "mlb":
+		return "Baseball"
+	case "motorsport", "motogp", "f1":
+		return "Motorsport"
+	case "mma", "ufc":
+		return "MMA"
+	case "tennis":
+		return "Tennis"
+	case "cricket":
+		return "Cricket"
+	case "golf":
+		return "Golf"
+	case "darts":
+		return "Darts"
+	case "rugby":
+		return "Rugby"
+	case "":
+		return "Other"
+	}
+	return titleWords(raw)
+}
+
+func titleWords(value string) string {
+	words := strings.Fields(strings.ToLower(value))
+	for i, word := range words {
+		if word == "" {
+			continue
+		}
+		words[i] = strings.ToUpper(word[:1]) + word[1:]
+	}
+	return strings.Join(words, " ")
+}
+
+func nuvioTournament(description string) string {
+	for _, line := range strings.Split(description, "\n") {
+		line = strings.TrimSpace(line)
+		for _, prefix := range []string{"🏆 League:", "League:"} {
+			if strings.HasPrefix(line, prefix) {
+				return strings.TrimSpace(strings.TrimPrefix(line, prefix))
+			}
+		}
+	}
+	return ""
+}
+
+// fetchNuvioNetworks returns the 24/7 live sports network catalog. Streams are
+// resolved on demand through ResolveStreams so a sports snapshot stays fast.
+func (c *Client) fetchNuvioNetworks(ctx context.Context) ([]Channel, error) {
+	body, err := c.get(ctx, nuvioNetworksCatalogURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	var catalog nuvioCatalog
+	if err := json.Unmarshal(body, &catalog); err != nil {
+		return nil, fmt.Errorf("decode nuvio networks: %w", err)
+	}
+	out := make([]Channel, 0, len(catalog.Metas))
+	for _, meta := range catalog.Metas {
+		id := strings.TrimSpace(meta.ID)
+		if !nuvioIDPattern.MatchString(id) {
+			continue
+		}
+		name := cleanNuvioName(meta.Name)
+		if name == "" {
+			continue
+		}
+		out = append(out, Channel{
+			ID:         id,
+			Name:       name,
+			Source:     "nuvio",
+			Resolvable: true,
+		})
+	}
+	return out, nil
+}
+
+// fetchNuvioEvents returns live sports events from Nuvio Live Sports. Each
+// event's streams are resolved on demand via ResolveStreams.
+func (c *Client) fetchNuvioEvents(ctx context.Context) ([]Event, error) {
+	body, err := c.get(ctx, nuvioLiveCatalogURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	var catalog nuvioCatalog
+	if err := json.Unmarshal(body, &catalog); err != nil {
+		return nil, fmt.Errorf("decode nuvio live events: %w", err)
+	}
+	out := make([]Event, 0, len(catalog.Metas))
+	for _, meta := range catalog.Metas {
+		id := strings.TrimSpace(meta.ID)
+		if !nuvioIDPattern.MatchString(id) {
+			continue
+		}
+		name := cleanNuvioEventName(meta.Name)
+		if name == "" {
+			continue
+		}
+		event := Event{
+			ID:         id,
+			Category:   nuvioCategory(meta.Genres),
+			Event:      name,
+			Tournament: nuvioTournament(meta.Description),
+			Source:     "nuvio",
+			Resolvable: true,
+		}
+		if len(meta.Cast) > 0 {
+			event.HomeTeam = strings.TrimSpace(meta.Cast[0])
+		}
+		if len(meta.Cast) > 1 {
+			event.AwayTeam = strings.TrimSpace(meta.Cast[1])
+		}
+		if meta.Team1 != nil && strings.TrimSpace(meta.Team1.Name) != "" {
+			event.HomeTeam = strings.TrimSpace(meta.Team1.Name)
+			event.HomeLogo = strings.TrimSpace(meta.Team1.Logo)
+		}
+		if meta.Team2 != nil && strings.TrimSpace(meta.Team2.Name) != "" {
+			event.AwayTeam = strings.TrimSpace(meta.Team2.Name)
+			event.AwayLogo = strings.TrimSpace(meta.Team2.Logo)
+		}
+		upperName := strings.ToUpper(meta.Name + " " + meta.ReleaseInfo)
+		if strings.Contains(upperName, "LIVE") {
+			event.Status = "live"
+			event.Time = "LIVE"
+		} else if released, err := time.Parse(time.RFC3339, strings.TrimSpace(meta.Released)); err == nil {
+			event.Time = released.UTC().Format("15:04 UTC")
+			event.Status = "NS"
+		}
+		out = append(out, event)
+	}
+	return out, nil
+}
+
+// ResolveStreams fetches the direct HLS mirrors for one Nuvio live event or
+// network channel. Results are cached briefly per id.
+func (c *Client) ResolveStreams(ctx context.Context, id string) ([]string, error) {
+	id = strings.TrimSpace(id)
+	if !nuvioIDPattern.MatchString(id) {
+		return nil, ErrInvalidStreamID
+	}
+	c.streamMu.Lock()
+	if hit, ok := c.streamCache[id]; ok && time.Now().Before(hit.expiresAt) {
+		out := append([]string(nil), hit.streams...)
+		c.streamMu.Unlock()
+		return out, nil
+	}
+	c.streamMu.Unlock()
+
+	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
+	defer cancel()
+	endpoint := nuvioBaseURL + "/stream/tv/" + url.PathEscape(id) + ".json"
+	body, err := c.get(ctx, endpoint, nil)
+	if err != nil {
+		return nil, err
+	}
+	var payload nuvioStreamResponse
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return nil, fmt.Errorf("decode nuvio streams: %w", err)
+	}
+	type scored struct {
+		url   string
+		score int
+		order int
+	}
+	candidates := make([]scored, 0, len(payload.Streams))
+	seen := make(map[string]bool)
+	for i, stream := range payload.Streams {
+		raw := strings.TrimSpace(stream.URL)
+		lower := strings.ToLower(raw)
+		if !strings.HasPrefix(raw, "http://") && !strings.HasPrefix(raw, "https://") {
+			continue
+		}
+		if !strings.Contains(lower, ".m3u8") && !strings.Contains(lower, "/api/manifest/") {
+			continue
+		}
+		if seen[raw] {
+			continue
+		}
+		seen[raw] = true
+		score := stream.Score
+		if score == 0 {
+			score = 1
+		}
+		candidates = append(candidates, scored{url: raw, score: score, order: i})
+	}
+	sort.SliceStable(candidates, func(i, j int) bool {
+		if candidates[i].score != candidates[j].score {
+			return candidates[i].score > candidates[j].score
+		}
+		return candidates[i].order < candidates[j].order
+	})
+	if len(candidates) > nuvioStreamsMax {
+		candidates = candidates[:nuvioStreamsMax]
+	}
+	streams := make([]string, 0, len(candidates))
+	for _, candidate := range candidates {
+		streams = append(streams, candidate.url)
+	}
+	c.streamMu.Lock()
+	c.streamCache[id] = cachedStreams{streams: append([]string(nil), streams...), expiresAt: time.Now().Add(nuvioStreamsTTL)}
+	c.streamMu.Unlock()
+	return streams, nil
+}
