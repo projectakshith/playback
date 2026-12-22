@@ -426,11 +426,12 @@ Implemented in `backend/internal/debrid`:
 
 ### Local daemon cache and full timeline
 
-The local daemon shares a 1 GiB default disk budget between verified torrent
+The local daemon shares a 4 GiB default disk budget between verified torrent
 pieces (LRU eviction) and HLS remux output. `TORRENTD_CACHE_BYTES` sets the total;
 `TORRENTD_REMUX_CACHE_BYTES` reserves space for HLS, defaulting to one third of
-the total up to 384 MiB. `TORRENTD_REMUX_RETENTION_SECONDS` defaults to 90 and
-`TORRENTD_READAHEAD_MB` defaults to 24. Remux output is paced at playback speed,
+the total up to 2 GiB. The effective cache budget is reduced at startup to
+reserve 1 GiB of available disk space. `TORRENTD_REMUX_RETENTION_SECONDS` defaults
+to 120 and `TORRENTD_READAHEAD_MB` defaults to 64. Remux output is paced at playback speed,
 retains a bounded suffix, and may briefly exceed its cap during segment writes.
 
 The browser uses the title runtime for the seekbar. `POST /remux` accepts

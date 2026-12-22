@@ -3,6 +3,7 @@ package torrentd
 import (
 	"io"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -49,5 +50,39 @@ func TestRequestSpec(t *testing.T) {
 		if _, err := requestSpec(req); err == nil {
 			t.Fatal("invalid request accepted")
 		}
+	}
+}
+
+func TestCacheBudgetWithAvailableSpace(t *testing.T) {
+	for _, tc := range []struct {
+		name                                  string
+		requested, free, wantTotal, wantRemux int64
+	}{
+		{"default", 4 * GiB, 12 * GiB, 4 * GiB, 4 * GiB / 3},
+		{"larger", 8 * GiB, 12 * GiB, 8 * GiB, 2 * GiB},
+		{"low disk", 4 * GiB, 2 * GiB, GiB, GiB / 3},
+		{"insufficient disk", 4 * GiB, GiB, 0, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, err := ParseConfig(nil, func(key string) string {
+				if key == "TORRENTD_CACHE_BYTES" {
+					return strconv.FormatInt(tc.requested, 10)
+				}
+				return ""
+			}, io.Discard)
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = cfg.limitCacheToFreeBytes(tc.free)
+			if tc.wantTotal == 0 {
+				if err == nil {
+					t.Fatal("expected insufficient disk error")
+				}
+				return
+			}
+			if err != nil || cfg.CacheBytes != tc.wantTotal || cfg.RemuxCacheBytes != tc.wantRemux {
+				t.Fatalf("cache total=%d remux=%d err=%v", cfg.CacheBytes, cfg.RemuxCacheBytes, err)
+			}
+		})
 	}
 }

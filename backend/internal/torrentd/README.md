@@ -11,7 +11,7 @@ cd backend
 go run ./cmd/torrentd
 # optional
 go run ./cmd/torrentd -addr 127.0.0.1:9091 -data-dir ~/.cache/playback-torrentd \
-  -readahead-mb 24 -cache-bytes 1073741824 -max-connections 80
+  -readahead-mb 64 -cache-bytes 8589934592 -max-connections 80
 ```
 
 The Playback web player detects `/health` automatically and shows a **Torrent**
@@ -38,10 +38,12 @@ Security: HTTP binds loopback only; CORS restricted to configured origins
 
 | Setting | Default |
 | --- | --- |
-| `TORRENTD_CACHE_BYTES` | 1 GiB total for the piece and remux caches |
-| `TORRENTD_REMUX_CACHE_BYTES` | One third of the total (maximum 384 MiB) |
-| `TORRENTD_REMUX_RETENTION_SECONDS` | 90 seconds |
-| `TORRENTD_READAHEAD_MB` | 24 MiB |
+| `TORRENTD_CACHE_BYTES` | 4 GiB total for the piece and remux caches |
+| `TORRENTD_REMUX_CACHE_BYTES` | One third of the total (maximum 2 GiB) |
+| `TORRENTD_REMUX_RETENTION_SECONDS` | 120 seconds |
+| `TORRENTD_READAHEAD_MB` | 64 MiB |
+
+The daemon reduces the requested budget at startup when the cache volume has less than the requested space plus a 1 GiB free-space reserve. Restart the daemon after freeing space to increase the effective budget.
 
 The piece cache uses LRU eviction during active downloads. Completion reports
 resident verified bytes rather than the cumulative amount downloaded. The

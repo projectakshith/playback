@@ -13,7 +13,11 @@ import (
 	"strings"
 )
 
-const MiB int64 = 1 << 20
+const (
+	MiB              int64 = 1 << 20
+	GiB              int64 = 1 << 30
+	cacheDiskReserve       = GiB
+)
 
 // Config is independent of the main Playback API configuration.
 type Config struct {
@@ -72,15 +76,15 @@ func ParseConfig(args []string, getenv func(string) string, output io.Writer) (C
 	fs.SetOutput(output)
 	fs.StringVar(&cfg.Addr, "addr", value("TORRENTD_ADDR", "127.0.0.1:9091"), "loopback HTTP address")
 	fs.StringVar(&cfg.DataDir, "data-dir", value("TORRENTD_DATA_DIR", filepath.Join(home, ".cache", "playback-torrentd")), "daemon cache directory")
-	fs.Int64Var(&cfg.CacheBytes, "cache-bytes", integer("TORRENTD_CACHE_BYTES", 1<<30), "total piece and remux cache budget in bytes")
+	fs.Int64Var(&cfg.CacheBytes, "cache-bytes", integer("TORRENTD_CACHE_BYTES", 4*GiB), "total piece and remux cache budget in bytes")
 	fs.Int64Var(&cfg.RemuxCacheBytes, "remux-cache-bytes", integer("TORRENTD_REMUX_CACHE_BYTES", 0), "portion of total cache reserved for remux (0 derives a default)")
-	fs.IntVar(&cfg.RemuxRetentionSeconds, "remux-retention-seconds", int(integer("TORRENTD_REMUX_RETENTION_SECONDS", 90)), "maximum retained HLS media duration")
+	fs.IntVar(&cfg.RemuxRetentionSeconds, "remux-retention-seconds", int(integer("TORRENTD_REMUX_RETENTION_SECONDS", 120)), "maximum retained HLS media duration")
 	fs.IntVar(&cfg.MaxConnections, "max-connections", int(integer("TORRENTD_MAX_CONNECTIONS", 80)), "established peer connection budget")
 	fs.StringVar(&origins, "allowed-origin", value("TORRENTD_ALLOWED_ORIGIN", "http://localhost:3000,http://127.0.0.1:3000"), "comma-separated browser origins")
 	fs.StringVar(&cfg.Token, "token", "", "optional local API token (or TORRENTD_TOKEN)")
 	fs.BoolVar(&cfg.DisableDHT, "disable-dht", boolean("TORRENTD_DISABLE_DHT", false), "disable BitTorrent DHT")
 	fs.BoolVar(&cfg.Seed, "seed", boolean("TORRENTD_SEED", false), "allow seeding while a session remains open")
-	fs.Int64Var(&readaheadMB, "readahead-mb", integer("TORRENTD_READAHEAD_MB", 24), "reader lookahead in MiB")
+	fs.Int64Var(&readaheadMB, "readahead-mb", integer("TORRENTD_READAHEAD_MB", 64), "reader lookahead in MiB")
 	fs.IntVar(&cfg.ListenPort, "listen-port", int(integer("TORRENTD_LISTEN_PORT", 0)), "BitTorrent port (0 selects an available port)")
 	if envErr != nil {
 		return Config{}, envErr
@@ -144,13 +148,13 @@ func (c *Config) Validate() error {
 		return errors.New("cache-bytes must be at least 3 MiB")
 	}
 	if c.RemuxCacheBytes == 0 {
-		c.RemuxCacheBytes = min(384*MiB, c.CacheBytes/3)
+		c.RemuxCacheBytes = min(2*GiB, c.CacheBytes/3)
 	}
 	if c.RemuxCacheBytes < MiB || c.CacheBytes-c.RemuxCacheBytes < 2*MiB {
 		return errors.New("remux-cache-bytes must leave at least 2 MiB for torrent pieces")
 	}
 	if c.RemuxRetentionSeconds == 0 {
-		c.RemuxRetentionSeconds = 90
+		c.RemuxRetentionSeconds = 120
 	}
 	if c.RemuxRetentionSeconds < 8 || c.RemuxRetentionSeconds > 600 {
 		return errors.New("remux-retention-seconds must be between 8 and 600")
@@ -175,3 +179,28 @@ func (c *Config) Validate() error {
 
 // PieceCacheBytes is the shared disk budget for all BitTorrent sessions.
 func (c Config) PieceCacheBytes() int64 { return c.CacheBytes - c.RemuxCacheBytes }
+
+// LimitCacheToDisk reserves free space for the operating system and limits both
+// cache partitions before the daemon initializes its storage.
+func (c *Config) LimitCacheToDisk() error {
+	if err := os.MkdirAll(c.DataDir, 0700); err != nil {
+		return fmt.Errorf("create cache directory: %w", err)
+	}
+	free, err := diskFreeBytes(c.DataDir)
+	if err != nil {
+		return fmt.Errorf("measure available cache disk space: %w", err)
+	}
+	return c.limitCacheToFreeBytes(free)
+}
+
+func (c *Config) limitCacheToFreeBytes(free int64) error {
+	budget := min(c.CacheBytes, free-cacheDiskReserve)
+	if budget < 3*MiB {
+		return errors.New("insufficient disk space for cache (requires 1 GiB free reserve)")
+	}
+	if budget < c.CacheBytes {
+		c.CacheBytes = budget
+		c.RemuxCacheBytes = min(c.RemuxCacheBytes, budget/3)
+	}
+	return c.Validate()
+}

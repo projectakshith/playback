@@ -31,6 +31,11 @@ func run(logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	requestedCacheBytes := cfg.CacheBytes
+	if err := cfg.LimitCacheToDisk(); err != nil {
+		return err
+	}
+	logger.Info("torrentd cache budget", "requestedBytes", requestedCacheBytes, "totalBytes", cfg.CacheBytes, "pieceBytes", cfg.PieceCacheBytes(), "remuxBytes", cfg.RemuxCacheBytes)
 	listener, err := net.Listen("tcp", cfg.Addr)
 	if err != nil {
 		return err
