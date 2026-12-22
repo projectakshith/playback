@@ -343,12 +343,12 @@
   right: -26px;
   bottom: 4px;
   height: 1px;
-  background: linear-gradient(90deg, #e5484d77, #ffffff1f);
+  background: linear-gradient(90deg, #d9263880, #ffffff1f);
 }
 
 .yearColumn:last-child .yearNode::after {
   right: 0;
-  background: linear-gradient(90deg, #e5484d66, transparent);
+  background: linear-gradient(90deg, #d9263870, transparent);
 }
 
 .yearLabel {
@@ -365,7 +365,7 @@
   height: 9px;
   border-radius: 50%;
   background: var(--accent);
-  box-shadow: 0 0 12px #e5484daa;
+  box-shadow: 0 0 12px #d92638b0;
   flex-shrink: 0;
 }
 
@@ -436,7 +436,7 @@
 }
 
 .creditTile:hover .tilePoster {
-  box-shadow: 0 18px 38px #00000070, inset 0 0 0 1px #e5484d60;
+  box-shadow: 0 18px 38px #00000070, inset 0 0 0 1px #d9263868;
 }
 
 .tilePoster img {
@@ -459,7 +459,7 @@
   padding: 36px 14px 18px;
   text-align: center;
   background:
-    radial-gradient(ellipse 90% 60% at 50% 28%, #e5484d20 0%, transparent 72%),
+    radial-gradient(ellipse 90% 60% at 50% 28%, #d9263824 0%, transparent 72%),
     linear-gradient(165deg, #171c2a 0%, #0d1018 70%, #090b10 100%);
 }
 
@@ -482,9 +482,9 @@
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: #e5484d1a;
-  box-shadow: inset 0 0 0 1px #e5484d44;
-  color: #e5484de0;
+  background: #d926381e;
+  box-shadow: inset 0 0 0 1px #d926384a;
+  color: #d92638e8;
 }
 
 .fallbackRule {
@@ -492,7 +492,7 @@
   z-index: 1;
   width: 24px;
   height: 1px;
-  background: linear-gradient(90deg, transparent, #e5484d77, transparent);
+  background: linear-gradient(90deg, transparent, #d9263880, transparent);
 }
 
 .fallbackTitle {

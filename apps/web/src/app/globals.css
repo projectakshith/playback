@@ -3,8 +3,8 @@
   --background: #08090d;
   --foreground: #f5f2eb;
   --muted: #989ca8;
-  --accent: #e5484d;
-  --accent-soft: #e5484d22;
+  --accent: #d92638;
+  --accent-soft: #d9263826;
   --surface: #12151e;
   --panel: #151822;
   --line: #ffffff14;
@@ -19,7 +19,7 @@ body {
   min-height: 100svh;
   background:
     radial-gradient(ellipse 80% 50% at 50% -12%, #242d474d 0%, transparent 65%),
-    radial-gradient(ellipse 55% 40% at 88% 12%, #e5484d1a 0%, transparent 68%),
+    radial-gradient(ellipse 55% 40% at 88% 12%, #d926381c 0%, transparent 68%),
     radial-gradient(ellipse 50% 45% at 10% 70%, #1d253838 0%, transparent 72%),
     var(--background);
   background-attachment: fixed;
