@@ -15,7 +15,10 @@ import (
 	"github.com/playback/backend/internal/model"
 )
 
-const apiBase = "https://api.themoviedb.org/3"
+var apiBases = []string{
+	"https://api.themoviedb.org/3",
+	"https://api.tmdb.org/3",
+}
 
 // Client fetches trending/popular catalog metadata server-side so TMDB keys never leak to browsers.
 type Client struct {
@@ -25,18 +28,32 @@ type Client struct {
 	http      *http.Client
 	ttl       time.Duration
 
-	mu        sync.RWMutex
-	cached    []model.MediaTitle
+	mu          sync.RWMutex
+	cached      []model.MediaTitle
+	expiresAt   time.Time
+	detailCache map[string]cachedDetail
+	personCache map[int]cachedPerson
+}
+
+type cachedDetail struct {
+	data      *model.TitleDetailResponse
+	expiresAt time.Time
+}
+
+type cachedPerson struct {
+	data      *model.PersonDetail
 	expiresAt time.Time
 }
 
 func NewClient(readToken, apiKey string, resolver *images.Resolver, ttl time.Duration) *Client {
 	return &Client{
-		readToken: readToken,
-		apiKey:    apiKey,
-		resolver:  resolver,
-		http:      &http.Client{Timeout: 8 * time.Second},
-		ttl:       ttl,
+		readToken:   readToken,
+		apiKey:      apiKey,
+		resolver:    resolver,
+		http:        &http.Client{Timeout: 10 * time.Second},
+		ttl:         ttl,
+		detailCache: make(map[string]cachedDetail),
+		personCache: make(map[int]cachedPerson),
 	}
 }
 
@@ -97,6 +114,8 @@ func (c *Client) FetchCatalog(ctx context.Context) ([]model.MediaTitle, error) {
 	}
 
 	combined := append(movies, shows...)
+	c.attachHeroLogos(ctx, combined, 12)
+
 	c.mu.Lock()
 	c.cached = combined
 	c.expiresAt = time.Now().Add(c.ttl)
@@ -107,34 +126,52 @@ func (c *Client) FetchCatalog(ctx context.Context) ([]model.MediaTitle, error) {
 	return out, nil
 }
 
+func (c *Client) doGET(ctx context.Context, path string, extra url.Values) (*http.Response, error) {
+	var lastErr error
+	for _, base := range apiBases {
+		parsed, _ := url.Parse(base + path)
+		q := url.Values{}
+		for k, vals := range extra {
+			for _, v := range vals {
+				q.Add(k, v)
+			}
+		}
+		if c.readToken == "" && c.apiKey != "" {
+			q.Set("api_key", c.apiKey)
+		}
+		parsed.RawQuery = q.Encode()
+
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, parsed.String(), nil)
+		if err != nil {
+			return nil, fmt.Errorf("tmdb build request %s: %w", path, err)
+		}
+		req.Header.Set("Accept", "application/json")
+		if c.readToken != "" {
+			req.Header.Set("Authorization", "Bearer "+c.readToken)
+		}
+
+		resp, err := c.http.Do(req)
+		if err != nil {
+			// Strip query params so api_key is never logged.
+			lastErr = fmt.Errorf("tmdb request %s%s failed", base, path)
+			continue
+		}
+		if resp.StatusCode != http.StatusOK {
+			resp.Body.Close()
+			return nil, fmt.Errorf("tmdb %s returned status %d", path, resp.StatusCode)
+		}
+		return resp, nil
+	}
+	return nil, lastErr
+}
+
 func (c *Client) fetchTrending(ctx context.Context, kind string) ([]model.MediaTitle, error) {
-	endpoint := fmt.Sprintf("%s/trending/%s/week", apiBase, kind)
-	parsed, _ := url.Parse(endpoint)
-	q := parsed.Query()
-	q.Set("language", "en-US")
-	if c.readToken == "" && c.apiKey != "" {
-		q.Set("api_key", c.apiKey)
-	}
-	parsed.RawQuery = q.Encode()
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, parsed.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Accept", "application/json")
-	if c.readToken != "" {
-		req.Header.Set("Authorization", "Bearer "+c.readToken)
-	}
-
-	resp, err := c.http.Do(req)
+	q := url.Values{"language": {"en-US"}}
+	resp, err := c.doGET(ctx, fmt.Sprintf("/trending/%s/week", kind), q)
 	if err != nil {
 		return nil, err
 	}
 	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("tmdb %s returned status %d", kind, resp.StatusCode)
-	}
 
 	var payload listResponse
 	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {

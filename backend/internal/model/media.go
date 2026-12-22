@@ -95,9 +95,10 @@ type FeedResponse struct {
 	Shelves    []Shelf `json:"shelves"`
 }
 
-// TitleDetailResponse wraps a title with related recommendations.
+// TitleDetailResponse wraps a title with rich metadata and related recommendations.
 type TitleDetailResponse struct {
-	Title   MediaTitle   `json:"title"`
-	Related []MediaTitle `json:"related"`
-	Source  string       `json:"source"`
+	Title   MediaTitle    `json:"title"`
+	Details *TitleDetails `json:"details,omitempty"`
+	Related []MediaTitle  `json:"related"`
+	Source  string        `json:"source"`
 }

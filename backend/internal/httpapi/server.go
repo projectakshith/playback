@@ -44,11 +44,14 @@ func (s *Server) Router() http.Handler {
 		api.Get("/feed", s.handleFeed)
 		api.Get("/titles", s.handleTitles)
 		api.Get("/titles/{id}", s.handleTitleDetail)
+		api.Get("/people/{id}", s.handlePersonDetail)
 		api.Get("/search", s.handleSearch)
 
 		api.Route("/images", func(img chi.Router) {
 			img.Get("/tmdb/{size}/{file}", s.handleTMDBImage)
+			img.Head("/tmdb/{size}/{file}", s.handleTMDBImage)
 			img.Get("/anilist", s.handleAniListImage)
+			img.Head("/anilist", s.handleAniListImage)
 		})
 	})
 

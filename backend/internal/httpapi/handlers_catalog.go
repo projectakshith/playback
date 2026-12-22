@@ -1,7 +1,9 @@
 package httpapi
 
 import (
+	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -28,9 +30,23 @@ func (s *Server) handleTitles(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleTitleDetail(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
-	items, source := s.loadCatalog(r.Context())
 	now := time.Now()
 
+	// Full live TMDB lookup for any movie-<id> or tv-<id> route.
+	if s.tmdb.Enabled() {
+		if kind, tmdbID, ok := parseTMDBID(id); ok {
+			detail, err := s.tmdb.FetchTitleDetail(r.Context(), kind, tmdbID)
+			if err == nil && detail != nil {
+				detail.Title.Score = feed.Score(detail.Title, now)
+				w.Header().Set("Cache-Control", "public, max-age=300, stale-while-revalidate=3600")
+				writeJSON(w, http.StatusOK, detail)
+				return
+			}
+			slog.Warn("tmdb title detail fetch failed", "id", id, "error", err)
+		}
+	}
+
+	items, source := s.loadCatalog(r.Context())
 	for _, item := range items {
 		if item.ID == id {
 			item.Score = feed.Score(item, now)
@@ -44,6 +60,28 @@ func (s *Server) handleTitleDetail(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusNotFound, map[string]string{"error": "title not found"})
+}
+
+func (s *Server) handlePersonDetail(w http.ResponseWriter, r *http.Request) {
+	if !s.tmdb.Enabled() {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "tmdb credentials required for person profiles"})
+		return
+	}
+	personID, err := strconv.Atoi(chi.URLParam(r, "id"))
+	if err != nil || personID <= 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid person id"})
+		return
+	}
+
+	person, err := s.tmdb.FetchPerson(r.Context(), personID)
+	if err != nil || person == nil {
+		slog.Warn("tmdb person fetch failed", "personId", personID, "error", err)
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "person not found"})
+		return
+	}
+
+	w.Header().Set("Cache-Control", "public, max-age=600, stale-while-revalidate=86400")
+	writeJSON(w, http.StatusOK, person)
 }
 
 func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
@@ -60,4 +98,16 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 		"total":  len(results),
 		"titles": results,
 	})
+}
+
+func parseTMDBID(raw string) (string, int, bool) {
+	kind, idPart, ok := strings.Cut(raw, "-")
+	if !ok || (kind != "movie" && kind != "tv") {
+		return "", 0, false
+	}
+	id, err := strconv.Atoi(idPart)
+	if err != nil || id <= 0 {
+		return "", 0, false
+	}
+	return kind, id, true
 }
