@@ -155,8 +155,8 @@ export function CinematicBackdrop({ titles, activeIndex, onActiveReady }: Cinema
             const isActive = index === activeIndex;
             const isNext = primedNext && index === nextIndex;
             const isLoaded = Boolean(loadedIds[title.id]);
-            const shouldMount = isActive || isNext || isLoaded;
-            const heroSrc = title.images?.hero ?? title.backdrop ?? title.artwork;
+            const heroSrc = title.images?.hero || title.backdrop || title.artwork || "";
+            const shouldMount = Boolean(heroSrc) && (isActive || isNext || isLoaded);
 
             return (
               <div

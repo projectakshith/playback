@@ -37,6 +37,7 @@ interface CustomPlayerProps {
   episode?: number;
   providerProgress?: Record<string, ProviderProgress>;
   resolveElapsed?: number;
+  backHref?: string;
 }
 
 type SettingsPage = "root" | "quality" | "speed" | "sleep" | "audio" | "source" | "network" | "captions";
@@ -77,6 +78,7 @@ export function CustomPlayer({
   episode = 1,
   providerProgress = {},
   resolveElapsed = 0,
+  backHref,
 }: CustomPlayerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -84,6 +86,7 @@ export function CustomPlayer({
   const sleepTimer = useRef<number | null>(null);
   const toastTimer = useRef<number | null>(null);
   const isSeries = title.kind === "series" || title.id.startsWith("tv-");
+  const isAnimeTitle = title.id.startsWith("anime-");
   const episodeKey = isSeries ? `s${season}e${episode}` : "";
   const progressId = title.id;
   const savedProgress = useWatchProgress(progressId, episodeKey);
@@ -457,6 +460,8 @@ export function CustomPlayer({
   const bannerError = allFailed ?? streamError;
   const showBandwidthChip = profile.lowBandwidth || networkMode === "saver";
   const isResolving = plan === null;
+  const isUnavailable = plan !== null && sources.length === 0;
+  const activeProviderCount = isAnimeTitle ? 1 : PLAYBACK_PROVIDERS.filter((provider) => !provider.anime).length;
   const answeredCount = Object.values(providerProgress).filter(
     (item) => item.status !== "queued" && item.status !== "querying",
   ).length;
@@ -490,7 +495,7 @@ export function CustomPlayer({
         style={{ filter: brightness === 100 ? undefined : `brightness(${brightness}%)` }}
         playsInline
         preload="auto"
-        poster={title.images?.heroOriginal ?? title.artwork}
+        poster={title.images?.heroOriginal || title.images?.hero || title.artwork || title.poster || undefined}
         onClick={() => { setSettingsOpen(false); setShortcutsOpen(false); togglePlay(); }}
         onDoubleClick={() => void toggleFullscreen()}
         onPlay={() => { setPlaying(true); setMuted(videoRef.current?.muted ?? false); wakeControls(); }}
@@ -570,7 +575,7 @@ export function CustomPlayer({
               ].filter(Boolean).join(" · ") || "Preparing playback"}
             </p>
             <div className={styles.resolvingTrack} aria-hidden>
-              <span style={{ width: `${Math.max(8, (answeredCount / PLAYBACK_PROVIDERS.length) * 100)}%` }} />
+              <span style={{ width: `${Math.max(8, (answeredCount / Math.max(1, activeProviderCount)) * 100)}%` }} />
             </div>
             <p className={styles.resolvingFoot}>
               {foundSourcesCount > 0
@@ -581,10 +586,22 @@ export function CustomPlayer({
         </div>
       )}
 
+      {isUnavailable && (
+        <div className={styles.resolvingOverlay}>
+          <div className={styles.resolvingCenter} role="alert">
+            <p className={styles.resolvingTitle}>No sources found</p>
+            <p className={styles.resolvingHint}>
+              Nothing is available for {title.title} right now.
+            </p>
+            <p className={styles.resolvingFoot}>Try again later or choose another title</p>
+          </div>
+        </div>
+      )}
+
       {/* Top chrome */}
       <div className={`${styles.chrome} ${styles.topBar} ${controlsVisible || !playing ? styles.visible : ""}`}>
         <div className={styles.titleBlock}>
-          <Link href={`/title/${title.id}`} className={styles.roundIcon} aria-label="Back to title">
+          <Link href={backHref ?? `/title/${title.id}`} className={styles.roundIcon} aria-label="Back">
             <ArrowLeft size={17} strokeWidth={1.8} aria-hidden />
           </Link>
           <div className={styles.titleMeta}>
@@ -599,6 +616,8 @@ export function CustomPlayer({
             <span className={`${styles.statusChip} ${styles.resolvingChip}`}>
               <span className={styles.chipDot} aria-hidden /> Finding sources…
             </span>
+          ) : isUnavailable ? (
+            <span className={styles.statusChip}>No sources</span>
           ) : activeSource && (
             <button
               type="button"
@@ -670,7 +689,7 @@ export function CustomPlayer({
       )}
 
       {/* Center play trigger while paused */}
-      {plan && !playing && !buffering && (
+      {plan && sources.length > 0 && !playing && !buffering && (
         <button type="button" className={styles.centerPlay} onClick={togglePlay} aria-label="Play">
           <Play size={30} fill="currentColor" aria-hidden />
         </button>

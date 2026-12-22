@@ -170,6 +170,15 @@ export function TitleScene({
     title.genres.slice(0, 3).join(", "),
   ].filter(Boolean);
 
+  const heroSrc =
+    title.images?.heroOriginal ||
+    title.images?.hero ||
+    title.backdrop ||
+    title.artwork ||
+    title.images?.poster ||
+    title.poster ||
+    "";
+
   return (
     <div ref={scene}>
       <section
@@ -177,18 +186,20 @@ export function TitleScene({
         onClick={handleHeroClick}
       >
         <div className={styles.backdrop} data-scene-backdrop>
-          <div className={styles.backdropCursor} data-scene-cursor>
-            <Image
-              src={title.images?.heroOriginal ?? title.artwork}
-              alt=""
-              fill
-              priority
-              unoptimized
-              sizes="100vw"
-              style={{ objectPosition: title.artworkPosition }}
-              data-scene-img
-            />
-          </div>
+          {heroSrc && (
+            <div className={styles.backdropCursor} data-scene-cursor>
+              <Image
+                src={heroSrc}
+                alt=""
+                fill
+                priority
+                unoptimized
+                sizes="100vw"
+                style={{ objectPosition: title.artworkPosition }}
+                data-scene-img
+              />
+            </div>
+          )}
           {showTrailer && trailerSrc && (
             <div className={`${styles.trailerLayer} ${trailerReady ? styles.trailerVisible : ""}`} aria-hidden="true">
               <iframe

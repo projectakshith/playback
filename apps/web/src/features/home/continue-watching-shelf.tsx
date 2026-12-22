@@ -57,7 +57,9 @@ export function ContinueWatchingShelf() {
             <div key={item.id} className={styles.card}>
               <Link href={`/watch/${item.id}`} className={styles.artworkLink}>
                 <div className={styles.artwork}>
-                  <Image src={item.artwork} alt="" fill unoptimized sizes="(max-width: 700px) 78vw, 380px" />
+                  {item.artwork && (
+                    <Image src={item.artwork} alt="" fill unoptimized sizes="(max-width: 700px) 78vw, 380px" />
+                  )}
                   <span className={styles.playOverlay} aria-hidden="true">
                     <Play size={20} fill="currentColor" />
                   </span>
