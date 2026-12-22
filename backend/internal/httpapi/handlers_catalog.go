@@ -103,12 +103,32 @@ func (s *Server) handlePersonDetail(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
-	items, source := s.loadCatalog(r.Context())
 	q := r.URL.Query()
-	query := strings.ToLower(strings.TrimSpace(q.Get("q")))
+	rawQuery := strings.TrimSpace(q.Get("q"))
+	query := strings.ToLower(rawQuery)
+	kind := q.Get("kind")
+	genre := q.Get("genre")
 
+	if rawQuery != "" && s.tmdb.Enabled() {
+		live, err := s.tmdb.Search(r.Context(), rawQuery)
+		if err != nil {
+			slog.Warn("tmdb search failed, falling back to cached catalog", "query", rawQuery, "error", err)
+		} else {
+			filtered := catalog.Filter(live, "", kind, genre)
+			w.Header().Set("Cache-Control", "public, max-age=120, stale-while-revalidate=600")
+			writeJSON(w, http.StatusOK, map[string]any{
+				"source": "tmdb",
+				"query":  query,
+				"total":  len(filtered),
+				"titles": filtered,
+			})
+			return
+		}
+	}
+
+	items, source := s.loadCatalog(r.Context())
 	ranked := feed.Rank(items, time.Now())
-	results := catalog.Filter(ranked, query, q.Get("kind"), q.Get("genre"))
+	results := catalog.Filter(ranked, query, kind, genre)
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"source": source,

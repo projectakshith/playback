@@ -33,6 +33,7 @@ type Client struct {
 	expiresAt         time.Time
 	detailCache       map[string]cachedDetail
 	personCache       map[int]cachedPerson
+	searchCache       map[string]cachedSearch
 	regionalShelves   []model.Shelf
 	regionalProviders []model.ProviderSummary
 	regionalExpiresAt time.Time
@@ -48,6 +49,11 @@ type cachedPerson struct {
 	expiresAt time.Time
 }
 
+type cachedSearch struct {
+	data      []model.MediaTitle
+	expiresAt time.Time
+}
+
 func NewClient(readToken, apiKey string, resolver *images.Resolver, ttl time.Duration) *Client {
 	return &Client{
 		readToken:   readToken,
@@ -57,6 +63,7 @@ func NewClient(readToken, apiKey string, resolver *images.Resolver, ttl time.Dur
 		ttl:         ttl,
 		detailCache: make(map[string]cachedDetail),
 		personCache: make(map[int]cachedPerson),
+		searchCache: make(map[string]cachedSearch),
 	}
 }
 
