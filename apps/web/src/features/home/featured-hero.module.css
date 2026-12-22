@@ -6,17 +6,18 @@
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  background: #111217;
+  background: transparent;
 }
 
 .shade {
   position: absolute;
   inset: 0;
   z-index: -2;
+  pointer-events: none;
   background:
-    linear-gradient(180deg, #090a0b9e 0%, #090a0b28 16%, transparent 32%),
-    radial-gradient(ellipse 90% 42% at 50% 100%, #0c0d11 0%, #0c0d11cc 42%, transparent 82%),
-    linear-gradient(0deg, #0c0d11 0%, #0c0d11f2 8%, #0c0d11a8 22%, #0c0d1140 42%, #0c0d1112 60%, transparent 78%);
+    linear-gradient(180deg, #08090da8 0%, #08090d2e 16%, transparent 34%),
+    radial-gradient(ellipse 85% 40% at 50% 96%, #08090d99 0%, #08090d40 48%, transparent 80%),
+    linear-gradient(0deg, transparent 0%, #08090d55 18%, #08090d22 38%, transparent 62%);
 }
 
 .stage {
@@ -81,8 +82,8 @@
   .hero { min-height: max(560px, calc(100svh - 65px - env(safe-area-inset-bottom, 0px))); }
   .shade {
     background:
-      linear-gradient(180deg, #090a0b73 0%, transparent 25%),
-      linear-gradient(0deg, var(--background) 0%, #0c0d11d9 16%, #0c0d1155 45%, transparent 78%);
+      linear-gradient(180deg, #08090d85 0%, transparent 26%),
+      linear-gradient(0deg, transparent 0%, #08090d66 20%, transparent 58%);
   }
   .stage { padding: 100px var(--gutter) 56px; gap: 18px; }
   .titleGroup { max-width: 310px; }

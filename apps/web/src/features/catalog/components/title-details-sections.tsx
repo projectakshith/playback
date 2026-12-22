@@ -3,7 +3,7 @@
 import { useState, type CSSProperties } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Play, X } from "lucide-react";
+import { Play, User, X } from "lucide-react";
 import type { MediaTitle, TitleDetails, VideoItem } from "../types";
 import styles from "./title-details-sections.module.css";
 
@@ -61,65 +61,39 @@ export function TitleDetailsSections({ title, details }: TitleDetailsSectionsPro
 
   return (
     <div className={styles.wrap}>
-      {/* Open editorial overview strip — no heavy nested boxes */}
-      <section className={styles.editorial} aria-label="Details">
-        <div className={styles.topStrip}>
+      {/* Balanced two-column editorial overview */}
+      <section className={styles.overview} aria-label="Details">
+        <div className={styles.overviewMain}>
+          {details.tagline && <p className={styles.tagline}>{details.tagline}</p>}
+
           <div className={styles.badgeBar}>
             {scorePercent !== null && (
               <div className={styles.scoreBadge} title="TMDB user score">
                 <span className={styles.scoreRing} style={{ "--score": `${scorePercent}%` } as CSSProperties}>
                   <strong>{scorePercent}</strong>
                 </span>
-                <span className={styles.scoreLabel}>Score</span>
+                <span className={styles.scoreLabel}>User score</span>
               </div>
             )}
             {details.certification && <span className={styles.cert}>{details.certification}</span>}
             {details.status && <span className={styles.pill}>{details.status}</span>}
-          </div>
-
-          {trailer && (
-            <button type="button" className={styles.trailerBtn} onClick={() => setPlayingVideo(trailer)}>
-              <Play size={13} fill="currentColor" aria-hidden />
-              <span>Play trailer</span>
-            </button>
-          )}
-        </div>
-
-        <div className={styles.metaRow}>
-          {details.tagline && <p className={styles.tagline}>{details.tagline}</p>}
-
-          <div className={styles.inlineStats}>
-            {title.releaseDate && (
-              <div><span>Release</span><strong>{formatDate(title.releaseDate)}</strong></div>
-            )}
-            {details.originalLanguage && (
-              <div><span>Language</span><strong>{details.originalLanguage}</strong></div>
-            )}
-            {details.seasons ? (
-              <div><span>Seasons</span><strong>{details.seasons} ({details.episodes} eps)</strong></div>
-            ) : null}
-            {formatMoney(details.budget) && (
-              <div><span>Budget</span><strong>{formatMoney(details.budget)}</strong></div>
-            )}
-            {formatMoney(details.revenue) && (
-              <div><span>Revenue</span><strong>{formatMoney(details.revenue)}</strong></div>
-            )}
-            {details.studios && details.studios.length > 0 && (
-              <div><span>Studios</span><strong>{details.studios.slice(0, 3).join(" · ")}</strong></div>
+            {trailer && (
+              <button type="button" className={styles.trailerBtn} onClick={() => setPlayingVideo(trailer)}>
+                <Play size={12} fill="currentColor" aria-hidden />
+                <span>Trailer</span>
+              </button>
             )}
           </div>
-        </div>
 
-        {(mergedCrew.length > 0 || (details.providers && details.providers.length > 0)) && (
-          <div className={styles.bottomStrip}>
-            <div className={styles.crewChips}>
+          {mergedCrew.length > 0 && (
+            <div className={styles.crewGrid}>
               {mergedCrew.map((member) => (
-                <Link key={member.id} href={`/person/${member.id}`} className={styles.crewChip}>
+                <Link key={member.id} href={`/person/${member.id}`} className={styles.crewItem}>
                   <span className={styles.crewAvatar}>
                     {member.profile ? (
                       <Image src={member.profile} alt="" fill unoptimized sizes="40px" />
                     ) : (
-                      member.name.slice(0, 1)
+                      <User size={15} strokeWidth={1.7} aria-hidden />
                     )}
                   </span>
                   <span className={styles.crewText}>
@@ -129,19 +103,42 @@ export function TitleDetailsSections({ title, details }: TitleDetailsSectionsPro
                 </Link>
               ))}
             </div>
+          )}
+        </div>
 
-            {details.providers && details.providers.length > 0 && (
-              <div className={styles.providers}>
+        <dl className={styles.facts}>
+          {title.releaseDate && (
+            <div><dt>Release</dt><dd>{formatDate(title.releaseDate)}</dd></div>
+          )}
+          {details.originalLanguage && (
+            <div><dt>Language</dt><dd>{details.originalLanguage}</dd></div>
+          )}
+          {details.seasons ? (
+            <div><dt>Seasons</dt><dd>{details.seasons} ({details.episodes} eps)</dd></div>
+          ) : null}
+          {formatMoney(details.budget) && (
+            <div><dt>Budget</dt><dd>{formatMoney(details.budget)}</dd></div>
+          )}
+          {formatMoney(details.revenue) && (
+            <div><dt>Revenue</dt><dd>{formatMoney(details.revenue)}</dd></div>
+          )}
+          {details.studios && details.studios.length > 0 && (
+            <div><dt>Studios</dt><dd>{details.studios.slice(0, 3).join(", ")}</dd></div>
+          )}
+          {details.providers && details.providers.length > 0 && (
+            <div>
+              <dt>Streaming</dt>
+              <dd className={styles.providerList}>
                 {details.providers.map((p) => (
-                  <span key={p.id} className={styles.providerChip} title={p.name}>
-                    {p.logo && <Image src={p.logo} alt={p.name} width={22} height={22} unoptimized />}
+                  <span key={p.id} className={styles.providerInline} title={p.name}>
+                    {p.logo && <Image src={p.logo} alt="" width={18} height={18} unoptimized />}
                     <span>{p.name}</span>
                   </span>
                 ))}
-              </div>
-            )}
-          </div>
-        )}
+              </dd>
+            </div>
+          )}
+        </dl>
       </section>
 
       {/* Spotlight vertical cast grid */}
@@ -167,7 +164,12 @@ export function TitleDetailsSections({ title, details }: TitleDetailsSectionsPro
                 {member.profile ? (
                   <Image src={member.profile} alt="" fill unoptimized sizes="(max-width: 700px) 44vw, 220px" />
                 ) : (
-                  <span className={styles.initials}>{member.name.slice(0, 1)}</span>
+                  <div className={styles.castFallback} aria-hidden="true">
+                    <span className={styles.castAvatarRing}>
+                      <User size={28} strokeWidth={1.35} />
+                    </span>
+                    <span className={styles.castFallbackMonogram}>{member.name.slice(0, 1)}</span>
+                  </div>
                 )}
                 <div className={styles.castOverlay}>
                   <strong>{member.name}</strong>

@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Film, Tv } from "lucide-react";
 import { useScrollFade } from "@/components/motion/use-scroll-fade";
 import type { PersonCredit, PersonDetail } from "@/features/catalog/types";
 import styles from "./person-view.module.css";
@@ -56,6 +56,14 @@ export function PersonView({ person }: { person: PersonDetail }) {
   const shownBio = isLongBio && !expanded ? `${bio.slice(0, 520).trimEnd()}…` : bio;
 
   const age = computeAge(person.birthday, person.deathday);
+
+  const visibleCount = useMemo(() => {
+    const ids = new Set<string>();
+    for (const c of person.credits) {
+      if (filter === "all" || c.kind === filter) ids.add(c.id);
+    }
+    return ids.size;
+  }, [person.credits, filter]);
 
   // Deduplicate titles with multiple credits (e.g. Director + Producer) into crisp year-grouped poster grids.
   const groupedCredits = useMemo(() => {
@@ -201,7 +209,8 @@ export function PersonView({ person }: { person: PersonDetail }) {
           <div className={styles.timelineHeader}>
             <div className={styles.sectionHead}>
               <h2>Filmography</h2>
-              <span aria-hidden="true" />
+              <span className={styles.timelineMeta}>{visibleCount} {visibleCount === 1 ? "title" : "titles"}</span>
+              <span className={styles.headRule} aria-hidden="true" />
             </div>
             <div className={styles.filters} role="tablist" aria-label="Filter filmography">
               {(["all", "movie", "tv"] as const).map((key) => (
@@ -248,7 +257,14 @@ export function PersonView({ person }: { person: PersonDetail }) {
                           {credit.poster ? (
                             <Image src={credit.poster} alt="" fill unoptimized sizes="170px" />
                           ) : (
-                            <span className={styles.fallbackTitle}>{credit.title}</span>
+                            <div className={styles.fallbackPoster}>
+                              <span className={styles.fallbackIcon} aria-hidden="true">
+                                {credit.kind === "tv" ? <Tv size={18} strokeWidth={1.5} /> : <Film size={18} strokeWidth={1.5} />}
+                              </span>
+                              <span className={styles.fallbackRule} aria-hidden="true" />
+                              <span className={styles.fallbackTitle}>{credit.title}</span>
+                              <span className={styles.fallbackNote}>No poster</span>
+                            </div>
                           )}
                           <span className={styles.kindBadge}>
                             {credit.kind === "tv" ? "Series" : "Movie"}
