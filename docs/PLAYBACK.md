@@ -37,7 +37,7 @@ backend (Go + chi)
   subtitle request. This bypasses CORS and player-header restrictions without
   leaking tokens in URLs.
 - Provider priority (source order in plans):
-  VOD: `cyneva → punkflix → playapi → movenerds → novahd → movix → rivo → yenime → flikhub`.
+  VOD: `debrid (optional, when keys configured) → cyneva → punkflix → playapi → movenerds → novahd → movix → rivo → yenime → flikhub`.
   Anime (`anime-<anilistId>`): `anilight` only (other adapters are skipped for anime and
   AniLight is skipped for movie/TV).
 
@@ -70,6 +70,12 @@ backend/
     │   ├── rewrite.go                    # recursive HLS playlist rewriting
     │   ├── unwrap.go                     # PNG tsDa/TSDA chunk → raw MPEG-TS
     │   └── proxy_test.go
+    ├── debrid/
+    │   ├── client.go                     # Optional TorBox/Real-Debrid resolver (Enabled only with credentials)
+    │   ├── indexer.go                    # Torrentio/Comet Stremio addon fetch, release parser + remux ranking
+    │   ├── torbox.go                     # checkcached, createtorrent, mylist, requestdl, createstream
+    │   ├── realdebrid.go                 # instantAvailability, addMagnet, selectFiles, unrestrict
+    │   └── indexer_test.go
     ├── sports/
     │   └── client.go                     # CDNLiveTV fixtures + Famelack sports channels (retry/stale cache)
     ├── httpapi/
@@ -109,6 +115,7 @@ decode errors) count toward circuit opening.
 | **Rivo** | `https://f.rivo.st/api/source/movie/{tmdb}?server=1..3` | `Origin/Referer: https://f.rivo.st` | Browser-session gated; currently 403 → circuit opens after 2 failures; kept for recovery. 5 s timeout. |
 | **YeniMe** | `https://proxy.yenime.net/movie?id=&mode=json&sources=zendaya&hevc=1` · `/tv?...` | `Origin/Referer: https://player.cinezo.live` | Origin currently hangs/522. Filters unsupported DASH; 4 s timeout. |
 | **FlikHub** | `https://proxy1.flikhub.net/movie?id=&mode=json&sources=berlin&hevc=1` · `/tv?...` | `Origin/Referer: https://player.cinezo.live` | Origin currently times out; 4 s timeout. |
+| **Debrid (optional)** | Torrentio `https://torrentio.strem.fun/stream/...json` + Comet `https://comet.feels.legal/stream/...json`, then TorBox `https://api.torbox.app/v1/api/*` or Real-Debrid `https://api.real-debrid.com/rest/1.0/*` | Provider API key (`TORBOX_API_KEY` or `REALDEBRID_TOKEN`); TMDB→IMDb lookup via backend | Only active when configured; `Enabled()` false otherwise and skipped silently. Ranks cached releases (remux/2160 priority, target quality env), direct MP4 when browser-safe, TorBox `stream/createstream` HLS for remux/HEVC/TrueHD (Pro plan), RD direct MP4. See [`REMUX_STREAMING.md`](REMUX_STREAMING.md). |
 | **AniLight** | `GET https://api.anilight.live/api/anime/check-exists?anilistId=<id>` → `POST /sources/session` → `GET /sources?slug=&episode=&language=sub\|dub` (fallback `/search?q=`) | `Origin/Referer: https://anilight.live` + `x-source-session` | **Anime only**. Returns 1080/720/480/360 MP4 variants per audio mode (Sub preferred, Dub next), VTT caption tracks (`/api/proxy/captions?token=`), direct `media.satella.online/e/<token>` with Range/CORS. Verified Dandadan + 2026 season titles. |
 
 ### Source normalization
@@ -329,6 +336,10 @@ Data saver, Subtitles, Exposure.
   URLs), `ALLOWED_ORIGINS` (CORS), `TMDB_READ_TOKEN`/`TMDB_API_KEY`,
   `PROXY_IMAGES`. `PORT`/`PUBLIC_BASE_URL` default `8080`/`http://localhost:<port>`.
   Proxy signing secret is generated per process (not persisted).
+- Optional debrid: `TORBOX_API_KEY`, `REALDEBRID_TOKEN`,
+  `DEBRID_TARGET_QUALITY` (default 2160), `DEBRID_PREFER_REMUX` (default true),
+  `DEBRID_INDEXERS` (`Name=URLPrefix,...`; defaults Torrentio + Comet). With no
+  keys the `debrid` resolver is skipped and the provider ledger does not show it.
 - Frontend: `NEXT_PUBLIC_API_URL` (default `http://localhost:8080`).
 
 ---
@@ -421,7 +432,9 @@ subtitles 200 `text/vtt` with CORS.
 - CDNLiveTV fixture endpoint occasionally resets connections; the sports client retries three
   times and serves the last successful schedule from cache when possible.
 - Remux/torrent streaming research (TorBox/Real-Debrid, Stremio addons, local
-  libtorrent servers, ffmpeg remux, HDR/DV) is in [`REMUX_STREAMING.md`](REMUX_STREAMING.md).
+  libtorrent servers, ffmpeg remux, HDR/DV) is in [`REMUX_STREAMING.md`](REMUX_STREAMING.md);
+  Phase 1 (optional TorBox/Real-Debrid `debrid` provider) is wired in
+  `internal/debrid` and enabled via env keys.
 - Catflix (`catflix.mov`) was researched (SvelteKit; Cap proof-of-work gated
   `edge.catflix.mov` API; Remux/HEVC Main 10 quality UI) but is not wired in
   because its source API requires solving Cap verification. Research notes are

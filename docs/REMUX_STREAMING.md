@@ -6,10 +6,11 @@ Playback via debrid and/or local P2P streaming. It covers how the ecosystem
 actually works (Stremio addons, TorBox, Real-Debrid, libtorrent/anacrolix),
 what breaks in browsers, and the concrete path to implement it in this repo.
 
-> Playback notes: the app currently resolves legal/scraped HLS/MP4 providers
-> (Cyneva, Punkflix, PlayAPI, Movenerds, NovaHD, Movix, AniLight) through
-> `internal/providers` + signed `streamproxy`. Nothing in this document is wired
-> yet; it is the design to add next.
+> Playback notes: **Phase 1 is now wired** as the optional `debrid` provider
+> (`internal/debrid`, TorBox + Real-Debrid) alongside the scraped providers.
+> It stays disabled unless `TORBOX_API_KEY` / `REALDEBRID_TOKEN` are set in
+> `backend/.env`; see §4. Phase 2 (local P2P daemon) and Phase 3 (ffmpeg remux
+> service for MKV/HEVC in the browser) remain plans.
 
 ---
 
@@ -316,7 +317,38 @@ ffmpeg -i input.mkv -map 0:v:0 -map 0:a:0 -c:v copy -c:a aac -b:a 384k \
 
 ## 4. Concrete implementation plan for Playback
 
-### Phase 1 — Debrid remux resolver (web player + native clients)
+### Phase 1 — Debrid remux resolver (implemented as optional provider)
+
+Implemented in `backend/internal/debrid`:
+- `client.go` — optional `Resolver` (`Enabled()` only when credentials exist):
+  TMDB id → IMDb (`tmdb.Client.ExternalIMDB`) → indexer search → rank → TorBox/RD.
+- `indexer.go` — Torrentio + Comet Stremio-addon JSON fetch/parse/rank (works
+  with `DEBRID_INDEXERS="Name=URLPrefix,..."` custom indexers; unit tested).
+- `torbox.go` — `checkcached` → `createtorrent` → `mylist` wait → raw
+  `requestdl` for browser-safe MP4 (`AVC/AAC`, no DV/HEVC/remux) or
+  `stream/createstream` HLS for remux/HEVC/TrueHD releases.
+- `realdebrid.go` — Real-Debrid disabled its `instantAvailability` cache probe
+  in Nov 2024, so the resolver adds the magnet (`addMagnet` → `selectFiles` →
+  short `torrents/info` poll → `unrestrict/link`), only for browser-safe direct
+  MP4 releases, and deletes the torrent again if no links appear (uncached).
+  RD’s 2026 filter gate can still reject some cached files at playback time.
+- Priority: `debrid` is placed first for movies/TV when enabled; disabled
+  resolvers are skipped silently (the frontend ledger shows Debrid only after
+  the backend emits a query event for it).
+- Env: `TORBOX_API_KEY`, `REALDEBRID_TOKEN`, `DEBRID_TARGET_QUALITY` (default
+  2160), `DEBRID_PREFER_REMUX` (default true), `DEBRID_INDEXERS` (optional).
+  TorBox device-code OAuth for a future settings UI: `GET /v1/api/user/auth/device/start?app=Playback`,
+  then poll `POST /v1/api/user/auth/device/token` with `{"device_code": ...}`
+  (code valid 10 min; free plan cannot complete; API key can also be pasted).
+- Source labels: `Debrid · TorBox · 2160p · Remux · DoVi · HDR10+ · HEVC ·
+  TrueHD/Atmos · 64.3 GB`; Quality field `2160p Remux`.
+- Output URLs are wrapped by the existing signed `streamproxy`; runtime guard
+  and source fallback still apply.
+- Not yet covered: TorBox `createstream` needs a Pro plan (if rejected, source
+  is skipped and next provider is used); Phase 3 ffmpeg remux will let RD /
+  raw MKV remux play in the web player and native clients will direct-play.
+
+### Phase 1 design details (reference)
 
 1. **Config**: optional `TORBOX_API_KEY` (and/or `REALDEBRID_TOKEN`), `REMUX_ENABLED=true`,
    `INDEXER_BASES` list (Torrentio/Comet/StremThru), `PREFER_REMUX=true`.
