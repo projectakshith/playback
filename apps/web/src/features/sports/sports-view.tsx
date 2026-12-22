@@ -69,25 +69,34 @@ const CHANNEL_STEP = 24;
 const FIXTURE_STEP = 18;
 const HERO_SLIDE_MS = 7000;
 
-const TOP_CHANNEL_HINTS = [
-  "sky sports",
-  "sky sport",
-  "espn",
-  "fox sports",
-  "dazn",
-  "eurosport",
-  "tnt sports",
-  "bein",
-  "star sports",
-  "willow",
-  "nba tv",
-  "nfl network",
-  "f1",
-  "motogp",
-  "cricket",
-  "wwe",
-  "tennis",
-  "golf",
+// Curated, brand-diverse ordering for the "Top sports" shelf. One channel
+// per recognizable network first so the rail is not filled by Sky Sports
+// regional/Bundesliga clones.
+const TOP_CHANNEL_PATTERNS: RegExp[] = [
+  /^sky sports 1$/,
+  /^espn$/,
+  /^dazn 1$/,
+  /^eurosport 1$/,
+  /^tnt sports 1$/,
+  /^bein sports$/,
+  /^sky sports premier league$/,
+  /^espn 2$/,
+  /^dazn 2$/,
+  /^eurosport 2$/,
+  /^tnt sports 2$/,
+  /^sky sports f1$/,
+  /^sky sports cricket$/,
+  /^sky sports football$/,
+  /^laliga tv$/,
+  /^premier sports 1$/,
+  /^red bull tv$/,
+  /^cbs sports golazo network$/,
+  /^tudn$/,
+  /^fox deportes$/,
+  /^sky sports main event$/,
+  /^sky sports mix$/,
+  /^tnt sports 3$/,
+  /^bein sports xtra$/,
 ];
 
 // Extract clean transparent network logo from nuviosports.xyz wrapper URLs.
@@ -196,7 +205,7 @@ function liveSportsPlan(id: string, name: string, streams: string[]): PlaybackPl
     mode: "live",
     sources: streams.map((url, index) => ({
       id: `sports-${id}-${index}`,
-      label: `${name} · Live`,
+      label: name,
       type: "hls" as const,
       url,
       quality: "Live",
@@ -387,9 +396,9 @@ function ChannelRail({
         </div>
       </div>
       <Rail label={heading}>
-        {channels.map((channel) => (
+        {channels.map((channel, index) => (
           <ChannelCard
-            key={channel.id}
+            key={`${channel.id}-${index}`}
             channel={channel}
             opening={openingId === channel.id}
             disabled={openingId !== null}
@@ -497,14 +506,26 @@ export function SportsView() {
   const topChannels = useMemo(() => {
     const nuvio = channels.filter((channel) => channel.source === "nuvio" && channel.poster);
     const pool = nuvio.length > 0 ? nuvio : channels.filter((channel) => channel.poster).slice(0, 24);
-    const rank = (name: string) => {
-      const lower = name.toLowerCase();
-      const index = TOP_CHANNEL_HINTS.findIndex((hint) => lower.includes(hint));
-      return index === -1 ? TOP_CHANNEL_HINTS.length : index;
-    };
-    return [...pool]
-      .sort((a, b) => rank(a.name) - rank(b.name) || a.name.localeCompare(b.name))
-      .slice(0, 28);
+    const picked: SportsChannel[] = [];
+    const used = new Set<string>();
+    for (const pattern of TOP_CHANNEL_PATTERNS) {
+      const match = pool.find((channel) => !used.has(channel.id) && pattern.test(channel.name.trim().toLowerCase()));
+      if (match) {
+        used.add(match.id);
+        picked.push(match);
+      }
+    }
+    if (picked.length < 24) {
+      const extra = [...pool].sort((a, b) => a.name.localeCompare(b.name));
+      for (const channel of extra) {
+        if (picked.length >= 24) break;
+        if (used.has(channel.id)) continue;
+        if (/^sky sports (bundesliga|\d+)$/.test(channel.name.trim().toLowerCase())) continue;
+        used.add(channel.id);
+        picked.push(channel);
+      }
+    }
+    return picked.slice(0, 24);
   }, [channels]);
 
   const indianChannels = useMemo(() => {
@@ -798,9 +819,9 @@ export function SportsView() {
               </div>
             </div>
             <Rail label="Live now">
-              {playableEvents.map((event) => (
+              {playableEvents.map((event, index) => (
                 <MatchCard
-                  key={event.id}
+                  key={`${event.id}-${index}`}
                   event={event}
                   opening={openingId === event.id}
                   disabled={openingId !== null}
@@ -818,7 +839,7 @@ export function SportsView() {
           </section>
         )}
 
-        <ChannelRail heading="Top networks" channels={topChannels} openingId={openingId} onOpen={openChannel} />
+        <ChannelRail heading="Top sports" channels={topChannels} openingId={openingId} onOpen={openChannel} />
 
         {(indianChannels.length > 0 || indianEvents.length > 0) && (
           <section className={styles.shelf} aria-label="Indian sports">
@@ -830,9 +851,9 @@ export function SportsView() {
               </div>
             </div>
             <Rail label="Indian sports">
-              {indianEvents.map((event) => (
+              {indianEvents.map((event, index) => (
                 <MatchCard
-                  key={event.id}
+                  key={`${event.id}-${index}`}
                   event={event}
                   opening={openingId === event.id}
                   disabled={openingId !== null}
@@ -846,9 +867,9 @@ export function SportsView() {
                   }
                 />
               ))}
-              {indianChannels.map((channel) => (
+              {indianChannels.map((channel, index) => (
                 <ChannelCard
-                  key={channel.id}
+                  key={`${channel.id}-${index}`}
                   channel={channel}
                   opening={openingId === channel.id}
                   disabled={openingId !== null}
@@ -869,9 +890,9 @@ export function SportsView() {
               </div>
             </div>
             <Rail label="F1 and motorsport">
-              {f1Events.map((event) => (
+              {f1Events.map((event, index) => (
                 <MatchCard
-                  key={event.id}
+                  key={`${event.id}-${index}`}
                   event={event}
                   opening={openingId === event.id}
                   disabled={openingId !== null}
@@ -885,9 +906,9 @@ export function SportsView() {
                   }
                 />
               ))}
-              {f1Channels.map((channel) => (
+              {f1Channels.map((channel, index) => (
                 <ChannelCard
-                  key={channel.id}
+                  key={`${channel.id}-${index}`}
                   channel={channel}
                   opening={openingId === channel.id}
                   disabled={openingId !== null}
@@ -944,9 +965,9 @@ export function SportsView() {
           ) : (
             <>
               <div className={styles.channelGrid}>
-                {filteredChannels.slice(0, channelLimit).map((channel) => (
+                {filteredChannels.slice(0, channelLimit).map((channel, index) => (
                   <ChannelCard
-                    key={channel.id}
+                    key={`${channel.id}-${index}`}
                     channel={channel}
                     opening={openingId === channel.id}
                     disabled={openingId !== null}
@@ -1015,7 +1036,7 @@ export function SportsView() {
             ) : (
               <>
                 <div className={styles.fixtureList}>
-                  {filteredFixtures.slice(0, fixtureLimit).map((event) => {
+                  {filteredFixtures.slice(0, fixtureLimit).map((event, index) => {
                     const live = (event.status ?? "").toLowerCase() === "live";
                     const statusLabel = live
                       ? "LIVE"
@@ -1023,7 +1044,7 @@ export function SportsView() {
                         ? event.time || "Scheduled"
                         : event.status;
                     return (
-                      <article key={event.id} className={styles.fixtureRow}>
+                      <article key={`${event.id}-${index}`} className={styles.fixtureRow}>
                         <div className={styles.fixtureTimeCol}>
                           <span className={`${styles.fixtureStatus} ${live ? styles.matchLive : ""}`}>
                             {live && <span className={styles.liveDot} aria-hidden />}
