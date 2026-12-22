@@ -15,8 +15,7 @@ interface CinematicBackdropProps {
 function artworkStyle(title: MediaTitle): CSSProperties {
   return {
     "--desktop-position": title.artworkPosition ?? "center",
-    "--mobile-position": title.id === "spider-man-brand-new-day" ? "77% center" : title.artworkPosition ?? "center",
-    ...(title.transitionArtwork ? { "--transition-image": `url("${title.transitionArtwork}")` } : {}),
+    "--mobile-position": title.artworkPosition ?? "center",
   } as CSSProperties;
 }
 
@@ -32,23 +31,22 @@ export function CinematicBackdrop({ titles, activeIndex }: CinematicBackdropProp
     if (!root.current) return;
 
     const layers = Array.from(root.current.querySelectorAll<HTMLElement>("[data-backdrop-layer]"));
-    const images = Array.from(root.current.querySelectorAll<HTMLElement>("[data-backdrop-img]"));
-    const opticalLayers = Array.from(root.current.querySelectorAll<HTMLElement>("[data-optical-layer]"));
+    const drifts = Array.from(root.current.querySelectorAll<HTMLElement>("[data-backdrop-drift]"));
     transition.current?.kill();
     ambientTween.current?.kill();
 
     const startAmbientDrift = (index: number, resetStart: boolean) => {
       if (prefersReducedMotion()) return;
-      const activeImage = images[index];
-      if (!activeImage) return;
+      const activeDrift = drifts[index];
+      if (!activeDrift) return;
 
       const startX = index % 2 === 0 ? -0.9 : 0.9;
       const endX = -startX * (1.1 / 0.9);
       if (resetStart) {
-        gsap.set(activeImage, { scale: 1.035, xPercent: startX, yPercent: -0.5 });
+        gsap.set(activeDrift, { scale: 1.035, xPercent: startX, yPercent: -0.5 });
       }
 
-      ambientTween.current = gsap.to(activeImage, {
+      ambientTween.current = gsap.to(activeDrift, {
         scale: 1.085,
         xPercent: endX,
         yPercent: 0.7,
@@ -72,23 +70,20 @@ export function CinematicBackdrop({ titles, activeIndex }: CinematicBackdropProp
           scale: 1,
           zIndex: isActive ? 1 : 0,
         });
-        if (!isActive && images[index]) {
-          gsap.set(images[index], { scale: 1.035, xPercent: 0, yPercent: 0 });
+        if (!isActive && drifts[index]) {
+          gsap.set(drifts[index], { scale: 1.035, xPercent: 0, yPercent: 0 });
         }
       });
-      if (opticalLayers.length) gsap.set(opticalLayers, { autoAlpha: 0 });
       startAmbientDrift(activeIndex, true);
       return;
     }
 
     const incoming = layers[activeIndex];
-    const incomingOptic = incoming.querySelector<HTMLElement>("[data-optical-layer]");
+    if (!incoming) return;
+
     const outgoing = layers.filter(
       (layer, index) => index !== activeIndex && Number(gsap.getProperty(layer, "opacity")) > 0.01,
     );
-    const outgoingOptics = outgoing
-      .map((layer) => layer.querySelector<HTMLElement>("[data-optical-layer]"))
-      .filter((el): el is HTMLElement => el !== null);
     const incomingWasHidden = Number(gsap.getProperty(incoming, "opacity")) <= 0.01;
 
     zCounter.current += 1;
@@ -97,11 +92,9 @@ export function CinematicBackdrop({ titles, activeIndex }: CinematicBackdropProp
     const duration = sceneDuration * 1.1;
     if (incomingWasHidden) {
       gsap.set(incoming, { autoAlpha: 0, xPercent: 0, yPercent: 2.2, scale: 1.09 });
-      if (incomingOptic) gsap.set(incomingOptic, { autoAlpha: 0.95 });
     }
 
-    // Never snap the outgoing visible image — leave it at its live Ken Burns coordinates
-    // while it pushes past the camera, then quietly reset it once fully hidden.
+    // Leave outgoing drift untouched while fading out, resetting only once fully hidden.
     startAmbientDrift(activeIndex, incomingWasHidden);
 
     const timeline = gsap.timeline({
@@ -109,32 +102,23 @@ export function CinematicBackdrop({ titles, activeIndex }: CinematicBackdropProp
         layers.forEach((layer, index) => {
           if (index !== activeIndex) {
             gsap.set(layer, { autoAlpha: 0, xPercent: 0, yPercent: 0, scale: 1, zIndex: 0 });
-            if (images[index]) {
-              gsap.set(images[index], { scale: 1.035, xPercent: 0, yPercent: 0 });
+            if (drifts[index]) {
+              gsap.set(drifts[index], { scale: 1.035, xPercent: 0, yPercent: 0 });
             }
           } else {
             gsap.set(layer, { zIndex: 1 });
           }
         });
-        if (opticalLayers.length) gsap.set(opticalLayers, { autoAlpha: 0 });
         zCounter.current = 1;
       },
     });
 
-    // Incoming settles gently from depth while outgoing pushes softly past the camera.
     timeline
       .to(incoming, { yPercent: 0, scale: 1, duration, ease: motionEase }, 0)
       .to(incoming, { autoAlpha: 1, duration: duration * 0.92, ease: crossfadeEase }, 0.04);
 
-    if (incomingOptic) {
-      timeline.to(incomingOptic, { autoAlpha: 0, duration, ease: crossfadeEase }, 0.06);
-    }
-
     if (outgoing.length) {
       timeline.to(outgoing, { scale: 1.16, yPercent: -1.6, duration, ease: motionEase }, 0);
-      if (outgoingOptics.length) {
-        timeline.to(outgoingOptics, { autoAlpha: 0.95, duration: duration * 0.82, ease: crossfadeEase }, 0);
-      }
     }
 
     transition.current = timeline;
@@ -152,7 +136,7 @@ export function CinematicBackdrop({ titles, activeIndex }: CinematicBackdropProp
               className={styles.layer}
               style={artworkStyle(title)}
             >
-              <div className={styles.drift} data-backdrop-img>
+              <div className={styles.drift} data-backdrop-drift>
                 <Image
                   src={title.images?.heroOriginal ?? title.backdrop ?? title.artwork}
                   alt=""
@@ -162,7 +146,6 @@ export function CinematicBackdrop({ titles, activeIndex }: CinematicBackdropProp
                   unoptimized
                   sizes="100vw"
                 />
-                {title.transitionArtwork && <div className={styles.optical} data-optical-layer />}
               </div>
             </div>
           ))}
