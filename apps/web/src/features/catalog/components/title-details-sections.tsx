@@ -45,11 +45,25 @@ export function TitleDetailsSections({ title, details }: TitleDetailsSectionsPro
   const castList = details.cast ?? [];
   const visibleCast = showAllCast ? castList : castList.slice(0, 12);
 
+  // Merge multiple jobs for the same person (e.g. Christopher Nolan: Director · Writer).
+  const mergedCrew = (details.crew ?? []).reduce<{ id: number; name: string; profile?: string; jobs: string[] }[]>(
+    (acc, member) => {
+      const existing = acc.find((item) => item.id === member.id);
+      if (existing) {
+        if (!existing.jobs.includes(member.job)) existing.jobs.push(member.job);
+      } else {
+        acc.push({ id: member.id, name: member.name, profile: member.profile, jobs: [member.job] });
+      }
+      return acc;
+    },
+    [],
+  );
+
   return (
     <div className={styles.wrap}>
-      {/* Bento glass overview */}
-      <section className={styles.bento} aria-label="Details">
-        <div className={styles.leadCard}>
+      {/* Open editorial overview strip — no heavy nested boxes */}
+      <section className={styles.editorial} aria-label="Details">
+        <div className={styles.topStrip}>
           <div className={styles.badgeBar}>
             {scorePercent !== null && (
               <div className={styles.scoreBadge} title="TMDB user score">
@@ -61,20 +75,46 @@ export function TitleDetailsSections({ title, details }: TitleDetailsSectionsPro
             )}
             {details.certification && <span className={styles.cert}>{details.certification}</span>}
             {details.status && <span className={styles.pill}>{details.status}</span>}
-            {trailer && (
-              <button type="button" className={styles.trailerBtn} onClick={() => setPlayingVideo(trailer)}>
-                <Play size={13} fill="currentColor" aria-hidden />
-                <span>Trailer</span>
-              </button>
-            )}
           </div>
 
+          {trailer && (
+            <button type="button" className={styles.trailerBtn} onClick={() => setPlayingVideo(trailer)}>
+              <Play size={13} fill="currentColor" aria-hidden />
+              <span>Play trailer</span>
+            </button>
+          )}
+        </div>
+
+        <div className={styles.metaRow}>
           {details.tagline && <p className={styles.tagline}>{details.tagline}</p>}
 
-          {details.crew && details.crew.length > 0 && (
+          <div className={styles.inlineStats}>
+            {title.releaseDate && (
+              <div><span>Release</span><strong>{formatDate(title.releaseDate)}</strong></div>
+            )}
+            {details.originalLanguage && (
+              <div><span>Language</span><strong>{details.originalLanguage}</strong></div>
+            )}
+            {details.seasons ? (
+              <div><span>Seasons</span><strong>{details.seasons} ({details.episodes} eps)</strong></div>
+            ) : null}
+            {formatMoney(details.budget) && (
+              <div><span>Budget</span><strong>{formatMoney(details.budget)}</strong></div>
+            )}
+            {formatMoney(details.revenue) && (
+              <div><span>Revenue</span><strong>{formatMoney(details.revenue)}</strong></div>
+            )}
+            {details.studios && details.studios.length > 0 && (
+              <div><span>Studios</span><strong>{details.studios.slice(0, 3).join(" · ")}</strong></div>
+            )}
+          </div>
+        </div>
+
+        {(mergedCrew.length > 0 || (details.providers && details.providers.length > 0)) && (
+          <div className={styles.bottomStrip}>
             <div className={styles.crewChips}>
-              {details.crew.map((member) => (
-                <Link key={`${member.id}-${member.job}`} href={`/person/${member.id}`} className={styles.crewChip}>
+              {mergedCrew.map((member) => (
+                <Link key={member.id} href={`/person/${member.id}`} className={styles.crewChip}>
                   <span className={styles.crewAvatar}>
                     {member.profile ? (
                       <Image src={member.profile} alt="" fill unoptimized sizes="40px" />
@@ -84,42 +124,13 @@ export function TitleDetailsSections({ title, details }: TitleDetailsSectionsPro
                   </span>
                   <span className={styles.crewText}>
                     <strong>{member.name}</strong>
-                    <em>{member.job}</em>
+                    <em>{member.jobs.join(" · ")}</em>
                   </span>
                 </Link>
               ))}
             </div>
-          )}
-        </div>
 
-        <aside className={styles.statsCard}>
-          <div className={styles.statGrid}>
-            {title.releaseDate && (
-              <div className={styles.statTile}><span>Release</span><strong>{formatDate(title.releaseDate)}</strong></div>
-            )}
-            {details.originalLanguage && (
-              <div className={styles.statTile}><span>Language</span><strong>{details.originalLanguage}</strong></div>
-            )}
-            {details.seasons ? (
-              <div className={styles.statTile}><span>Seasons</span><strong>{details.seasons} ({details.episodes} eps)</strong></div>
-            ) : null}
-            {formatMoney(details.budget) && (
-              <div className={styles.statTile}><span>Budget</span><strong>{formatMoney(details.budget)}</strong></div>
-            )}
-            {formatMoney(details.revenue) && (
-              <div className={styles.statTile}><span>Revenue</span><strong>{formatMoney(details.revenue)}</strong></div>
-            )}
-            {details.studios && details.studios.length > 0 && (
-              <div className={`${styles.statTile} ${styles.spanFull}`}>
-                <span>Studios</span>
-                <strong>{details.studios.slice(0, 3).join(" · ")}</strong>
-              </div>
-            )}
-          </div>
-
-          {details.providers && details.providers.length > 0 && (
-            <div className={styles.providerBlock}>
-              <span>Streaming on</span>
+            {details.providers && details.providers.length > 0 && (
               <div className={styles.providers}>
                 {details.providers.map((p) => (
                   <span key={p.id} className={styles.providerChip} title={p.name}>
@@ -128,9 +139,9 @@ export function TitleDetailsSections({ title, details }: TitleDetailsSectionsPro
                   </span>
                 ))}
               </div>
-            </div>
-          )}
-        </aside>
+            )}
+          </div>
+        )}
       </section>
 
       {/* Spotlight vertical cast grid */}

@@ -277,6 +277,13 @@
   color: var(--background);
 }
 
+.fullTimeline {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  margin-top: 54px;
+}
+
 .timelineWrap {
   position: relative;
 }

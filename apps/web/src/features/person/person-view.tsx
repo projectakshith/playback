@@ -193,93 +193,93 @@ export function PersonView({ person }: { person: PersonDetail }) {
               </div>
             </section>
           )}
-
-          {person.credits.length > 0 && (
-            <section className={styles.section}>
-              <div className={styles.timelineHeader}>
-                <div className={styles.sectionHead}>
-                  <h2>Filmography</h2>
-                  <span aria-hidden="true" />
-                </div>
-                <div className={styles.filters} role="tablist" aria-label="Filter filmography">
-                  {(["all", "movie", "tv"] as const).map((key) => (
-                    <button
-                      key={key}
-                      type="button"
-                      role="tab"
-                      aria-selected={filter === key}
-                      onClick={() => setFilter(key)}
-                    >
-                      {key === "all" ? "All" : key === "movie" ? "Movies" : "Series"}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className={styles.timelineWrap}>
-                {canLeft && (
-                  <button
-                    type="button"
-                    className={`${styles.railNav} ${styles.railPrev}`}
-                    aria-label="Scroll timeline left"
-                    onClick={() => scrollTimeline(-1)}
-                  >
-                    <ChevronLeft size={20} strokeWidth={1.8} aria-hidden />
-                  </button>
-                )}
-
-                <div className={styles.timeline} style={maskStyle} ref={timelineRef} data-lenis-prevent-horizontal>
-                  {groupedCredits.map((group) => (
-                    <div key={group.label} className={styles.yearColumn}>
-                      <div className={styles.yearNode}>
-                        <span className={styles.yearLabel}>{group.label}</span>
-                        <span className={styles.dot} aria-hidden="true" />
-                      </div>
-                      <div className={styles.yearTrack}>
-                        {group.items.map((credit) => (
-                          <Link
-                            key={credit.id}
-                            href={`/title/${credit.id}`}
-                            className={styles.creditTile}
-                          >
-                            <div className={styles.tilePoster}>
-                              {credit.poster ? (
-                                <Image src={credit.poster} alt="" fill unoptimized sizes="170px" />
-                              ) : (
-                                <span className={styles.fallbackTitle}>{credit.title}</span>
-                              )}
-                              <span className={styles.kindBadge}>
-                                {credit.kind === "tv" ? "Series" : "Movie"}
-                              </span>
-                            </div>
-                            <div className={styles.tileInfo}>
-                              <strong>{credit.title}</strong>
-                              {credit.roles.length > 0 && (
-                                <span>{credit.roles.slice(0, 2).join(" · ")}</span>
-                              )}
-                            </div>
-                          </Link>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                {canRight && (
-                  <button
-                    type="button"
-                    className={`${styles.railNav} ${styles.railNext}`}
-                    aria-label="Scroll timeline right"
-                    onClick={() => scrollTimeline(1)}
-                  >
-                    <ChevronRight size={20} strokeWidth={1.8} aria-hidden />
-                  </button>
-                )}
-              </div>
-            </section>
-          )}
         </div>
       </div>
+
+      {person.credits.length > 0 && (
+        <section className={styles.fullTimeline}>
+          <div className={styles.timelineHeader}>
+            <div className={styles.sectionHead}>
+              <h2>Filmography</h2>
+              <span aria-hidden="true" />
+            </div>
+            <div className={styles.filters} role="tablist" aria-label="Filter filmography">
+              {(["all", "movie", "tv"] as const).map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={filter === key}
+                  onClick={() => setFilter(key)}
+                >
+                  {key === "all" ? "All" : key === "movie" ? "Movies" : "Series"}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className={styles.timelineWrap}>
+            {canLeft && (
+              <button
+                type="button"
+                className={`${styles.railNav} ${styles.railPrev}`}
+                aria-label="Scroll timeline left"
+                onClick={() => scrollTimeline(-1)}
+              >
+                <ChevronLeft size={20} strokeWidth={1.8} aria-hidden />
+              </button>
+            )}
+
+            <div className={styles.timeline} style={maskStyle} ref={timelineRef} data-lenis-prevent-horizontal>
+              {groupedCredits.map((group) => (
+                <div key={group.label} className={styles.yearColumn}>
+                  <div className={styles.yearNode}>
+                    <span className={styles.yearLabel}>{group.label}</span>
+                    <span className={styles.dot} aria-hidden="true" />
+                  </div>
+                  <div className={styles.yearTrack}>
+                    {group.items.map((credit) => (
+                      <Link
+                        key={credit.id}
+                        href={`/title/${credit.id}`}
+                        className={styles.creditTile}
+                      >
+                        <div className={styles.tilePoster}>
+                          {credit.poster ? (
+                            <Image src={credit.poster} alt="" fill unoptimized sizes="170px" />
+                          ) : (
+                            <span className={styles.fallbackTitle}>{credit.title}</span>
+                          )}
+                          <span className={styles.kindBadge}>
+                            {credit.kind === "tv" ? "Series" : "Movie"}
+                          </span>
+                        </div>
+                        <div className={styles.tileInfo}>
+                          <strong>{credit.title}</strong>
+                          {credit.roles.length > 0 && (
+                            <span>{credit.roles.slice(0, 2).join(" · ")}</span>
+                          )}
+                        </div>
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {canRight && (
+              <button
+                type="button"
+                className={`${styles.railNav} ${styles.railNext}`}
+                aria-label="Scroll timeline right"
+                onClick={() => scrollTimeline(1)}
+              >
+                <ChevronRight size={20} strokeWidth={1.8} aria-hidden />
+              </button>
+            )}
+          </div>
+        </section>
+      )}
     </main>
   );
 }
