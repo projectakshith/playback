@@ -19,6 +19,9 @@ interface SportsEvent {
   awayTeam?: string;
   homeLogo?: string;
   awayLogo?: string;
+  homeScore?: string;
+  awayScore?: string;
+  leagueLogo?: string;
   time?: string;
   tournament?: string;
   country?: string;
@@ -711,6 +714,14 @@ export function SportsView() {
         onMouseEnter={() => setHeroPaused(true)}
         onMouseLeave={() => setHeroPaused(false)}
       >
+        {activeHero && (activeHero.background || activeHero.poster) && (
+          <img
+            className={styles.heroBackdrop}
+            src={activeHero.background || activeHero.poster}
+            alt=""
+            aria-hidden
+          />
+        )}
         <div className={styles.heroGlow} aria-hidden />
         <div className={styles.heroInner}>
           <div className={styles.heroTop}>
@@ -934,6 +945,108 @@ export function SportsView() {
           </section>
         )}
 
+        {fixtures.length > 0 && (
+          <section className={styles.section} aria-label="Scores and fixtures">
+            <div className={styles.shelfHead}>
+              <div className={styles.toolbarHeading}>
+                <h2>Scores &amp; fixtures</h2>
+                <span className={styles.count}>{filteredFixtures.length}</span>
+                <span className={styles.rule} aria-hidden />
+              </div>
+            </div>
+
+            <div className={styles.tabBar} role="tablist" aria-label="Filter schedule by sport" data-lenis-prevent-horizontal>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={categoryFilter === "all"}
+                className={`${styles.tab} ${categoryFilter === "all" ? styles.tabActive : ""}`}
+                onClick={() => {
+                  setCategoryFilter("all");
+                  setFixtureLimit(FIXTURE_STEP);
+                }}
+              >
+                All
+              </button>
+              {categories.map((category) => (
+                <button
+                  key={category.name}
+                  type="button"
+                  role="tab"
+                  aria-selected={categoryFilter === category.name}
+                  className={`${styles.tab} ${categoryFilter === category.name ? styles.tabActive : ""}`}
+                  onClick={() => {
+                    setCategoryFilter(category.name);
+                    setFixtureLimit(FIXTURE_STEP);
+                  }}
+                >
+                  {category.name}
+                  <span>{category.count}</span>
+                </button>
+              ))}
+            </div>
+
+            {filteredFixtures.length === 0 ? (
+              <p className={styles.empty}>No fixtures right now for this sport.</p>
+            ) : (
+              <>
+                <div className={styles.fixtureList}>
+                  {filteredFixtures.slice(0, fixtureLimit).map((event, index) => {
+                    const live = (event.status ?? "").toLowerCase() === "live";
+                    const statusLabel = live
+                      ? "LIVE"
+                      : !event.status || event.status === "NS"
+                        ? event.time || "Scheduled"
+                        : event.status;
+                    return (
+                      <article key={`${event.id}-${index}`} className={styles.fixtureRow}>
+                        <div className={styles.fixtureTimeCol}>
+                          <span className={`${styles.fixtureStatus} ${live ? styles.matchLive : ""}`}>
+                            {live && <span className={styles.liveDot} aria-hidden />}
+                            {statusLabel}
+                          </span>
+                          <span className={styles.fixtureCat}>{event.category}</span>
+                        </div>
+
+                        <div className={styles.fixtureMain}>
+                          <h3>{event.event}</h3>
+                          {(event.homeTeam || event.awayTeam) && (
+                            <div className={styles.teams}>
+                              <CrestImage src={event.homeLogo} size={24} fallbackText={teamInitials(event.homeTeam)} />
+                              <span>{event.homeTeam || "TBD"}</span>
+                              {event.homeScore && <b className={styles.teamScore}>{event.homeScore}</b>}
+                              <em>{event.homeScore || event.awayScore ? "–" : "vs"}</em>
+                              {event.awayScore && <b className={styles.teamScore}>{event.awayScore}</b>}
+                              <span>{event.awayTeam || "TBD"}</span>
+                              <CrestImage src={event.awayLogo} size={24} fallbackText={teamInitials(event.awayTeam)} />
+                            </div>
+                          )}
+                        </div>
+
+                        <p className={styles.fixtureMeta}>
+                          {[event.tournament, event.country].filter(Boolean).join(" · ") || "Match schedule"}
+                        </p>
+                      </article>
+                    );
+                  })}
+                </div>
+
+                {fixtureLimit < filteredFixtures.length && (
+                  <div className={styles.moreRow}>
+                    <button
+                      type="button"
+                      className={styles.moreBtn}
+                      onClick={() => setFixtureLimit((limit) => limit + FIXTURE_STEP)}
+                    >
+                      Show more · {filteredFixtures.length - fixtureLimit} remaining
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+        )}
+
         <section className={styles.section} aria-label="All sports channels">
           <div className={styles.toolbar}>
             <div className={styles.toolbarHeading}>
@@ -1005,105 +1118,7 @@ export function SportsView() {
           )}
         </section>
 
-        {fixtures.length > 0 && (
-          <section className={styles.section} aria-label="Fixtures">
-            <div className={styles.shelfHead}>
-              <div className={styles.toolbarHeading}>
-                <h2>Schedule</h2>
-                <span className={styles.count}>{filteredFixtures.length}</span>
-                <span className={styles.rule} aria-hidden />
-              </div>
-            </div>
 
-            <div className={styles.tabBar} role="tablist" aria-label="Filter schedule by sport" data-lenis-prevent-horizontal>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={categoryFilter === "all"}
-                className={`${styles.tab} ${categoryFilter === "all" ? styles.tabActive : ""}`}
-                onClick={() => {
-                  setCategoryFilter("all");
-                  setFixtureLimit(FIXTURE_STEP);
-                }}
-              >
-                All
-              </button>
-              {categories.map((category) => (
-                <button
-                  key={category.name}
-                  type="button"
-                  role="tab"
-                  aria-selected={categoryFilter === category.name}
-                  className={`${styles.tab} ${categoryFilter === category.name ? styles.tabActive : ""}`}
-                  onClick={() => {
-                    setCategoryFilter(category.name);
-                    setFixtureLimit(FIXTURE_STEP);
-                  }}
-                >
-                  {category.name}
-                  <span>{category.count}</span>
-                </button>
-              ))}
-            </div>
-
-            {filteredFixtures.length === 0 ? (
-              <p className={styles.empty}>No fixtures right now for this sport.</p>
-            ) : (
-              <>
-                <div className={styles.fixtureList}>
-                  {filteredFixtures.slice(0, fixtureLimit).map((event, index) => {
-                    const live = (event.status ?? "").toLowerCase() === "live";
-                    const statusLabel = live
-                      ? "LIVE"
-                      : !event.status || event.status === "NS"
-                        ? event.time || "Scheduled"
-                        : event.status;
-                    return (
-                      <article key={`${event.id}-${index}`} className={styles.fixtureRow}>
-                        <div className={styles.fixtureTimeCol}>
-                          <span className={`${styles.fixtureStatus} ${live ? styles.matchLive : ""}`}>
-                            {live && <span className={styles.liveDot} aria-hidden />}
-                            {statusLabel}
-                          </span>
-                          <span className={styles.fixtureCat}>{event.category}</span>
-                        </div>
-
-                        <div className={styles.fixtureMain}>
-                          <h3>{event.event}</h3>
-                          {(event.homeTeam || event.awayTeam) && (
-                            <div className={styles.teams}>
-                              <CrestImage src={event.homeLogo} size={18} />
-                              <span>{event.homeTeam || "TBD"}</span>
-                              <em>vs</em>
-                              <span>{event.awayTeam || "TBD"}</span>
-                              <CrestImage src={event.awayLogo} size={18} />
-                            </div>
-                          )}
-                        </div>
-
-                        <p className={styles.fixtureMeta}>
-                          {[event.tournament, event.country].filter(Boolean).join(" · ") || "Match schedule"}
-                        </p>
-                      </article>
-                    );
-                  })}
-                </div>
-
-                {fixtureLimit < filteredFixtures.length && (
-                  <div className={styles.moreRow}>
-                    <button
-                      type="button"
-                      className={styles.moreBtn}
-                      onClick={() => setFixtureLimit((limit) => limit + FIXTURE_STEP)}
-                    >
-                      Show more · {filteredFixtures.length - fixtureLimit} remaining
-                    </button>
-                  </div>
-                )}
-              </>
-            )}
-          </section>
-        )}
       </div>
     </main>
   );
