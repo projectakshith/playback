@@ -77,6 +77,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .titleLink { opacity: 0 !important; }
+  .titleLink { opacity: 0 !important; transform: none !important; filter: none !important; }
   .titleLink[data-active="true"] { opacity: 1 !important; }
 }

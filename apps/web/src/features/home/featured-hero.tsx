@@ -26,14 +26,25 @@ export function FeaturedHero({ titles }: { titles: MediaTitle[] }) {
     previousIndex.current = activeIndex;
 
     if (previous === null || previous === activeIndex || prefersReducedMotion()) {
-      gsap.set(logos, { opacity: (index: number) => index === activeIndex ? 1 : 0 });
+      gsap.set(logos, { opacity: (index: number) => index === activeIndex ? 1 : 0, clearProps: "transform,filter" });
       return;
     }
 
-    const outgoing = logos.filter((logo) => logo !== incoming);
-    transition.current = gsap.timeline({ defaults: { ease: motionEase } })
-      .to(outgoing, { opacity: 0, duration: sceneDuration * 0.55 }, 0)
-      .to(incoming, { opacity: 1, duration: sceneDuration * 0.7 }, sceneDuration * 0.3);
+    const outgoing = logos.filter((logo) => logo !== incoming && Number(gsap.getProperty(logo, "opacity")) > 0);
+    if (Number(gsap.getProperty(incoming, "opacity")) === 0) {
+      gsap.set(incoming, { y: 9, scale: 0.985, filter: "blur(8px)" });
+    }
+
+    const timeline = gsap.timeline({ defaults: { ease: motionEase } });
+    if (outgoing.length) {
+      timeline.to(outgoing, {
+        opacity: 0, y: -6, scale: 1.015, filter: "blur(8px)", duration: sceneDuration * 0.45,
+      }, 0);
+    }
+    transition.current = timeline.to(incoming, {
+        opacity: 1, y: 0, scale: 1, filter: "blur(0px)", duration: sceneDuration * 0.62,
+        clearProps: "transform,filter",
+      }, sceneDuration * 0.38);
   }, { scope: stage, dependencies: [activeIndex] });
 
   return (

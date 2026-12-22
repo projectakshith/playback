@@ -36,19 +36,25 @@ export function CinematicBackdrop({ titles, activeIndex }: CinematicBackdropProp
     previousIndex.current = activeIndex;
 
     if (previous === null || previous === activeIndex || prefersReducedMotion()) {
-      gsap.set(layers, { autoAlpha: targetOpacity });
+      gsap.set(layers, { autoAlpha: targetOpacity, clearProps: "transform" });
       gsap.set(opticalLayers, { autoAlpha: 0 });
       return;
     }
 
-    // Keep the weights of the composited artwork layers summing to one.
-    // Retargeting starts from the current blend, even during rapid selection.
-    const visibleOptics = opticalLayers.filter((_, index) => index === activeIndex || Number(gsap.getProperty(layers[index], "opacity")) > 0);
-    const half = sceneDuration / 2;
+    // Build the defocus first, dissolve while both scenes are soft, and then
+    // restore detail. The inexpensive texture contains the blur and RGB shift.
+    const participating = layers.filter((layer, index) => index === activeIndex || Number(gsap.getProperty(layer, "opacity")) > 0);
+    const visibleOptics = opticalLayers.filter((_, index) => participating.includes(layers[index]));
+    const focusPeak = sceneDuration * 0.44;
+    const refocusStart = sceneDuration * 0.49;
+
+    // The overlapping scene weights sum to one, including on interrupted transitions.
     transition.current = gsap.timeline({ defaults: { ease: motionEase } })
-      .to(layers, { autoAlpha: targetOpacity, duration: sceneDuration }, 0)
-      .to(visibleOptics, { autoAlpha: 0.46, duration: half }, 0)
-      .to(opticalLayers, { autoAlpha: 0, duration: half }, half);
+      .to(visibleOptics, { autoAlpha: 1, duration: focusPeak }, 0)
+      .to(participating, { scale: 1.045, duration: focusPeak }, 0)
+      .to(layers, { autoAlpha: targetOpacity, duration: sceneDuration * 0.65 }, sceneDuration * 0.17)
+      .to(opticalLayers, { autoAlpha: 0, duration: sceneDuration - refocusStart }, refocusStart)
+      .to(layers, { scale: 1, duration: sceneDuration - refocusStart, clearProps: "transform" }, refocusStart);
   }, { scope: root, dependencies: [activeIndex] });
 
   return (

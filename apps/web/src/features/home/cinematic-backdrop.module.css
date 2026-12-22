@@ -43,7 +43,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .layer { visibility: hidden !important; opacity: 0 !important; }
+  .layer { visibility: hidden !important; opacity: 0 !important; transform: none !important; }
   .layer[data-active="true"] { visibility: visible !important; opacity: 1 !important; }
   .optical { display: none; }
 }
