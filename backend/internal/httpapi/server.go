@@ -10,6 +10,7 @@ import (
 	"github.com/playback/backend/internal/anilist"
 	"github.com/playback/backend/internal/catalog"
 	"github.com/playback/backend/internal/config"
+	"github.com/playback/backend/internal/debrid"
 	"github.com/playback/backend/internal/images"
 	"github.com/playback/backend/internal/model"
 	"github.com/playback/backend/internal/playback"
@@ -40,10 +41,20 @@ func NewServer(cfg config.Config) *Server {
 	tmdbClient := tmdb.NewClient(cfg.TMDBReadToken, cfg.TMDBAPIKey, resolver, cfg.CacheTTL)
 	anilistClient := anilist.NewClient(resolver, cfg.CacheTTL)
 
-	// Provider priority: verified multi-source/4K providers first, then
-	// single-source providers, then session-gated ones that fail gracefully.
+	debridResolver := debrid.New(debrid.Config{
+		TorBoxAPIKey:    cfg.TorBoxAPIKey,
+		RealDebridToken: cfg.RealDebridToken,
+		TargetQuality:   cfg.DebridTargetQuality,
+		PreferRemux:     cfg.DebridPreferRemux,
+		Indexers:        debrid.ParseIndexers(cfg.DebridIndexers),
+		IMDbLookup:      tmdbClient.ExternalIMDB,
+	})
+
+	// Provider priority: optional debrid (remux/cached torrents) first when
+	// configured, then verified scraped providers, then single-source ones.
 	playbackService := playback.NewService(
 		providers.NewAniLight(),
+		debridResolver,
 		providers.NewCyneva(),
 		providers.NewPunkflix(),
 		providers.NewPlayAPI(),

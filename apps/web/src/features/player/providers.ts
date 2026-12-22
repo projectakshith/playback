@@ -9,6 +9,7 @@ export interface ProviderProgress {
 
 export const PLAYBACK_PROVIDERS: { id: string; label: string; anime?: boolean }[] = [
   { id: "anilight", label: "AniLight", anime: true },
+  { id: "debrid", label: "Debrid" },
   { id: "cyneva", label: "Cyneva" },
   { id: "punkflix", label: "Punkflix" },
   { id: "playapi", label: "PlayAPI" },

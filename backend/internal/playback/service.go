@@ -146,6 +146,9 @@ func (s *Service) resolveAll(ctx context.Context, req ResolveRequest, emit func(
 	}
 
 	for i, resolver := range s.resolvers {
+		if checker, ok := resolver.(interface{ Enabled() bool }); ok && !checker.Enabled() {
+			continue
+		}
 		animeOnly := false
 		if marker, ok := resolver.(interface{ AnimeOnly() bool }); ok {
 			animeOnly = marker.AnimeOnly()

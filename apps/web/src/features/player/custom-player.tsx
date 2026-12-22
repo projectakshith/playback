@@ -505,7 +505,14 @@ export function CustomPlayer({
   const isResolving = plan === null;
   const isUnavailable = plan !== null && sources.length === 0;
   const noPlayableSources = allFailed !== null;
-  const activeProviders = PLAYBACK_PROVIDERS.filter((provider) => (isAnimeTitle ? provider.anime : !provider.anime));
+  const activeProviders = PLAYBACK_PROVIDERS.filter((provider) => {
+    if (isAnimeTitle) return Boolean(provider.anime);
+    if (provider.anime) return false;
+    // Debrid is optional: only show it once the backend reports it configured
+    // and queried for this title.
+    if (provider.id === "debrid") return providerProgress.debrid !== undefined;
+    return true;
+  });
   const foundSourcesCount = Object.values(providerProgress).reduce(
     (sum, item) => sum + (item.status === "ok" ? (item.sources ?? 0) : 0),
     0,

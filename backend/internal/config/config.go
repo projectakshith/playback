@@ -2,6 +2,7 @@ package config
 
 import (
 	"os"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -15,6 +16,13 @@ type Config struct {
 	ProxyImages    bool
 	PublicBaseURL  string
 	CacheTTL       time.Duration
+
+	// Optional debrid/remux provider (disabled when no key/token is set).
+	TorBoxAPIKey        string
+	RealDebridToken     string
+	DebridTargetQuality int
+	DebridPreferRemux   bool
+	DebridIndexers      string
 }
 
 func Load() Config {
@@ -31,6 +39,12 @@ func Load() Config {
 		ProxyImages:    envBool("PROXY_IMAGES", true),
 		PublicBaseURL:  strings.TrimRight(envOr("PUBLIC_BASE_URL", "http://localhost:"+port), "/"),
 		CacheTTL:       3 * time.Hour,
+
+		TorBoxAPIKey:        strings.TrimSpace(os.Getenv("TORBOX_API_KEY")),
+		RealDebridToken:     strings.TrimSpace(os.Getenv("REALDEBRID_TOKEN")),
+		DebridTargetQuality: envInt("DEBRID_TARGET_QUALITY", 2160),
+		DebridPreferRemux:   envBool("DEBRID_PREFER_REMUX", true),
+		DebridIndexers:      strings.TrimSpace(os.Getenv("DEBRID_INDEXERS")),
 	}
 }
 
@@ -66,4 +80,16 @@ func parseList(raw string) []string {
 		}
 	}
 	return out
+}
+
+func envInt(key string, fallback int) int {
+	value := strings.TrimSpace(os.Getenv(key))
+	if value == "" {
+		return fallback
+	}
+	parsed, err := strconv.Atoi(value)
+	if err != nil || parsed <= 0 {
+		return fallback
+	}
+	return parsed
 }
