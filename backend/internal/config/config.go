@@ -18,6 +18,8 @@ type Config struct {
 }
 
 func Load() Config {
+	loadDotEnv(".env")
+
 	port := envOr("PORT", "8080")
 	origins := parseList(envOr("ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"))
 
