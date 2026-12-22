@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/playback/backend/internal/playback"
 )
@@ -44,27 +45,42 @@ type indexerPayload struct {
 
 // Release is one parsed torrent candidate from a stream indexer.
 type Release struct {
-	InfoHash   string
-	FileIdx    int
-	Filename   string
-	Raw        string
-	Indexer    string
-	Resolution int
-	SizeGB     float64
-	Remux      bool
-	Bluray     bool
-	WebDL      bool
-	HDR        bool
-	HDR10Plus  bool
-	DV         bool
-	HEVC       bool
-	AVC        bool
-	AV1        bool
-	TrueHD     bool
-	Atmos      bool
-	DTSHD      bool
-	AAC        bool
-	Score      int
+	InfoHash   string  `json:"infoHash"`
+	FileIdx    int     `json:"fileIdx"`
+	Filename   string  `json:"filename"`
+	Raw        string  `json:"-"`
+	Indexer    string  `json:"indexer"`
+	Resolution int     `json:"resolution"`
+	SizeGB     float64 `json:"sizeGb,omitempty"`
+	Remux      bool    `json:"remux"`
+	Bluray     bool    `json:"bluray"`
+	WebDL      bool    `json:"webdl"`
+	HDR        bool    `json:"hdr"`
+	HDR10Plus  bool    `json:"hdr10Plus"`
+	DV         bool    `json:"dv"`
+	HEVC       bool    `json:"hevc"`
+	AVC        bool    `json:"avc"`
+	AV1        bool    `json:"av1"`
+	TrueHD     bool    `json:"truehd"`
+	Atmos      bool    `json:"atmos"`
+	DTSHD      bool    `json:"dtshd"`
+	AAC        bool    `json:"aac"`
+	Score      int     `json:"score"`
+}
+
+// SearchReleases fetches and ranks torrent releases from Stremio-style stream
+// addons without requiring a debrid account.
+func SearchReleases(ctx context.Context, httpClient *http.Client, imdb string, req playback.ResolveRequest, targetQuality int, preferRemux bool, indexers []Indexer) ([]Release, error) {
+	if httpClient == nil {
+		httpClient = &http.Client{Timeout: 20 * time.Second}
+	}
+	c := &Client{
+		http:          httpClient,
+		indexers:      indexers,
+		targetQuality: targetQuality,
+		preferRemux:   preferRemux,
+	}
+	return c.searchIndexers(ctx, imdb, req)
 }
 
 var (

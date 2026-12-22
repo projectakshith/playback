@@ -87,6 +87,7 @@ func (s *Server) Router() http.Handler {
 	r.Route("/api", func(api chi.Router) {
 		api.Get("/app/home", s.handleHome)
 		api.Get("/sports", s.handleSports)
+		api.Get("/torrents/search", s.handleTorrentSearch)
 		api.Get("/feed", s.handleFeed)
 		api.Get("/anime", s.handleAnime)
 		api.Get("/titles", s.handleTitles)

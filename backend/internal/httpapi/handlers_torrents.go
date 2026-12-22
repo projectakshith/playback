@@ -1,0 +1,116 @@
+package httpapi
+
+import (
+	"context"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/playback/backend/internal/debrid"
+	"github.com/playback/backend/internal/playback"
+)
+
+// handleTorrentSearch exposes free torrent release search through the
+// configured Stremio-style indexers (Torrentio, Comet, ...). It requires no
+// debrid account: the client can feed the returned infoHash/fileIdx into the
+// local torrentd daemon or any external downloader.
+func (s *Server) handleTorrentSearch(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	imdb := strings.TrimSpace(q.Get("imdb"))
+	kind := strings.TrimSpace(q.Get("type"))
+	titleID := strings.TrimSpace(q.Get("id"))
+	season := atoiDefault(q.Get("season"), 0)
+	episode := atoiDefault(q.Get("episode"), 0)
+
+	if imdb == "" && titleID != "" {
+		k, tmdbID, ok := parseTMDBID(titleID)
+		if !ok {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid id (expected movie-<tmdb> or tv-<tmdb>)"})
+			return
+		}
+		kind = k
+		resolved, err := s.tmdb.ExternalIMDB(r.Context(), k, tmdbID)
+		if err != nil || !strings.HasPrefix(resolved, "tt") {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "no imdb id for this title"})
+			return
+		}
+		imdb = resolved
+	}
+	if kind == "" {
+		kind = "movie"
+	}
+	if kind != "movie" && kind != "tv" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "type must be movie or tv"})
+		return
+	}
+	if !strings.HasPrefix(imdb, "tt") {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "imdb=tt... or id=movie-<tmdb>/tv-<tmdb> required"})
+		return
+	}
+	if kind == "tv" {
+		if season <= 0 {
+			season = 1
+		}
+		if episode <= 0 {
+			episode = 1
+		}
+	} else {
+		season, episode = 0, 0
+	}
+
+	quality := atoiDefault(q.Get("quality"), s.cfg.DebridTargetQuality)
+	if quality <= 0 {
+		quality = 2160
+	}
+	preferRemux := q.Get("remux") != "0"
+	limit := atoiDefault(q.Get("limit"), 40)
+	if limit <= 0 {
+		limit = 40
+	}
+	if limit > 100 {
+		limit = 100
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+	releases, err := debrid.SearchReleases(
+		ctx,
+		nil,
+		imdb,
+		playback.ResolveRequest{Kind: kind, Season: season, Episode: episode},
+		quality,
+		preferRemux,
+		debrid.ParseIndexers(s.cfg.DebridIndexers),
+	)
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "torrent indexers unavailable", "detail": err.Error()})
+		return
+	}
+	total := len(releases)
+	if len(releases) > limit {
+		releases = releases[:limit]
+	}
+	if releases == nil {
+		releases = []debrid.Release{}
+	}
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	writeJSON(w, http.StatusOK, map[string]any{
+		"source":        "torrentio+comet",
+		"imdbId":        imdb,
+		"type":          kind,
+		"season":        season,
+		"episode":       episode,
+		"targetQuality": quality,
+		"count":         total,
+		"releases":      releases,
+	})
+}
+
+func atoiDefault(value string, fallback int) int {
+	parsed, err := strconv.Atoi(strings.TrimSpace(value))
+	if err != nil {
+		return fallback
+	}
+	return parsed
+}
