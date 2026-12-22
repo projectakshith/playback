@@ -464,7 +464,15 @@ subtitles 200 `text/vtt` with CORS.
   DamiTV (`damitv.st/papi/api/streams`) exposes an excellent public event/poster API with
   channel feeds, but its token-authenticated `messi.damitv.st` edge returned 403 from this
   network, so it is not used as a stream source; TimStreams embeds are XOR-obfuscated and
-  Streamic/PPV.st were intermittent.
+  Streamic/PPV.st were intermittent. Free ad-supported sports channels were added from
+  public FAST playlists (IPTV-Scraper-Zilla): **Xumo** (42 sports entries), **Pluto TV**
+  (194) and **Samsung TV Plus** (225) are filtered to `group-title` containing sport,
+  deduped by name and merged (extra mirrors + artwork) with Famelack/IPTV channels. Sample
+  probe: Pluto 8/8, Xumo 7/8 and Samsung 5/8 streams played; Tubi returned 403 from this
+  network and was excluded. Opening a FAST channel whose upstream is a redirector
+  (`jmp2.uk/...`) now works because the stream proxy resolves relative manifest URLs
+  against the final redirected URL rather than the redirecting host. The sports page has a
+  **Free sports TV** shelf (Xumo/Pluto/Samsung plus matching merged channels).
 - **Sports page** (`apps/web/src/features/sports`): redesigned like the home page —
   a cinematic hero carousel of live events (auto-advancing, arrows/dots, Watch live),
   then shelves: **Live now** (playable events with artwork), **Top sports** channels
