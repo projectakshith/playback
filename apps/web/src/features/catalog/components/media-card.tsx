@@ -1,21 +1,23 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, Star } from "lucide-react";
 import type { MediaTitle } from "../types";
 import styles from "./media-card.module.css";
 
 interface MediaCardProps {
   title: MediaTitle;
   variant?: "landscape" | "poster";
+  rank?: number;
 }
 
-export function MediaCard({ title, variant = "landscape" }: MediaCardProps) {
+export function MediaCard({ title, variant = "landscape", rank }: MediaCardProps) {
   const posterSrc = title.images?.poster || title.poster;
   const backdropSrc = title.images?.backdrop || title.artwork;
   const imageSrc = variant === "poster" ? (posterSrc || backdropSrc) : backdropSrc;
   const isPoster = variant === "poster" && Boolean(posterSrc);
+  const rating = title.voteAverage && title.voteAverage > 0 ? title.voteAverage.toFixed(1) : null;
 
-  return (
+  const cardBody = (
     <Link href={`/title/${title.id}`} className={styles.card}>
       <div className={`${styles.artwork} ${variant === "poster" ? styles.poster : ""}`}>
         <Image
@@ -23,16 +25,40 @@ export function MediaCard({ title, variant = "landscape" }: MediaCardProps) {
           alt=""
           fill
           unoptimized
-          sizes="(max-width: 600px) 45vw, (max-width: 1000px) 33vw, 25vw"
+          sizes={variant === "poster" ? "(max-width: 600px) 44vw, 240px" : "(max-width: 600px) 78vw, 380px"}
           style={{ objectPosition: isPoster ? "center" : title.artworkPosition }}
         />
-        {variant === "landscape" && <h3 className={styles.imageLabel}>{title.title}</h3>}
-        <span className={styles.arrow}><ArrowUpRight size={19} strokeWidth={1.7} aria-hidden /></span>
+        {rating && (
+          <span className={styles.rating} aria-label={`Rated ${rating} out of 10`}>
+            <Star size={10} fill="currentColor" strokeWidth={0} aria-hidden />
+            {rating}
+          </span>
+        )}
+        <span className={styles.arrow}><ArrowUpRight size={17} strokeWidth={1.8} aria-hidden /></span>
       </div>
       <div className={styles.info}>
-        {variant === "poster" && <h3>{title.title}</h3>}
-        <span>{title.year}<span className={styles.dot}>·</span>{title.genres[0]}</span>
+        <h3>{title.title}</h3>
+        <span>
+          {title.year > 0 ? title.year : "Upcoming"}
+          {title.genres[0] && (
+            <>
+              <span className={styles.dot}>·</span>
+              {title.genres[0]}
+            </>
+          )}
+        </span>
       </div>
     </Link>
   );
+
+  if (rank !== undefined) {
+    return (
+      <div className={styles.ranked}>
+        <span className={styles.rankNumber} aria-hidden="true">{rank}</span>
+        {cardBody}
+      </div>
+    );
+  }
+
+  return cardBody;
 }

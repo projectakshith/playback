@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRef } from "react";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, ChevronLeft, ChevronRight } from "lucide-react";
 import { gsap, motionEase, prefersReducedMotion, useGSAP } from "@/components/motion/gsap";
 import type { MediaTitle } from "../types";
 import { MediaCard } from "./media-card";
@@ -12,46 +12,88 @@ interface MediaShelfProps {
   heading: string;
   titles: MediaTitle[];
   href?: string;
+  variant?: "landscape" | "poster" | "ranked";
 }
 
-export function MediaShelf({ heading, titles, href }: MediaShelfProps) {
+export function MediaShelf({ heading, titles, href, variant = "landscape" }: MediaShelfProps) {
   const shelf = useRef<HTMLElement>(null);
-  const items = useRef<HTMLDivElement>(null);
+  const track = useRef<HTMLDivElement>(null);
 
   useGSAP(() => {
-    if (!shelf.current || !items.current || prefersReducedMotion()) return;
+    if (!shelf.current || !track.current || prefersReducedMotion()) return;
 
-    gsap.fromTo(Array.from(items.current.children), {
-      opacity: 0.25,
-      y: 20,
-    }, {
-      opacity: 1,
-      y: 0,
-      duration: 0.82,
-      stagger: 0.08,
-      ease: motionEase,
-      clearProps: "transform,opacity",
-      scrollTrigger: {
-        trigger: shelf.current,
-        start: "top 92%",
-        once: true,
+    gsap.fromTo(
+      Array.from(track.current.children).slice(0, 8),
+      { opacity: 0.15, y: 20 },
+      {
+        opacity: 1,
+        y: 0,
+        duration: 0.85,
+        stagger: 0.06,
+        ease: motionEase,
+        clearProps: "transform,opacity",
+        scrollTrigger: {
+          trigger: shelf.current,
+          start: "top 92%",
+          once: true,
+        },
       },
-    });
+    );
   }, { scope: shelf });
+
+  const scrollTrack = (direction: number) => {
+    if (!track.current) return;
+    const distance = Math.max(320, track.current.clientWidth * 0.72);
+    track.current.scrollBy({ left: direction * distance, behavior: "smooth" });
+  };
 
   return (
     <section className={styles.shelf} aria-label={heading} ref={shelf}>
       <div className={styles.heading}>
-        <h2>{heading}</h2>
-        {href && <Link href={href} className={styles.link}>View all <ArrowUpRight size={15} aria-hidden /></Link>}
+        <div className={styles.titleRow}>
+          <h2>{heading}</h2>
+          <span className={styles.rule} aria-hidden="true" />
+        </div>
+        {href && (
+          <Link href={href} className={styles.link}>
+            View all <ArrowUpRight size={14} strokeWidth={1.8} aria-hidden />
+          </Link>
+        )}
       </div>
-      <div
-        className={styles.items}
-        data-pair={titles.length === 2 ? "true" : undefined}
-        data-lenis-prevent-horizontal
-        ref={items}
-      >
-        {titles.map((title) => <MediaCard key={title.id} title={title} />)}
+
+      <div className={styles.railWrap}>
+        <button
+          type="button"
+          className={`${styles.navButton} ${styles.prev}`}
+          aria-label={`Scroll ${heading} left`}
+          onClick={() => scrollTrack(-1)}
+        >
+          <ChevronLeft size={20} strokeWidth={1.8} aria-hidden />
+        </button>
+
+        <div
+          className={`${styles.track} ${styles[variant]}`}
+          data-lenis-prevent-horizontal
+          ref={track}
+        >
+          {titles.map((title, index) => (
+            <MediaCard
+              key={title.id}
+              title={title}
+              variant={variant === "landscape" ? "landscape" : "poster"}
+              rank={variant === "ranked" ? index + 1 : undefined}
+            />
+          ))}
+        </div>
+
+        <button
+          type="button"
+          className={`${styles.navButton} ${styles.next}`}
+          aria-label={`Scroll ${heading} right`}
+          onClick={() => scrollTrack(1)}
+        >
+          <ChevronRight size={20} strokeWidth={1.8} aria-hidden />
+        </button>
       </div>
     </section>
   );
