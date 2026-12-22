@@ -183,6 +183,7 @@ export function CustomPlayer({
   const skipSegments = useMemo(() => plan?.skipSegments ?? [], [plan]);
   const [sourceIndex, setSourceIndex] = useState(0);
   const activeSource = sources[sourceIndex];
+  const isLiveBroadcast = Boolean(activeSource?.live);
   const isRemux = activeSource?.timelineOffsetSeconds !== undefined;
   const timelineOffset = activeSource?.timelineOffsetSeconds ?? 0;
   const expectedDuration = expectedRuntimeMinutes > 0 ? expectedRuntimeMinutes * 60 : 0;
@@ -199,6 +200,7 @@ export function CustomPlayer({
     audioTracks,
     activeAudio,
     setAudioTrack,
+    goToLive,
     streamError,
   } = useHlsPlayer(activeSource, {
     networkMode,
@@ -652,6 +654,8 @@ export function CustomPlayer({
   const commitSeek = useCallback((target: number) => {
     const video = videoRef.current;
     if (!video || remuxRequestRef.current) return;
+    // Live broadcasts have a live-edge bar instead of a seekbar.
+    if (activeSource?.live) return;
     const localDuration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
     const cap = isRemux ? (expectedDuration || Math.max(duration, timelineOffset + localDuration)) : localDuration;
     const clamped = Math.max(0, Math.min(target, cap > 0 ? Math.max(0, cap - 0.05) : target));
@@ -665,14 +669,22 @@ export function CustomPlayer({
       video.currentTime = localTarget;
     }
     wakeControls();
-  }, [videoRef, wakeControls, isRemux, expectedDuration, duration, timelineOffset, torrentRemux, restartRemux]);
+  }, [videoRef, wakeControls, activeSource, isRemux, expectedDuration, duration, timelineOffset, torrentRemux, restartRemux]);
 
   const seekBy = useCallback((delta: number) => {
     const video = videoRef.current;
     if (!video || !activeSource) return;
+    if (activeSource.live) {
+      // Forward skip on a live stream jumps back to the live edge.
+      if (delta > 0) {
+        goToLive();
+        wakeControls();
+      }
+      return;
+    }
     const base = pendingSeekRef.current ?? (timelineOffset + video.currentTime);
     commitSeek(base + delta);
-  }, [videoRef, activeSource, commitSeek, timelineOffset]);
+  }, [videoRef, activeSource, commitSeek, timelineOffset, goToLive, wakeControls]);
 
   const toggleMute = useCallback(() => {
     const video = videoRef.current;
@@ -829,7 +841,9 @@ export function CustomPlayer({
   const displayTime = displayDuration > 0 ? Math.min(rawDisplayTime, displayDuration) : rawDisplayTime;
   const progress = displayDuration > 0 ? Math.min(100, (displayTime / displayDuration) * 100) : 0;
   const bufferPct = displayDuration > 0 ? Math.min(100, (buffered / displayDuration) * 100) : 0;
-  const isLiveSports = title.id.startsWith("sports-") || plan?.mode === "live";
+  const isLiveSports = title.id.startsWith("sports-") || isLiveBroadcast;
+  const liveGap = isLiveBroadcast && buffered > 0 ? Math.max(0, buffered - currentTime) : 0;
+  const liveAtEdge = !isLiveBroadcast || liveGap <= 12;
   const eyebrow = isLiveSports
     ? "LIVE"
     : `${title.kind === "movie" ? "MOVIE" : "SERIES"}${title.year > 0 ? ` · ${title.year}` : ""}`;
@@ -892,6 +906,10 @@ export function CustomPlayer({
         onWaiting={() => setBuffering(true)}
         onPlaying={() => setBuffering(false)}
         onCanPlay={() => setBuffering(false)}
+        onProgress={(e) => {
+          const v = e.currentTarget;
+          if (v.buffered.length > 0) setBuffered(v.buffered.end(v.buffered.length - 1));
+        }}
         onSeeked={() => {
           pendingSeekRef.current = null;
         }}
@@ -1505,73 +1523,94 @@ export function CustomPlayer({
 
       {/* Bottom timeline + grouped frosted docks */}
       <div className={`${styles.chrome} ${styles.bottomBar} ${controlsVisible || !playing ? styles.visible : ""}`}>
-        <div className={styles.timelineRow}>
-          <span className={styles.time}>{formatTime(displayTime)}</span>
-          <div
-            className={`${styles.timelineWrap} ${scrubTime !== null ? styles.timelineScrubbing : ""}`}
-            onPointerDown={(e) => {
-              if (e.button !== 0 && e.pointerType === "mouse") return;
-              if (displayDuration <= 0) return;
-              scrubbingRef.current = true;
-              e.currentTarget.setPointerCapture(e.pointerId);
-              const rect = e.currentTarget.getBoundingClientRect();
-              const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-              const nextTime = ratio * displayDuration;
-              setScrubTime(nextTime);
-              setHoverTime({ x: ratio * rect.width, time: nextTime });
-              wakeControls();
-            }}
-            onPointerMove={(e) => {
-              const rect = e.currentTarget.getBoundingClientRect();
-              const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-              const nextTime = ratio * displayDuration;
-              setHoverTime({ x: ratio * rect.width, time: nextTime });
-              if (scrubbingRef.current && displayDuration > 0) {
-                setScrubTime(nextTime);
-              }
-            }}
-            onPointerUp={(e) => {
-              if (!scrubbingRef.current) return;
-              scrubbingRef.current = false;
-              const rect = e.currentTarget.getBoundingClientRect();
-              const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-              const target = ratio * displayDuration;
-              setScrubTime(null);
-              if (displayDuration > 0) {
-                commitSeek(target);
-              }
-            }}
-            onPointerCancel={() => {
-              scrubbingRef.current = false;
-              setScrubTime(null);
-            }}
-            onPointerLeave={() => {
-              if (!scrubbingRef.current) setHoverTime(null);
-            }}
-          >
-            {hoverTime && displayDuration > 0 && (
-              <span className={styles.hoverPill} style={{ left: hoverTime.x }}>
-                {formatTime(hoverTime.time)}
-              </span>
-            )}
-            <div className={styles.track}>
-              <span className={styles.buffered} style={{ width: `${bufferPct}%` }} />
-              {displayDuration > 0 && skipSegments.map((seg) => (
-                <span
-                  key={`${seg.type}-${seg.startMs}`}
-                  className={styles.marker}
-                  style={{
-                    left: `${(seg.startMs / 1000 / displayDuration) * 100}%`,
-                    width: `${Math.max(0.6, ((seg.endMs - seg.startMs) / 1000 / displayDuration) * 100)}%`,
-                  }}
-                />
-              ))}
-              <span className={styles.played} style={{ width: `${progress}%` }} />
-              <span className={styles.thumb} style={{ left: `${progress}%` }} />
+        {isLiveBroadcast ? (
+          <div className={`${styles.timelineRow} ${styles.liveRow}`}>
+            <button
+              type="button"
+              className={`${styles.liveTrigger} ${liveAtEdge ? styles.liveTriggerEdge : ""}`}
+              onClick={() => {
+                if (!liveAtEdge) goToLive();
+                wakeControls();
+              }}
+              aria-label={liveAtEdge ? "Live" : "Jump to live edge"}
+            >
+              <span className={styles.liveDot} aria-hidden />
+              <span>{liveAtEdge ? "LIVE" : "Go live"}</span>
+            </button>
+            <div className={`${styles.liveRail} ${liveAtEdge ? styles.liveRailEdge : ""}`} aria-hidden>
+              <span className={styles.liveFill} />
+              <span className={styles.liveKnob} />
             </div>
           </div>
-          <span className={styles.time}>{formatTime(displayDuration)}</span>
-        </div>
+        ) : (
+          <div className={styles.timelineRow}>
+            <span className={styles.time}>{formatTime(displayTime)}</span>
+            <div
+              className={`${styles.timelineWrap} ${scrubTime !== null ? styles.timelineScrubbing : ""}`}
+              onPointerDown={(e) => {
+                if (e.button !== 0 && e.pointerType === "mouse") return;
+                if (displayDuration <= 0) return;
+                scrubbingRef.current = true;
+                e.currentTarget.setPointerCapture(e.pointerId);
+                const rect = e.currentTarget.getBoundingClientRect();
+                const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                const nextTime = ratio * displayDuration;
+                setScrubTime(nextTime);
+                setHoverTime({ x: ratio * rect.width, time: nextTime });
+                wakeControls();
+              }}
+              onPointerMove={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                const nextTime = ratio * displayDuration;
+                setHoverTime({ x: ratio * rect.width, time: nextTime });
+                if (scrubbingRef.current && displayDuration > 0) {
+                  setScrubTime(nextTime);
+                }
+              }}
+              onPointerUp={(e) => {
+                if (!scrubbingRef.current) return;
+                scrubbingRef.current = false;
+                const rect = e.currentTarget.getBoundingClientRect();
+                const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                const target = ratio * displayDuration;
+                setScrubTime(null);
+                if (displayDuration > 0) {
+                  commitSeek(target);
+                }
+              }}
+              onPointerCancel={() => {
+                scrubbingRef.current = false;
+                setScrubTime(null);
+              }}
+              onPointerLeave={() => {
+                if (!scrubbingRef.current) setHoverTime(null);
+              }}
+            >
+              {hoverTime && displayDuration > 0 && (
+                <span className={styles.hoverPill} style={{ left: hoverTime.x }}>
+                  {formatTime(hoverTime.time)}
+                </span>
+              )}
+              <div className={styles.track}>
+                <span className={styles.buffered} style={{ width: `${bufferPct}%` }} />
+                {displayDuration > 0 && skipSegments.map((seg) => (
+                  <span
+                    key={`${seg.type}-${seg.startMs}`}
+                    className={styles.marker}
+                    style={{
+                      left: `${(seg.startMs / 1000 / displayDuration) * 100}%`,
+                      width: `${Math.max(0.6, ((seg.endMs - seg.startMs) / 1000 / displayDuration) * 100)}%`,
+                    }}
+                  />
+                ))}
+                <span className={styles.played} style={{ width: `${progress}%` }} />
+                <span className={styles.thumb} style={{ left: `${progress}%` }} />
+              </div>
+            </div>
+            <span className={styles.time}>{formatTime(displayDuration)}</span>
+          </div>
+        )}
 
         <div className={styles.dockRow}>
           <div className={styles.leftDock}>
@@ -1580,12 +1619,16 @@ export function CustomPlayer({
             </button>
 
             <div className={styles.dock}>
-              <button type="button" className={styles.dockBtn} onClick={() => seekBy(-10)} aria-label="Back 10 seconds">
-                <RotateCcw size={17} strokeWidth={1.8} aria-hidden />
-              </button>
-              <button type="button" className={styles.dockBtn} onClick={() => seekBy(10)} aria-label="Forward 10 seconds">
-                <RotateCw size={17} strokeWidth={1.8} aria-hidden />
-              </button>
+              {!isLiveBroadcast && (
+                <>
+                  <button type="button" className={styles.dockBtn} onClick={() => seekBy(-10)} aria-label="Back 10 seconds">
+                    <RotateCcw size={17} strokeWidth={1.8} aria-hidden />
+                  </button>
+                  <button type="button" className={styles.dockBtn} onClick={() => seekBy(10)} aria-label="Forward 10 seconds">
+                    <RotateCw size={17} strokeWidth={1.8} aria-hidden />
+                  </button>
+                </>
+              )}
               <div className={styles.volumeGroup}>
                 <button type="button" className={styles.dockBtn} onClick={toggleMute} aria-label={muted ? "Unmute" : "Mute"}>
                   {muted || volume === 0 ? <VolumeX size={18} aria-hidden /> : <Volume2 size={18} aria-hidden />}

@@ -1171,3 +1171,97 @@
   opacity: .4;
   cursor: default;
 }
+
+/* ---------- Live broadcast rail ---------- */
+
+.liveRow {
+  gap: 14px;
+  align-items: center;
+}
+
+.liveTrigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: color .2s var(--motion-ease);
+}
+
+.liveTrigger:hover {
+  color: var(--foreground);
+}
+
+.liveTriggerEdge {
+  color: var(--foreground);
+  cursor: default;
+}
+
+.liveDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #f5f2eb66;
+  flex-shrink: 0;
+  transition: background-color .2s var(--motion-ease);
+}
+
+.liveTrigger:hover .liveDot,
+.liveTriggerEdge .liveDot {
+  background: var(--accent);
+}
+
+.liveTriggerEdge .liveDot {
+  animation: live-pulse 1.4s ease-in-out infinite;
+}
+
+.liveRail {
+  position: relative;
+  flex: 1;
+  height: 2px;
+  margin-right: 4px;
+  border-radius: 999px;
+  background: #f5f2eb24;
+}
+
+.liveFill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: #f5f2eb40;
+  transition: background-color .25s var(--motion-ease);
+}
+
+.liveRailEdge .liveFill {
+  background: var(--accent);
+}
+
+.liveKnob {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  transform: translate(50%, -50%);
+  border-radius: 50%;
+  background: #f5f2eb99;
+  transition: background-color .25s var(--motion-ease);
+}
+
+.liveRailEdge .liveKnob {
+  background: var(--accent);
+}
+
+@keyframes live-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .4; }
+}
