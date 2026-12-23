@@ -31,7 +31,7 @@ export function SubtitleCustomizer({ style, onChange, onReset }: SubtitleCustomi
     padding: style.background === "pill" ? "4px 12px" : style.background === "box" ? "4px 9px" : "0 2px",
     borderRadius: style.background === "pill" ? "999px" : style.background === "box" ? "5px" : "0",
     backgroundColor:
-      style.background === "pill" || style.background === "box" ? `#08090d${bgAlpha}` : "transparent",
+      style.background === "pill" || style.background === "box" ? `#141414${bgAlpha}` : "transparent",
   };
 
   return (

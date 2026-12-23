@@ -69,7 +69,7 @@
   max-width: min(340px, 84vw);
   padding: 6px;
   border-radius: 14px;
-  background: #12151ef2;
+  background: #202020f2;
   backdrop-filter: blur(22px);
   box-shadow: 0 22px 54px #000000b3, inset 0 1px 0 #ffffff14;
   display: flex;
@@ -98,7 +98,7 @@
 }
 
 .menuOption[aria-selected="true"] {
-  background: #d9263826;
+  background: #df424226;
   color: var(--accent);
 }
 
@@ -159,7 +159,7 @@
 .skeletonCard {
   aspect-ratio: 2 / 3;
   border-radius: 12px;
-  background: linear-gradient(110deg, #12151e 25%, #1c2130 50%, #12151e 75%);
+  background: linear-gradient(110deg, #202020 25%, #2b2b2b 50%, #202020 75%);
   background-size: 200% 100%;
   animation: shimmer 1.4s ease-in-out infinite;
 }

@@ -44,7 +44,7 @@ export function SubtitleOverlay({ lines, style, controlsVisible }: SubtitleOverl
           : "0",
     backgroundColor:
       style.background === "pill" || style.background === "box"
-        ? `#08090d${bgAlpha}`
+        ? `#141414${bgAlpha}`
         : "transparent",
     boxDecorationBreak: "clone",
     WebkitBoxDecorationBreak: "clone",

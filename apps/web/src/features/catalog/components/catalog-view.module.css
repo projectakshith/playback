@@ -7,9 +7,9 @@
 .searchField input::-webkit-search-cancel-button { display: none; }
 .searchField button { color: var(--muted); background: none; border: 0; display: grid; place-items: center; padding: 5px; }
 .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 26px; }
-.filters button { padding: 9px 17px; border-radius: 999px; background: #ffffff0a; border: 0; color: #d4d4d8b8; font-size: 12px; font-weight: 550; transition: background .25s var(--motion-ease), color .25s var(--motion-ease), transform .25s var(--motion-ease); }
+.filters button { padding: 9px 17px; border-radius: 999px; background: #ffffff0a; border: 0; color: #c9c9c9b8; font-size: 12px; font-weight: 550; transition: background .25s var(--motion-ease), color .25s var(--motion-ease), transform .25s var(--motion-ease); }
 .filters button:hover { background: #ffffff16; color: #fff; }
-.filters button[aria-pressed=true] { color: #0c0d11; background: #f5f3ef; font-weight: 650; }
+.filters button[aria-pressed=true] { color: #141414; background: #ededed; font-weight: 650; }
 .resultCount { color: var(--muted); font-size: 12px; margin-bottom: 18px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 32px 20px; }
 .empty { color: var(--muted); padding: 50px 0; text-align: center; }

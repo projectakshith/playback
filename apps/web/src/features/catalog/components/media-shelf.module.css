@@ -99,7 +99,7 @@
   height: 40px;
   border-radius: 50%;
   border: 1px solid #ffffff29;
-  background: #0d0e13d9;
+  background: #141414d9;
   backdrop-filter: blur(14px);
   color: #fff;
   display: grid;
@@ -111,8 +111,8 @@
 }
 
 .navButton:hover {
-  background: #f5f3ef;
-  color: #0c0d11;
+  background: #ededed;
+  color: #141414;
 }
 
 .prev {

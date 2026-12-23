@@ -91,9 +91,9 @@
   inset: 0;
   z-index: -1;
   background:
-    linear-gradient(180deg, #08090da6 0%, #08090d28 14%, transparent 28%),
-    radial-gradient(ellipse 68% 76% at 10% 72%, #08090de0 0%, #08090d8c 44%, transparent 78%),
-    linear-gradient(0deg, transparent 0%, #08090d66 20%, transparent 56%);
+    linear-gradient(180deg, #141414a6 0%, #14141428 14%, transparent 28%),
+    radial-gradient(ellipse 68% 76% at 10% 72%, #141414e0 0%, #1414148c 44%, transparent 78%),
+    linear-gradient(0deg, transparent 0%, #14141466 20%, transparent 56%);
 }
 
 .inner {
@@ -117,8 +117,8 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  color: #f4f2efcc;
-  background: #0f111648;
+  color: #edededcc;
+  background: #14141448;
   border: 0;
   border-radius: 999px;
   padding: 8px 15px;
@@ -173,7 +173,7 @@
   gap: 2px 0;
   font-size: 14px;
   font-weight: 500;
-  color: #f3f2f0de;
+  color: #edededde;
   letter-spacing: -0.01em;
 }
 
@@ -194,7 +194,7 @@
   font-size: 11px;
   font-weight: 650;
   letter-spacing: 0.03em;
-  color: #f3f2f0;
+  color: #ededed;
 }
 
 .metaDot {
@@ -206,7 +206,7 @@
   margin: 14px 0 0;
   font-size: 15px;
   line-height: 1.65;
-  color: #e4e4e7d4;
+  color: #e0e0e0d4;
   max-width: 520px;
   display: -webkit-box;
   -webkit-line-clamp: 3;
@@ -232,8 +232,8 @@
   padding: 0 28px;
   border: 0;
   border-radius: 999px;
-  background: #f5f3ef;
-  color: #0c0d11;
+  background: #ededed;
+  color: #141414;
   font-size: 14px;
   font-weight: 700;
   letter-spacing: -.01em;
@@ -260,9 +260,9 @@
   padding: 0 22px;
   border: 0;
   border-radius: 999px;
-  background: #181a2290;
+  background: #26262690;
   box-shadow: inset 0 1px 0 #ffffff1c;
-  color: #f3f2f0;
+  color: #ededed;
   font-size: 13.5px;
   font-weight: 600;
   backdrop-filter: blur(16px);
@@ -289,9 +289,9 @@
   flex-shrink: 0;
   border: 0;
   border-radius: 999px;
-  background: #14161c88;
+  background: #1f1f1f88;
   box-shadow: inset 0 1px 0 #ffffff1c;
-  color: #f3f2f0;
+  color: #ededed;
   backdrop-filter: blur(16px);
   transition: transform .3s var(--motion-ease), background .25s var(--motion-ease);
 }
@@ -305,7 +305,7 @@
   width: 100%;
   margin-top: 2px;
   font-size: 12px;
-  color: #e4e4e799;
+  color: #e0e0e099;
 }
 
 .afterHeroSlot {
@@ -333,7 +333,7 @@
   font-size: 19px;
   font-weight: 700;
   letter-spacing: -0.025em;
-  color: #f3f2f0;
+  color: #ededed;
   white-space: nowrap;
 }
 

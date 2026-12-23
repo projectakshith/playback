@@ -27,8 +27,8 @@
   inset: 0;
   pointer-events: none;
   background:
-    radial-gradient(ellipse 68% 95% at 78% 45%, #d926381c 0%, transparent 64%),
-    radial-gradient(ellipse 60% 80% at 15% 0%, #1d253852 0%, transparent 68%);
+    radial-gradient(ellipse 68% 95% at 78% 45%, #df42421c 0%, transparent 64%),
+    radial-gradient(ellipse 60% 80% at 15% 0%, #3d3d3d52 0%, transparent 68%);
 }
 
 .heroInner {
@@ -177,13 +177,13 @@
   padding: 0;
   border: 0;
   border-radius: 999px;
-  background: #f5f2eb33;
+  background: #ededed33;
   cursor: pointer;
   transition: width .24s var(--motion-ease), background-color .24s var(--motion-ease);
 }
 
 .pickerBar:hover {
-  background: #f5f2eb80;
+  background: #ededed80;
 }
 
 .pickerBarActive {
@@ -210,7 +210,7 @@
 .heroTeam span {
   font-size: 12px;
   font-weight: 600;
-  color: #f5f2ebc7;
+  color: #edededc7;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -221,7 +221,7 @@
   font-size: 11px;
   font-weight: 700;
   letter-spacing: .2em;
-  color: #f5f2eb4d;
+  color: #ededed4d;
 }
 
 .crest {
@@ -339,7 +339,7 @@
   height: 38px;
   border-radius: 50%;
   border: 1px solid #ffffff24;
-  background: #0d0e13d9;
+  background: #141414d9;
   color: #fff;
   cursor: pointer;
   backdrop-filter: blur(14px);
@@ -389,8 +389,8 @@
   padding: 14px 16px;
   border-radius: 14px;
   background:
-    radial-gradient(ellipse 80% 70% at 50% 55%, #d9263814 0%, transparent 72%),
-    linear-gradient(160deg, #141824 0%, #0d1017 100%);
+    radial-gradient(ellipse 80% 70% at 50% 55%, #df424214 0%, transparent 72%),
+    linear-gradient(160deg, #202020 0%, #141414 100%);
   box-shadow: inset 0 0 0 1px #ffffff10, 0 14px 32px #0000004d;
   overflow: hidden;
   transition: transform .32s var(--motion-ease), box-shadow .32s var(--motion-ease);
@@ -398,7 +398,7 @@
 
 .matchCard:hover:not(:disabled) .matchTile {
   transform: translateY(-3px);
-  box-shadow: inset 0 0 0 1px #d9263866, 0 20px 42px #00000070;
+  box-shadow: inset 0 0 0 1px #df424266, 0 20px 42px #00000070;
 }
 
 .matchTop {
@@ -450,7 +450,7 @@
   font-size: 10px;
   font-weight: 700;
   letter-spacing: .16em;
-  color: #f5f2eb45;
+  color: #ededed45;
 }
 
 .matchHeadline {
@@ -471,7 +471,7 @@
   inset: 0;
   display: grid;
   place-items: center;
-  background: #08090d80;
+  background: #14141480;
   color: var(--foreground);
   opacity: 0;
   transition: opacity .2s var(--motion-ease);
@@ -520,7 +520,7 @@
   aspect-ratio: 16 / 9;
   border-radius: 14px;
   overflow: hidden;
-  background: linear-gradient(160deg, #131722 0%, #0d1017 100%);
+  background: linear-gradient(160deg, #1f1f1f 0%, #141414 100%);
   box-shadow: inset 0 0 0 1px #ffffff0f, 0 12px 28px #00000040;
   transition: transform .3s var(--motion-ease), box-shadow .3s var(--motion-ease);
 }
@@ -544,7 +544,7 @@
   font-size: 20px;
   font-weight: 700;
   letter-spacing: -0.02em;
-  color: #f5f2eb99;
+  color: #ededed99;
 }
 
 .tilePlay {
@@ -552,7 +552,7 @@
   inset: 0;
   display: grid;
   place-items: center;
-  background: #08090d80;
+  background: #14141480;
   color: var(--foreground);
   opacity: 0;
   transition: opacity .2s var(--motion-ease);
@@ -630,7 +630,7 @@
 }
 
 .field input::placeholder {
-  color: #989ca899;
+  color: #b7b7b799;
 }
 
 .field select {
@@ -638,7 +638,7 @@
 }
 
 .field select option {
-  background: #10131b;
+  background: #1c1c1c;
   color: var(--foreground);
 }
 
@@ -732,7 +732,7 @@
   font-weight: 550;
   letter-spacing: .06em;
   text-transform: uppercase;
-  color: #989ca8b3;
+  color: #b7b7b7b3;
 }
 
 .fixtureMain {
@@ -759,7 +759,7 @@
   gap: 7px;
   flex-wrap: wrap;
   font-size: 12px;
-  color: #f5f2ebb8;
+  color: #edededb8;
 }
 
 .teams em {
@@ -800,8 +800,8 @@
 }
 
 .spinnerDark {
-  border-color: #08090d40;
-  border-top-color: #08090d;
+  border-color: #14141440;
+  border-top-color: #141414;
 }
 
 .moreRow {
@@ -963,9 +963,9 @@
 .heroGlow {
   z-index: 0;
   background:
-    linear-gradient(90deg, #08090f 0%, #08090fee 30%, #08090f99 56%, #08090f1f 86%, #08090f47 100%),
-    linear-gradient(0deg, #08090f 0%, #08090fbd 17%, transparent 50%),
-    linear-gradient(180deg, #08090fb8 0%, transparent 26%);
+    linear-gradient(90deg, #141414 0%, #141414ee 30%, #14141499 56%, #1414141f 86%, #14141447 100%),
+    linear-gradient(0deg, #141414 0%, #141414bd 17%, transparent 50%),
+    linear-gradient(180deg, #141414b8 0%, transparent 26%);
 }
 
 .heroInner {
@@ -985,7 +985,7 @@
 .heroMatchup {
   padding: 20px 26px;
   border-radius: 22px;
-  background: #0b0c10a6;
+  background: #141414a6;
   border: 1px solid #ffffff14;
   backdrop-filter: blur(18px);
   box-shadow: 0 24px 54px #00000066, inset 0 1px 0 #ffffff14;
@@ -994,7 +994,7 @@
 /* Match cards with event artwork */
 .matchTileArt {
   padding: 12px 14px;
-  background: #10131c;
+  background: #1c1c1c;
 }
 
 .matchArt {
@@ -1015,7 +1015,7 @@
   inset: 0;
   pointer-events: none;
   background:
-    linear-gradient(180deg, #06080e8c 0%, transparent 30%, transparent 62%, #06080ebf 100%);
+    linear-gradient(180deg, #1414148c 0%, transparent 30%, transparent 62%, #141414bf 100%);
 }
 
 .matchTileArt .matchTop {
@@ -1027,7 +1027,7 @@
 .matchTileArt .matchStatus {
   padding: 4px 8px;
   border-radius: 999px;
-  background: #080b12b8;
+  background: #141414b8;
   backdrop-filter: blur(10px);
   color: #fff;
   box-shadow: inset 0 0 0 1px #ffffff1c;
@@ -1039,7 +1039,7 @@
 
 .matchTileArt .matchPlay {
   z-index: 3;
-  background: #06080e66;
+  background: #14141466;
   backdrop-filter: blur(2px);
 }
 
@@ -1052,7 +1052,7 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: linear-gradient(180deg, transparent 58%, #06080ec7 100%);
+  background: linear-gradient(180deg, transparent 58%, #141414c7 100%);
 }
 
 .channelLiveBadge {
@@ -1065,7 +1065,7 @@
   gap: 5px;
   padding: 3px 7px;
   border-radius: 999px;
-  background: #070a11bd;
+  background: #141414bd;
   backdrop-filter: blur(8px);
   box-shadow: inset 0 0 0 1px #ffffff1a;
   color: #fff;
@@ -1075,7 +1075,7 @@
 }
 
 .channelMonogram {
-  background: linear-gradient(145deg, #1b2233, #0e1119);
+  background: linear-gradient(145deg, #2a2a2a, #141414);
   width: 76px;
   height: 76px;
   display: grid;

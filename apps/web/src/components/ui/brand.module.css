@@ -6,7 +6,7 @@
   font-weight: 710;
   letter-spacing: -1.85px;
   white-space: nowrap;
-  color: #f4f2ee;
+  color: #ededed;
 }
 
 .mark { display: flex; align-items: center; gap: 2px; height: 23px; width: 22px; }

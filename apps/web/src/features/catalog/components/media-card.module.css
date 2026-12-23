@@ -7,7 +7,7 @@
   position: relative;
   aspect-ratio: 16 / 9;
   border-radius: 14px;
-  background: linear-gradient(160deg, #1b1e27, #111319);
+  background: linear-gradient(160deg, #2a2a2a, #1c1c1c);
   overflow: hidden;
   border: 0;
   box-shadow: 0 14px 34px #0000004d;
@@ -22,7 +22,7 @@
 }
 
 .artworkLoading {
-  background: linear-gradient(110deg, #131620 25%, #1c2130 50%, #131620 75%);
+  background: linear-gradient(110deg, #1f1f1f 25%, #2b2b2b 50%, #1f1f1f 75%);
   background-size: 200% 100%;
   animation: card-shimmer 1.5s ease-in-out infinite;
 }
@@ -56,14 +56,14 @@
   text-align: center;
   color: var(--muted);
   background:
-    radial-gradient(ellipse 90% 60% at 50% 30%, #d926381a 0%, transparent 72%),
-    linear-gradient(165deg, #161b28 0%, #0d1018 70%, #090b10 100%);
+    radial-gradient(ellipse 90% 60% at 50% 30%, #df42421a 0%, transparent 72%),
+    linear-gradient(165deg, #262626 0%, #141414 70%, #141414 100%);
 }
 
 .missingArtwork span {
   font-size: 12px;
   font-weight: 600;
-  color: #f5f2ebcc;
+  color: #edededcc;
   display: -webkit-box;
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
@@ -80,7 +80,7 @@
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: linear-gradient(180deg, #00000018 0%, transparent 32%, transparent 64%, #0c0d1166 100%);
+  background: linear-gradient(180deg, #00000018 0%, transparent 32%, transparent 64%, #14141466 100%);
   box-shadow: inset 0 0 0 1px #ffffff0e;
   pointer-events: none;
   opacity: 0.9;
@@ -114,10 +114,10 @@
   gap: 4px;
   padding: 4px 8px;
   border-radius: 999px;
-  background: #0b0c10b3;
+  background: #141414b3;
   border: 1px solid #ffffff20;
   backdrop-filter: blur(12px);
-  color: #f3f2f0;
+  color: #ededed;
   font-size: 11px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -137,8 +137,8 @@
   z-index: 2;
   right: 10px;
   top: 10px;
-  background: #f5f3ef;
-  color: #0c0d11;
+  background: #ededed;
+  color: #141414;
   border-radius: 50%;
   width: 30px;
   height: 30px;
@@ -165,7 +165,7 @@
   font-weight: 600;
   letter-spacing: -0.015em;
   margin: 0 0 3px;
-  color: #f3f2f0;
+  color: #ededed;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -183,7 +183,7 @@
 
 .dot {
   margin: 0 6px;
-  color: #656971;
+  color: #6e6e6e;
 }
 
 /* Top 10 ranked poster card layout — fixed poster width so #1 through #10 match exactly. */
@@ -204,7 +204,7 @@
   line-height: 0.8;
   letter-spacing: -0.06em;
   text-align: left;
-  color: #08090d;
+  color: #141414;
   -webkit-text-stroke: 1.75px #ffffff5c;
   paint-order: stroke fill;
   -webkit-font-smoothing: antialiased;
@@ -222,7 +222,7 @@
 }
 
 .ranked:hover .rankNumber {
-  -webkit-text-stroke-color: #f5f3efd9;
+  -webkit-text-stroke-color: #edededd9;
   transform: translateX(-4px);
 }
 

@@ -106,7 +106,7 @@
   padding: 6px 13px;
   font-size: 12px;
   font-weight: 550;
-  color: #e4e4e7;
+  color: #e0e0e0;
   transition: background .2s var(--motion-ease), color .2s var(--motion-ease);
 }
 
@@ -161,7 +161,7 @@
   margin: 0;
   font-size: 14.5px;
   line-height: 1.78;
-  color: #d4d4d8d9;
+  color: #c9c9c9d9;
   white-space: pre-line;
   max-width: 780px;
 }
@@ -343,12 +343,12 @@
   right: -26px;
   bottom: 4px;
   height: 1px;
-  background: linear-gradient(90deg, #d9263880, #ffffff1f);
+  background: linear-gradient(90deg, #df424280, #ffffff1f);
 }
 
 .yearColumn:last-child .yearNode::after {
   right: 0;
-  background: linear-gradient(90deg, #d9263870, transparent);
+  background: linear-gradient(90deg, #df424270, transparent);
 }
 
 .yearLabel {
@@ -365,7 +365,7 @@
   height: 9px;
   border-radius: 50%;
   background: var(--accent);
-  box-shadow: 0 0 12px #d92638b0;
+  box-shadow: 0 0 12px #df4242b0;
   flex-shrink: 0;
 }
 
@@ -393,7 +393,7 @@
   height: 40px;
   border-radius: 50%;
   border: 0;
-  background: #0d0e13d9;
+  background: #141414d9;
   box-shadow: inset 0 1px 0 #ffffff1c, 0 10px 28px #00000090;
   backdrop-filter: blur(14px);
   color: #fff;
@@ -406,7 +406,7 @@
 
 .railNav:hover {
   background: var(--accent);
-  color: #08090d;
+  color: #141414;
 }
 
 .railPrev { left: 10px; }
@@ -428,7 +428,7 @@
   aspect-ratio: 2 / 3;
   border-radius: 12px;
   overflow: hidden;
-  background: linear-gradient(155deg, #161a26, #0f1118);
+  background: linear-gradient(155deg, #262626, #141414);
   box-shadow: 0 12px 28px #00000048, inset 0 1px 0 #ffffff10;
   display: grid;
   place-items: center;
@@ -436,7 +436,7 @@
 }
 
 .creditTile:hover .tilePoster {
-  box-shadow: 0 18px 38px #00000070, inset 0 0 0 1px #d9263868;
+  box-shadow: 0 18px 38px #00000070, inset 0 0 0 1px #df424268;
 }
 
 .tilePoster img {
@@ -459,8 +459,8 @@
   padding: 36px 14px 18px;
   text-align: center;
   background:
-    radial-gradient(ellipse 90% 60% at 50% 28%, #d9263824 0%, transparent 72%),
-    linear-gradient(165deg, #171c2a 0%, #0d1018 70%, #090b10 100%);
+    radial-gradient(ellipse 90% 60% at 50% 28%, #df424224 0%, transparent 72%),
+    linear-gradient(165deg, #262626 0%, #141414 70%, #141414 100%);
 }
 
 .fallbackPoster::before {
@@ -482,9 +482,9 @@
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: #d926381e;
-  box-shadow: inset 0 0 0 1px #d926384a;
-  color: #d92638e8;
+  background: #df42421e;
+  box-shadow: inset 0 0 0 1px #df42424a;
+  color: #df4242e8;
 }
 
 .fallbackRule {
@@ -492,7 +492,7 @@
   z-index: 1;
   width: 24px;
   height: 1px;
-  background: linear-gradient(90deg, transparent, #d9263880, transparent);
+  background: linear-gradient(90deg, transparent, #df424280, transparent);
 }
 
 .fallbackTitle {
@@ -500,7 +500,7 @@
   z-index: 1;
   font-size: 12px;
   font-weight: 650;
-  color: #f5f2ebd9;
+  color: #edededd9;
   line-height: 1.32;
   display: -webkit-box;
   -webkit-line-clamp: 3;
@@ -515,7 +515,7 @@
   font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: #989ca899;
+  color: #b7b7b799;
 }
 
 .kindBadge {
@@ -528,8 +528,8 @@
   text-transform: uppercase;
   padding: 3px 7px;
   border-radius: 999px;
-  background: #08090db8;
-  color: #f5f2ebcc;
+  background: #141414b8;
+  color: #edededcc;
   backdrop-filter: blur(10px);
 }
 
