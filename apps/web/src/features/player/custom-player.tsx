@@ -175,6 +175,18 @@ export function CustomPlayer({
   const { mode: networkMode, setMode: setNetworkMode, profile } = useNetworkMode();
 
   const planSources = useMemo(() => plan?.sources ?? [], [plan]);
+  const sharedPlanSubtitles = useMemo(() => {
+    const out: SubtitleTrack[] = [];
+    const seen = new Set<string>();
+    for (const source of planSources) {
+      for (const sub of source.subtitles ?? []) {
+        if (!sub.url || seen.has(sub.url)) continue;
+        seen.add(sub.url);
+        out.push(sub);
+      }
+    }
+    return out;
+  }, [planSources]);
   const [torrentSource, setTorrentSource] = useState<StreamSource | null>(null);
   const sources = useMemo(
     () => (torrentSource ? [torrentSource, ...planSources] : planSources),
@@ -188,7 +200,14 @@ export function CustomPlayer({
   const timelineOffset = activeSource?.timelineOffsetSeconds ?? 0;
   const expectedDuration = expectedRuntimeMinutes > 0 ? expectedRuntimeMinutes * 60 : 0;
   const [resumePlaying, setResumePlaying] = useState(true);
-  const embeddedSubs = useMemo<SubtitleTrack[]>(() => activeSource?.subtitles ?? [], [activeSource]);
+  const embeddedSubs = useMemo<SubtitleTrack[]>(() => {
+    const own = activeSource?.subtitles ?? [];
+    if (own.length > 0) return own;
+    // Torrent sources are created on the fly and inherit the plan's shared
+    // provider + OpenSubtitles tracks so captions still work in torrent mode.
+    if (torrentSource) return sharedPlanSubtitles;
+    return own;
+  }, [activeSource, torrentSource, sharedPlanSubtitles]);
 
   const {
     videoRef,
@@ -231,7 +250,7 @@ export function CustomPlayer({
   const [hoverTime, setHoverTime] = useState<{ x: number; time: number } | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const [customSub, setCustomSub] = useState<SubtitleTrack | null>(null);
-  const [selectedSubtitleId, setSelectedSubtitleId] = useState("off");
+  const [selectedSubtitleId, setSelectedSubtitleId] = useState("auto");
   const [subtitlePref, setSubtitlePref] = useState<{ language?: string; label?: string } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [allFailed, setAllFailed] = useState<string | null>(null);
@@ -252,7 +271,17 @@ export function CustomPlayer({
   const [remuxSeekTarget, setRemuxSeekTarget] = useState<number | null>(null);
   const mountedRef = useRef(false);
 
+  // Until the user touches captions, prefer English when the source provides
+  // one (provider tracks, OpenSubtitles, or AniLight/AniDap captions).
+  const autoSubtitleId = useMemo(() => {
+    const english = embeddedSubs.find((sub) => {
+      const lang = (sub.language || "").trim();
+      return /^(en|eng)(\b|$)/i.test(lang) || /^english/i.test(lang) || /english/i.test(sub.label || "");
+    });
+    return english ? `embedded:${english.id}` : "off";
+  }, [embeddedSubs]);
   const subtitleStillAvailable =
+    selectedSubtitleId === "auto" ||
     selectedSubtitleId === "off" ||
     (selectedSubtitleId === "custom"
       ? Boolean(customSub)
@@ -273,7 +302,12 @@ export function CustomPlayer({
     }
     return null;
   }, [subtitleStillAvailable, subtitlePref, embeddedSubs]);
-  const effectiveSubtitleId = subtitleStillAvailable ? selectedSubtitleId : (remappedSubtitleId ?? "off");
+  const effectiveSubtitleId =
+    selectedSubtitleId === "auto"
+      ? autoSubtitleId
+      : subtitleStillAvailable
+        ? selectedSubtitleId
+        : (remappedSubtitleId ?? "off");
   const captionsOn = effectiveSubtitleId !== "off";
 
   const showToast = useCallback((message: string) => {
@@ -439,6 +473,7 @@ export function CustomPlayer({
           type: "mp4",
           url: torrentStreamUrl(session.id, session.selectedFile),
           quality,
+          subtitles: sharedPlanSubtitles,
         };
       } else {
         setTorrentBusyLabel("Starting local ffmpeg remux");
@@ -461,6 +496,7 @@ export function CustomPlayer({
           quality,
           skipRuntimeCheck: true,
           timelineOffsetSeconds: remux.startSeconds,
+          subtitles: sharedPlanSubtitles,
         };
       }
       torrentCleanupRef.current = { sessionId: session.id, remuxId: remux?.id, hevc: release.hevc };
@@ -889,6 +925,7 @@ export function CustomPlayer({
         className={styles.video}
         style={{ filter: brightness === 100 ? undefined : `brightness(${brightness}%)` }}
         playsInline
+        crossOrigin="anonymous"
         preload="auto"
         poster={title.images?.heroOriginal || title.images?.hero || title.artwork || title.poster || undefined}
         onClick={() => { setSettingsOpen(false); setShortcutsOpen(false); togglePlay(); }}
@@ -956,7 +993,18 @@ export function CustomPlayer({
       >
         {embeddedSubs.map((sub, index) => (
           <track
-            key={`${activeSource?.id ?? "source"}-${sub.id || "sub"}-${index}`}
+            key={`${activeSource?.id ?? "source"}-${sub.id || "sub"}-${index}-${timelineOffset}`}
+            onLoad={(event) => {
+              if (timelineOffset === 0) return;
+              const track = event.currentTarget.track;
+              for (const cue of Array.from(track.cues ?? [])) {
+                if (cue.endTime <= timelineOffset) track.removeCue(cue);
+                else {
+                  cue.startTime = Math.max(0, cue.startTime - timelineOffset);
+                  cue.endTime -= timelineOffset;
+                }
+              }
+            }}
             kind="subtitles"
             label={sub.label || `Subtitle ${index + 1}`}
             srcLang={sub.language || "und"}
