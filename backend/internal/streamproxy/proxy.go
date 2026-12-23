@@ -21,13 +21,19 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
 const (
-	defaultUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-	maxManifestBytes = 8 << 20 // 8 MiB cap for rewritten playlists.
-	proxyPath        = "/api/playback/proxy"
+	defaultUserAgent           = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+	maxManifestBytes           = 8 << 20 // 8 MiB cap for rewritten playlists.
+	manifestCacheMaxEntryBytes = 1 << 20 // Do not pin oversized playlists in memory.
+	manifestCacheMaxBytes      = 8 << 20
+	manifestCacheMaxEntries    = 256
+	masterManifestTTL          = 60 * time.Second
+	vodManifestTTL             = 30 * time.Second
+	proxyPath                  = "/api/playback/proxy"
 )
 
 var hopByHopHeaders = map[string]bool{
@@ -46,12 +52,30 @@ type ticket struct {
 	Headers map[string]string `json:"h,omitempty"`
 }
 
+type manifestCacheEntry struct {
+	body      []byte
+	expiresAt time.Time
+	maxAge    int
+}
+
+type manifestFlight struct {
+	done chan struct{}
+}
+
 // Proxy is an http.Handler that relays a signed upstream media URL and applies
 // the headers captured in its token to every manifest and segment request.
+// Completed master and VOD playlists are briefly cached and concurrent
+// identical manifest requests are coalesced; live/EVENT playlists always pass
+// through uncached.
 type Proxy struct {
 	baseURL string
 	secret  []byte
 	client  *http.Client
+
+	cacheMu         sync.Mutex
+	manifestCache   map[string]manifestCacheEntry
+	manifestBytes   int64
+	manifestFlights map[string]*manifestFlight
 }
 
 // New creates a Proxy whose public URLs are rooted at baseURL.
@@ -61,8 +85,10 @@ func New(baseURL string) *Proxy {
 		panic("streamproxy: unable to generate signing secret: " + err.Error())
 	}
 	return &Proxy{
-		baseURL: strings.TrimRight(baseURL, "/"),
-		secret:  secret,
+		baseURL:         strings.TrimRight(baseURL, "/"),
+		secret:          secret,
+		manifestCache:   make(map[string]manifestCacheEntry),
+		manifestFlights: make(map[string]*manifestFlight),
 		client: &http.Client{
 			Transport: &http.Transport{
 				Proxy:                 http.ProxyFromEnvironment,
@@ -105,15 +131,153 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	t, ok := p.open(r.URL.Query().Get("t"))
+	token := r.URL.Query().Get("t")
+	t, ok := p.open(token)
 	if !ok {
 		http.Error(w, "invalid or expired stream token", http.StatusBadRequest)
 		return
 	}
-	p.forward(w, r, t)
+
+	key := manifestCacheKey(token)
+	if entry, hit := p.getCachedManifest(key); hit {
+		serveCachedManifest(w, r, entry)
+		return
+	}
+
+	flight, leader := p.startManifestFlight(key)
+	if !leader {
+		select {
+		case <-flight.done:
+		case <-r.Context().Done():
+			return
+		}
+		if entry, hit := p.getCachedManifest(key); hit {
+			serveCachedManifest(w, r, entry)
+			return
+		}
+		// The leader did not cache a manifest (live/EVENT playlist or an
+		// error); fetch this request independently.
+		p.forward(w, r, t, key, false)
+		return
+	}
+	defer p.finishManifestFlight(key, flight)
+	p.forward(w, r, t, key, true)
 }
 
-func (p *Proxy) forward(w http.ResponseWriter, r *http.Request, t ticket) {
+func manifestCacheKey(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return string(sum[:])
+}
+
+func (p *Proxy) getCachedManifest(key string) (manifestCacheEntry, bool) {
+	p.cacheMu.Lock()
+	defer p.cacheMu.Unlock()
+	entry, ok := p.manifestCache[key]
+	if !ok {
+		return manifestCacheEntry{}, false
+	}
+	if !time.Now().Before(entry.expiresAt) {
+		p.manifestBytes -= int64(len(entry.body))
+		delete(p.manifestCache, key)
+		return manifestCacheEntry{}, false
+	}
+	return entry, true
+}
+
+func (p *Proxy) storeCachedManifest(key string, body []byte, ttl time.Duration) {
+	if key == "" || len(body) == 0 || len(body) > manifestCacheMaxEntryBytes {
+		return
+	}
+	now := time.Now()
+	p.cacheMu.Lock()
+	defer p.cacheMu.Unlock()
+	if p.manifestCache == nil {
+		p.manifestCache = make(map[string]manifestCacheEntry)
+	}
+	if old, ok := p.manifestCache[key]; ok {
+		p.manifestBytes -= int64(len(old.body))
+		delete(p.manifestCache, key)
+	}
+	for existingKey, entry := range p.manifestCache {
+		if !now.Before(entry.expiresAt) {
+			p.manifestBytes -= int64(len(entry.body))
+			delete(p.manifestCache, existingKey)
+		}
+	}
+	for len(p.manifestCache) >= manifestCacheMaxEntries || p.manifestBytes+int64(len(body)) > manifestCacheMaxBytes {
+		oldestKey := ""
+		var oldest time.Time
+		for existingKey, entry := range p.manifestCache {
+			if oldestKey == "" || entry.expiresAt.Before(oldest) {
+				oldestKey, oldest = existingKey, entry.expiresAt
+			}
+		}
+		if oldestKey == "" {
+			break
+		}
+		p.manifestBytes -= int64(len(p.manifestCache[oldestKey].body))
+		delete(p.manifestCache, oldestKey)
+	}
+	stored := append([]byte(nil), body...)
+	p.manifestCache[key] = manifestCacheEntry{body: stored, expiresAt: now.Add(ttl), maxAge: int(ttl / time.Second)}
+	p.manifestBytes += int64(len(stored))
+}
+
+func (p *Proxy) startManifestFlight(key string) (*manifestFlight, bool) {
+	p.cacheMu.Lock()
+	defer p.cacheMu.Unlock()
+	if p.manifestFlights == nil {
+		p.manifestFlights = make(map[string]*manifestFlight)
+	}
+	if existing, ok := p.manifestFlights[key]; ok {
+		return existing, false
+	}
+	flight := &manifestFlight{done: make(chan struct{})}
+	p.manifestFlights[key] = flight
+	return flight, true
+}
+
+func (p *Proxy) finishManifestFlight(key string, flight *manifestFlight) {
+	p.cacheMu.Lock()
+	if p.manifestFlights[key] == flight {
+		delete(p.manifestFlights, key)
+	}
+	p.cacheMu.Unlock()
+	close(flight.done)
+}
+
+func serveCachedManifest(w http.ResponseWriter, r *http.Request, entry manifestCacheEntry) {
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	w.Header().Set("Access-Control-Expose-Headers", "Content-Length, Content-Range, Accept-Ranges")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
+	w.Header().Set("Cache-Control", "private, max-age="+strconv.Itoa(entry.maxAge))
+	w.Header().Set("X-Stream-Proxy-Cache", "HIT")
+	w.Header().Set("Content-Length", strconv.Itoa(len(entry.body)))
+	w.WriteHeader(http.StatusOK)
+	if r.Method != http.MethodHead {
+		_, _ = w.Write(entry.body)
+	}
+}
+
+// manifestCacheTTL reports whether a valid HLS playlist is immutable enough to
+// cache. Master playlists and completed VOD media playlists are stable; live,
+// EVENT and LL-HLS part playlists change continuously and stay uncached.
+func manifestCacheTTL(body []byte) (time.Duration, bool) {
+	text := string(body)
+	if strings.Contains(text, "#EXT-X-PART:") || strings.Contains(text, "#EXT-X-PRELOAD-HINT:") {
+		return 0, false
+	}
+	if strings.Contains(text, "#EXT-X-STREAM-INF:") {
+		return masterManifestTTL, true
+	}
+	if strings.Contains(text, "#EXT-X-ENDLIST") {
+		return vodManifestTTL, true
+	}
+	return 0, false
+}
+
+func (p *Proxy) forward(w http.ResponseWriter, r *http.Request, t ticket, cacheKey string, allowStore bool) {
 	upReq, err := http.NewRequestWithContext(r.Context(), r.Method, t.URL, nil)
 	if err != nil {
 		http.Error(w, "invalid upstream request", http.StatusBadRequest)
@@ -152,7 +316,7 @@ func (p *Proxy) forward(w http.ResponseWriter, r *http.Request, t ticket) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 
 	if isManifestURL(t.URL, resp.Header.Get("Content-Type")) {
-		p.serveManifest(w, r, t, resp)
+		p.serveManifest(w, r, t, resp, cacheKey, allowStore)
 		return
 	}
 	if looksLikePNG(t.URL, resp.Header.Get("Content-Type")) {
@@ -210,7 +374,7 @@ func (p *Proxy) serveMaybeDisguisedTS(w http.ResponseWriter, r *http.Request, re
 	}
 }
 
-func (p *Proxy) serveManifest(w http.ResponseWriter, r *http.Request, t ticket, resp *http.Response) {
+func (p *Proxy) serveManifest(w http.ResponseWriter, r *http.Request, t ticket, resp *http.Response, cacheKey string, allowStore bool) {
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxManifestBytes+1))
 	if err != nil {
 		http.Error(w, "unable to read stream manifest", http.StatusBadGateway)
@@ -249,8 +413,16 @@ func (p *Proxy) serveManifest(w http.ResponseWriter, r *http.Request, t ticket, 
 		return p.Wrap(abs, t.Headers)
 	})
 
+	cacheControl := "no-store"
+	if ttl, cacheable := manifestCacheTTL(body); cacheable {
+		cacheControl = "private, max-age=" + strconv.Itoa(int(ttl/time.Second))
+		if allowStore {
+			p.storeCachedManifest(cacheKey, rewritten, ttl)
+		}
+	}
 	w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
-	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Cache-Control", cacheControl)
+	w.Header().Set("X-Stream-Proxy-Cache", "MISS")
 	w.WriteHeader(http.StatusOK)
 	if r.Method != http.MethodHead {
 		_, _ = w.Write(rewritten)
