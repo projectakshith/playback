@@ -5,6 +5,8 @@ import Link from "next/link";
 import {
   ArrowLeft,
   Captions,
+  Camera,
+  Activity,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -47,6 +49,8 @@ import {
   type TorrentSession,
 } from "./local-torrent";
 import styles from "./custom-player.module.css";
+import { pictureFilter, picturePresets, saveVideoFrame, useAmbientLight, useVolumeBoost, type PicturePreset } from "./player-tools";
+import { PlayerStats } from "./player-stats";
 
 interface CustomPlayerProps {
   title: MediaTitle;
@@ -60,7 +64,7 @@ interface CustomPlayerProps {
   onBack?: () => void;
 }
 
-type SettingsPage = "root" | "quality" | "speed" | "sleep" | "audio" | "source" | "network" | "captions" | "torrent";
+type SettingsPage = "root" | "quality" | "speed" | "sleep" | "audio" | "source" | "network" | "captions" | "torrent" | "picture" | "stats";
 
 const speeds = [0.5, 0.75, 1, 1.25, 1.5, 2];
 const sleepOptions = [
@@ -78,6 +82,8 @@ const shortcuts = [
   { key: "M", action: "Mute / unmute" },
   { key: "F", action: "Fullscreen" },
   { key: "C", action: "Toggle captions" },
+  { key: "Z", action: "Zoom to fill" },
+  { key: "S", action: "Save video frame" },
   { key: "Esc", action: "Close panel" },
 ];
 
@@ -241,6 +247,14 @@ export function CustomPlayer({
   const [muted, setMuted] = useState(false);
   const [playbackRate, setPlaybackRate] = useState(1);
   const [brightness, setBrightness] = useState(100);
+  const [picturePreset, setPicturePreset] = useState<PicturePreset>("standard");
+  const [ambientLight, setAmbientLight] = useState(false);
+  const [zoomToFill, setZoomToFill] = useState(false);
+  const [loop, setLoop] = useState(false);
+  const [customSpeed, setCustomSpeed] = useState(1);
+  const [customSleep, setCustomSleep] = useState(45);
+  const { boosted, toggle: toggleBoost } = useVolumeBoost(videoRef);
+  useAmbientLight(videoRef, containerRef, ambientLight, activeSource?.id);
   const [sleepChoice, setSleepChoice] = useState(0); // 0 = off, >0 = mins, -1 = end of title
   const [fullscreen, setFullscreen] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
@@ -315,6 +329,11 @@ export function CustomPlayer({
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(null), 5000);
   }, []);
+
+  const captureFrame = useCallback(async () => {
+    try { await saveVideoFrame(videoRef.current, title.title); showToast("Screenshot saved"); }
+    catch { showToast("This video frame could not be captured."); }
+  }, [videoRef, title.title, showToast]);
 
   const handleSourceFailed = useCallback((reason: string) => {
     const current = sources[sourceIndex];
@@ -757,6 +776,7 @@ export function CustomPlayer({
 
   const applySleepTimer = (minutes: number) => {
     setSleepChoice(minutes);
+    if (minutes === -1) setLoop(false);
     if (sleepTimer.current) {
       window.clearTimeout(sleepTimer.current);
       sleepTimer.current = null;
@@ -804,7 +824,7 @@ export function CustomPlayer({
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
-      if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
+      if (event.metaKey || event.ctrlKey || event.altKey || (target && (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.isContentEditable))) return;
 
       switch (event.key.toLowerCase()) {
         case " ":
@@ -831,6 +851,12 @@ export function CustomPlayer({
         case "c":
           toggleCaptions();
           break;
+        case "z":
+          setZoomToFill((value) => !value);
+          break;
+        case "s":
+          void captureFrame();
+          break;
         case "escape":
           setSettingsOpen(false);
           setSettingsPage("root");
@@ -842,7 +868,7 @@ export function CustomPlayer({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [togglePlay, seekBy, toggleMute, toggleFullscreen, toggleCaptions]);
+  }, [togglePlay, seekBy, toggleMute, toggleFullscreen, toggleCaptions, captureFrame]);
 
   useEffect(() => {
     const artwork = title.images?.backdrop || title.artwork || title.poster || "";
@@ -913,7 +939,7 @@ export function CustomPlayer({
   return (
     <div
       ref={containerRef}
-      className={`${styles.player} ${!controlsVisible && playing ? styles.hideCursor : ""}`}
+      className={`${styles.player} ${ambientLight ? styles.ambientPlayer : ""} ${!controlsVisible && playing ? styles.hideCursor : ""}`}
       onMouseMove={wakeControls}
       onDragOver={(e) => { e.preventDefault(); setDragActive(true); }}
       onDragLeave={() => setDragActive(false)}
@@ -922,8 +948,8 @@ export function CustomPlayer({
       {/* Only the video layer adjusts brightness so subtitles and UI stay crisp. */}
       <video
         ref={videoRef}
-        className={styles.video}
-        style={{ filter: brightness === 100 ? undefined : `brightness(${brightness}%)` }}
+        className={`${styles.video} ${ambientLight ? styles.ambientVideo : ""}`}
+        style={{ filter: pictureFilter(picturePreset, brightness), objectFit: zoomToFill ? "cover" : "contain" }}
         playsInline
         crossOrigin="anonymous"
         preload="auto"
@@ -938,7 +964,11 @@ export function CustomPlayer({
         }}
         onEnded={() => {
           setPlaying(false);
-          if (sleepChoice === -1) setSleepChoice(0);
+          if (sleepChoice === -1) { setSleepChoice(0); return; }
+          if (loop && !isLiveBroadcast) {
+            if (isRemux) void restartRemux(0, true);
+            else if (videoRef.current) { videoRef.current.currentTime = 0; void videoRef.current.play().catch(() => {}); }
+          }
         }}
         onWaiting={() => setBuffering(true)}
         onPlaying={() => setBuffering(false)}
@@ -1250,7 +1280,7 @@ export function CustomPlayer({
                 <button type="button" className={styles.menuRow} onClick={() => setSettingsPage("sleep")}>
                   <span>Sleep timer</span>
                   <span className={styles.menuValue}>
-                    {sleepOptions.find((o) => o.minutes === sleepChoice)?.label ?? "Off"}
+                    {sleepOptions.find((o) => o.minutes === sleepChoice)?.label ?? `${sleepChoice}m`}
                     <ChevronRight size={14} aria-hidden />
                   </span>
                 </button>
@@ -1284,26 +1314,21 @@ export function CustomPlayer({
                   <span>Data saver</span>
                   <span className={styles.menuValue}>{profile.label} · ≤{profile.maxHeight}p<ChevronRight size={14} aria-hidden /></span>
                 </button>
+                <button type="button" className={styles.menuRow} onClick={() => setSettingsPage("picture")}>
+                  <span>Picture & effects</span><span className={styles.menuValue}>{picturePresets.find((p) => p.id === picturePreset)?.label}<ChevronRight size={14} aria-hidden /></span>
+                </button>
+                {!isLiveBroadcast && <button type="button" className={styles.menuRow} aria-pressed={loop} onClick={() => { setLoop((value) => !value); if (sleepChoice === -1) applySleepTimer(0); }}><span>Loop playback</span><span className={styles.menuValue}>{loop ? "On" : "Off"}</span></button>}
+                <button type="button" className={styles.menuRow} aria-pressed={boosted} onClick={() => void toggleBoost().catch((err: Error) => showToast(err.message))}><span>Volume boost</span><span className={styles.menuValue}>{boosted ? "200%" : "Off"}</span></button>
                 <button type="button" className={styles.menuRow} onClick={() => setSettingsPage("captions")}>
                   <span>Subtitles</span>
                   <span className={styles.menuValue}>{selectedSubtitleLabel}<ChevronRight size={14} aria-hidden /></span>
                 </button>
               </div>
 
-              <div className={styles.sliderRow}>
-                <div className={styles.sliderHead}>
-                  <span>Exposure</span>
-                  <em>{brightness}%</em>
-                </div>
-                <input
-                  type="range"
-                  min={60}
-                  max={160}
-                  step={5}
-                  value={brightness}
-                  aria-label="Exposure"
-                  onChange={(e) => setBrightness(Number(e.target.value))}
-                />
+              <div className={styles.toolActions}>
+                <button type="button" onClick={() => void captureFrame()}><Camera size={17} />Screenshot</button>
+                <button type="button" onClick={() => setSettingsPage("stats")}><Activity size={17} />Stats</button>
+                <button type="button" onClick={() => { setSettingsOpen(false); setShortcutsOpen(true); }}><Keyboard size={17} />Shortcuts</button>
               </div>
             </>
           ) : (
@@ -1312,7 +1337,7 @@ export function CustomPlayer({
                 <button type="button" className={styles.subBack} onClick={() => setSettingsPage("root")}>
                   <ChevronLeft size={16} aria-hidden />
                   <span>
-                    {settingsPage === "quality" ? "Quality"
+                    {settingsPage === "picture" ? "Picture" : settingsPage === "stats" ? "Playback stats" : settingsPage === "quality" ? "Quality"
                       : settingsPage === "speed" ? "Speed"
                         : settingsPage === "sleep" ? "Sleep timer"
                           : settingsPage === "audio" ? "Audio"
@@ -1328,6 +1353,13 @@ export function CustomPlayer({
               </div>
 
               <div className={styles.menuList}>
+                {settingsPage === "picture" && <>
+                  {picturePresets.map((preset) => <button key={preset.id} type="button" className={styles.optionRow} onClick={() => setPicturePreset(preset.id)}><span>{preset.label}</span>{picturePreset === preset.id && <Check size={15} />}</button>)}
+                  <div className={styles.sliderRow}><div className={styles.sliderHead}><span>Exposure</span><em>{brightness}%</em></div><input type="range" min={60} max={160} step={5} value={brightness} aria-label="Exposure" onChange={(e) => setBrightness(Number(e.target.value))} /></div>
+                  <button type="button" className={styles.menuRow} aria-pressed={ambientLight} onClick={() => setAmbientLight((value) => !value)}><span>Ambient glow</span><span className={styles.menuValue}>{ambientLight ? "On" : "Off"}</span></button>
+                  <button type="button" className={styles.menuRow} aria-pressed={zoomToFill} onClick={() => setZoomToFill((value) => !value)}><span>Zoom to fill</span><span className={styles.menuValue}>{zoomToFill ? "On" : "Off"}</span></button>
+                </>}
+                {settingsPage === "stats" && <PlayerStats videoRef={videoRef} bitrate={currentBitrateKbps} source={activeSource?.label} />}
                 {settingsPage === "quality" && qualities.map((q) => (
                   <button
                     key={q.index}
@@ -1352,7 +1384,9 @@ export function CustomPlayer({
                   </button>
                 ))}
 
-                {settingsPage === "sleep" && sleepOptions.map((opt) => (
+                {settingsPage === "speed" && <form className={styles.customOption} onSubmit={(e) => { e.preventDefault(); if (customSpeed >= 0.25 && customSpeed <= 3) { changeSpeed(customSpeed); setSettingsPage("root"); } }}><label>Custom <input aria-label="Custom speed" type="number" min={0.25} max={3} step={0.05} value={customSpeed} onChange={(e) => setCustomSpeed(Number(e.target.value))} /></label><button type="submit">Apply</button></form>}
+
+                {settingsPage === "sleep" && sleepOptions.filter((option) => !isLiveBroadcast || option.minutes !== -1).map((opt) => (
                   <button
                     key={opt.label}
                     type="button"
@@ -1363,6 +1397,8 @@ export function CustomPlayer({
                     {sleepChoice === opt.minutes && <Check size={15} aria-hidden />}
                   </button>
                 ))}
+
+                {settingsPage === "sleep" && <form className={styles.customOption} onSubmit={(e) => { e.preventDefault(); if (customSleep >= 1 && customSleep <= 720) { applySleepTimer(customSleep); setSettingsPage("root"); } }}><label>Minutes <input aria-label="Custom sleep minutes" type="number" min={1} max={720} value={customSleep} onChange={(e) => setCustomSleep(Number(e.target.value))} /></label><button type="submit">Set</button></form>}
 
                 {settingsPage === "audio" && audioTracks.map((track) => (
                   <button

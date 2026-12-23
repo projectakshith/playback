@@ -1265,3 +1265,22 @@
   0%, 100% { opacity: 1; }
   50% { opacity: .4; }
 }
+
+/* Optional picture glow uses one low-resolution sample of the playing frame. */
+.ambientPlayer {
+  --ambient-color: 60 50 70;
+  background: radial-gradient(ellipse at center, rgb(var(--ambient-color) / 0.55), #050507 88%);
+}
+.ambientVideo { width: calc(100% - 28px); height: calc(100% - 28px); margin: 14px; background: transparent; }
+.toolActions { display: flex; gap: 6px; padding-top: 10px; border-top: 1px solid #ffffff12; }
+.toolActions button { display: grid; place-items: center; gap: 5px; flex: 1; min-width: 0; padding: 8px 4px; border: 0; background: #ffffff0b; color: var(--foreground); border-radius: 10px; font-size: 10px; }
+.toolActions button:hover { background: #ffffff1c; }
+.menuRow[aria-pressed="true"] .menuValue { color: var(--accent); }
+.customOption { display: flex; align-items: center; gap: 10px; padding: 10px; border-top: 1px solid #ffffff10; }
+.customOption label { display: flex; align-items: center; gap: 8px; flex: 1; color: #d4d4d8; font-size: 12px; }
+.customOption input { width: 62px; padding: 6px; color: #f5f3ef; background: #ffffff0d; border: 1px solid #ffffff18; border-radius: 7px; font: inherit; }
+.customOption button { padding: 7px 12px; border: 0; border-radius: 8px; color: #fff; background: #ffffff15; font-size: 12px; }
+.statsList { margin: 0; padding: 0; }
+.statsList div { display: flex; justify-content: space-between; gap: 10px; padding: 8px 4px; font-size: 12px; border-bottom: 1px solid #ffffff0a; }
+.statsList dt { color: #9da0a7; }
+.statsList dd { margin: 0; text-align: right; color: #f5f3ef; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
