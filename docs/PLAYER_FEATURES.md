@@ -17,6 +17,10 @@ The web and macOS players share the Go playback-plan contract and maintain their
 | Screenshot | PNG at native video resolution when the media permits frame extraction | PNG from the active engine; chooses a save location |
 | Stats | Dimensions, media bitrate, buffered seconds, frame drops, source and speed | Engine, dimensions, media/transfer bitrate, buffer, drops, FPS/decoder where reported |
 | Shortcuts | Dedicated shortcut panel, including `Z` fill and `S` screenshot | Dedicated shortcut panel, including `Z`, `S`, seek, volume, subtitles |
+| Source health | Recent startup/failure and buffering history; ranked source selection | Recent starts/failures and watchdog stalls; ranked source selection |
+| HDR output | Browser-managed Auto or SDR limit where supported | Auto or libmpv BT.2390 SDR tone mapping |
+| Auto next | Cancelable eight-second countdown to a confirmed next episode | Matching countdown and next-season handling |
+| Seek previews | Cached playback frames and on-demand progressive MP4 previews | AVFoundation frame generation and local FFmpeg thumbnails |
 
 ## Implementation history
 
@@ -31,3 +35,11 @@ The web and macOS players share the Go playback-plan contract and maintain their
 - `apps/web/src/features/player/player-tools.ts` owns image capture, the opt-in audio gain graph, picture filters, and low-frequency ambient sampling. `player-stats.tsx` samples diagnostics only while the panel is visible. `custom-player.tsx` integrates the controls with existing source and remux lifecycle.
 - Web screenshot and video colour extraction depend on the browser's media frame access. Restricted frames gracefully leave capture unavailable or use the theme's ambient tint. Picture presets adjust colour and contrast, not AI upscaling.
 - Verified `npm run typecheck` and `npm run lint -- --quiet` from `apps/web`. The native player is built and tested in the separate `playback-macos` repo, whose `docs/PLAYER_FEATURES.md` records the native platform details. Long-duration network playback, browser-specific media capture, and live frame pacing are still open verification items.
+
+## Source health, HDR, auto-next and seek previews
+
+- `source-health.ts` records observed startup latency, failed playback and stalls longer than two seconds. The local history is capped at 64 provider/transport entries and expires after seven days. Source ordering uses recent observations with a neutral starting score for unfamiliar sources. Demo and dynamically created torrent sessions are excluded. No separate availability requests are issued by the health feature.
+- `next-episode.ts` uses the season catalog and release dates, including the first available episode of the following season. `NextEpisodePrompt` gives eight seconds to cancel or advance immediately. Loop and end-of-title sleep take priority. The automatic-next preference persists across episodes. Anime titles without a confirmed episode catalog cannot auto-advance.
+- `seek-preview.ts` samples frames every four seconds during ordinary playback, with a 72-frame cache. A stationary hover can request a progressive MP4 frame after 280 ms, with one secondary media element and a five-second timeout. Unvisited HLS ranges and browser-restricted frames retain the time label. The preview toggle persists.
+- HDR output uses the standard CSS `dynamic-range-limit: standard` option when supported by the browser. Auto delegates video output to the browser. Safari/WebKit and other compatible browser implementations manage the SDR rendering; actual HDR presentation is display- and browser-dependent.
+- TypeScript and ESLint validation pass. Real-world HDR output, full-range HLS previews and end-to-end episode handoff with a live catalog remain verification items.

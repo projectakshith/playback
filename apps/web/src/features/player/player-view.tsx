@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import type { NextEpisode } from "./next-episode";
 import type { MediaTitle } from "@/features/catalog/types";
 import { CustomPlayer } from "./custom-player";
 import {
@@ -17,9 +19,12 @@ interface PlayerViewProps {
   season?: number;
   episode?: number;
   runtimeMinutes?: number;
+  nextEpisode?: NextEpisode | null;
 }
 
-export function PlayerView({ title, season = 1, episode = 1, runtimeMinutes = 0 }: PlayerViewProps) {
+export function PlayerView({ title, season = 1, episode = 1, runtimeMinutes = 0, nextEpisode }: PlayerViewProps) {
+  const router = useRouter();
+  const playNext = useCallback(() => { if (nextEpisode) router.push(`/watch/${encodeURIComponent(title.id)}?season=${nextEpisode.season}&episode=${nextEpisode.episode}`); }, [router, title.id, nextEpisode]);
   const requestKey = buildPlaybackKey(title.id, season, episode);
   const isSeries = title.kind === "series" || title.id.startsWith("tv-");
 
@@ -93,6 +98,8 @@ export function PlayerView({ title, season = 1, episode = 1, runtimeMinutes = 0 
       providerProgress={providers}
       resolveElapsed={elapsed}
       expectedRuntimeMinutes={runtimeMinutes}
+      nextEpisode={nextEpisode ?? undefined}
+      onPlayNext={playNext}
     />
   );
 }

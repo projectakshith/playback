@@ -51,6 +51,11 @@ import {
 import styles from "./custom-player.module.css";
 import { pictureFilter, picturePresets, saveVideoFrame, useAmbientLight, useVolumeBoost, type PicturePreset } from "./player-tools";
 import { PlayerStats } from "./player-stats";
+import { usePlayerToggle } from "./player-toggle";
+import { rankSources, recordSourceOutcome, sourceHealthLabel } from "./source-health";
+import { useSeekPreview } from "./seek-preview";
+import { NextEpisodePrompt } from "./next-episode-prompt";
+import type { NextEpisode } from "./next-episode";
 import { normalizeCueText, useSubtitleStyle } from "./subtitle-style";
 import { SubtitleOverlay } from "./subtitle-overlay";
 import { SubtitleCustomizer } from "./subtitle-customizer";
@@ -65,6 +70,8 @@ interface CustomPlayerProps {
   expectedRuntimeMinutes?: number;
   backHref?: string;
   onBack?: () => void;
+  nextEpisode?: NextEpisode;
+  onPlayNext?: () => void;
 }
 
 type SettingsPage = "root" | "quality" | "speed" | "sleep" | "audio" | "source" | "network" | "captions" | "torrent" | "picture" | "stats";
@@ -163,6 +170,8 @@ export function CustomPlayer({
   expectedRuntimeMinutes = 0,
   backHref,
   onBack,
+  nextEpisode,
+  onPlayNext,
 }: CustomPlayerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -183,7 +192,7 @@ export function CustomPlayer({
 
   const { mode: networkMode, setMode: setNetworkMode, profile } = useNetworkMode();
 
-  const planSources = useMemo(() => plan?.sources ?? [], [plan]);
+  const planSources = useMemo(() => rankSources(plan?.sources ?? []), [plan]);
   const sharedPlanSubtitles = useMemo(() => {
     const out: SubtitleTrack[] = [];
     const seen = new Set<string>();
@@ -268,6 +277,18 @@ export function CustomPlayer({
   const [activeCueLines, setActiveCueLines] = useState<string[]>([]);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [hoverTime, setHoverTime] = useState<{ x: number; time: number } | null>(null);
+  const [autoNext, toggleAutoNext] = usePlayerToggle("auto-next", true);
+  const [nextPrompt, setNextPrompt] = useState(false);
+  const advanceEpisode = useCallback(() => {
+    setNextPrompt(false);
+    onPlayNext?.();
+  }, [onPlayNext]);
+  const [seekPreviews, toggleSeekPreviews] = usePlayerToggle("seek-previews", true);
+  const [sdrToneMap, toggleSdrToneMap] = usePlayerToggle("sdr-tone-map", false);
+  const toneMapSupported = typeof CSS !== "undefined" && CSS.supports("dynamic-range-limit", "standard");
+  const seekThumbnail = useSeekPreview(videoRef, activeSource, hoverTime?.time ?? null, timelineOffset, seekPreviews);
+  const sourceAttempt = useRef({ id: "", start: 0, started: false, waitingSince: 0 });
+  useEffect(() => { sourceAttempt.current = { id: activeSource?.id ?? "", start: performance.now(), started: false, waitingSince: 0 }; }, [activeSource?.id]);
   const [dragActive, setDragActive] = useState(false);
   const [customSub, setCustomSub] = useState<SubtitleTrack | null>(null);
   const [selectedSubtitleId, setSelectedSubtitleId] = useState("auto");
@@ -345,6 +366,8 @@ export function CustomPlayer({
     const current = sources[sourceIndex];
     if (!current) return;
     failedIdsRef.current.add(current.id);
+    recordSourceOutcome(current, "failure");
+    if (reason.toLowerCase().includes("stall")) recordSourceOutcome(current, "stall");
     setResumeAt((videoRef.current?.currentTime ?? 0) + timelineOffset);
     setResumePlaying(true);
 
@@ -998,7 +1021,7 @@ export function CustomPlayer({
       {/* Only the video layer adjusts brightness so subtitles and UI stay crisp. */}
       <video
         ref={videoRef}
-        className={`${styles.video} ${ambientLight ? styles.ambientVideo : ""}`}
+        className={`${styles.video} ${ambientLight ? styles.ambientVideo : ""} ${sdrToneMap ? styles.toneMapSDR : ""}`}
         style={{ filter: pictureFilter(picturePreset, brightness), objectFit: zoomToFill ? "cover" : "contain" }}
         playsInline
         crossOrigin="anonymous"
@@ -1006,7 +1029,7 @@ export function CustomPlayer({
         poster={title.images?.heroOriginal || title.images?.hero || title.artwork || title.poster || undefined}
         onClick={() => { setSettingsOpen(false); setShortcutsOpen(false); togglePlay(); }}
         onDoubleClick={() => void toggleFullscreen()}
-        onPlay={() => { setPlaying(true); setMuted(videoRef.current?.muted ?? false); wakeControls(); }}
+        onPlay={() => { setNextPrompt(false); setPlaying(true); setMuted(videoRef.current?.muted ?? false); wakeControls(); }}
         onPause={() => { setPlaying(false); setBuffering(false); setControlsVisible(true); }}
         onVolumeChange={(e) => {
           setMuted(e.currentTarget.muted);
@@ -1018,16 +1041,24 @@ export function CustomPlayer({
           if (loop && !isLiveBroadcast) {
             if (isRemux) void restartRemux(0, true);
             else if (videoRef.current) { videoRef.current.currentTime = 0; void videoRef.current.play().catch(() => {}); }
-          }
+          } else if (autoNext && nextEpisode && onPlayNext && !isLiveBroadcast) setNextPrompt(true);
         }}
-        onWaiting={() => setBuffering(true)}
-        onPlaying={() => setBuffering(false)}
+        onWaiting={() => { setBuffering(true); if (sourceAttempt.current.started && !sourceAttempt.current.waitingSince && !videoRef.current?.seeking) sourceAttempt.current.waitingSince = performance.now(); }}
+        onPlaying={() => {
+          setBuffering(false);
+          const attempt = sourceAttempt.current;
+          if (!activeSource || attempt.id !== activeSource.id) return;
+          if (!attempt.started) { attempt.started = true; recordSourceOutcome(activeSource, "start", performance.now() - attempt.start); }
+          else if (attempt.waitingSince && performance.now() - attempt.waitingSince > 2000) recordSourceOutcome(activeSource, "stall");
+          attempt.waitingSince = 0;
+        }}
         onCanPlay={() => setBuffering(false)}
         onProgress={(e) => {
           const v = e.currentTarget;
           if (v.buffered.length > 0) setBuffered(v.buffered.end(v.buffered.length - 1));
         }}
         onSeeked={() => {
+          sourceAttempt.current.waitingSince = 0;
           pendingSeekRef.current = null;
         }}
         onTimeUpdate={(e) => {
@@ -1440,6 +1471,11 @@ export function CustomPlayer({
 
               <div className={styles.sheetDivider} />
 
+              <div className={styles.menuList}>
+                {nextEpisode && <button type="button" className={styles.menuRow} aria-pressed={autoNext} onClick={() => { toggleAutoNext(); setNextPrompt(false); }}><span>Auto next episode</span><span className={styles.menuValue}>{autoNext ? "On" : "Off"}</span></button>}
+                {!isLiveBroadcast && <button type="button" className={styles.menuRow} aria-pressed={seekPreviews} onClick={toggleSeekPreviews}><span>Seek previews</span><span className={styles.menuValue}>{seekPreviews ? "On" : "Off"}</span></button>}
+                <button type="button" className={styles.menuRow} disabled={!toneMapSupported} aria-pressed={sdrToneMap} onClick={toggleSdrToneMap}><span>HDR output</span><span className={styles.menuValue}>{toneMapSupported ? (sdrToneMap ? "SDR limit" : "Auto") : "Browser managed"}</span></button>
+              </div>
               <div className={styles.toolActions}>
                 <button type="button" onClick={() => void captureFrame()}><Camera size={13} /><span>Capture</span></button>
                 <button type="button" onClick={() => setSettingsPage("stats")}><Activity size={13} /><span>Stats</span></button>
@@ -1535,7 +1571,7 @@ export function CustomPlayer({
                     onClick={() => { selectSource(idx); setSettingsPage("root"); }}
                   >
                     <span>
-                      {src.label}{src.quality ? ` · ${src.quality}` : ""}
+                      {src.label}{src.quality ? ` · ${src.quality}` : ""}<small className={styles.sourceHealth}>{sourceHealthLabel(src)}</small>
                       {src.subtitles && src.subtitles.length > 0 ? <span className={styles.optionMeta}> · CC {src.subtitles.length}</span> : null}
                     </span>
                     {idx === sourceIndex && <Check size={15} aria-hidden />}
@@ -1751,6 +1787,7 @@ export function CustomPlayer({
         </div>
       )}
 
+      {nextPrompt && nextEpisode && onPlayNext && <NextEpisodePrompt next={nextEpisode} onPlay={advanceEpisode} onCancel={() => setNextPrompt(false)} />}
       {/* Bottom timeline + grouped frosted docks */}
       <div className={`${styles.chrome} ${styles.bottomBar} ${controlsVisible || !playing ? styles.visible : ""}`}>
         {isLiveBroadcast ? (
@@ -1780,6 +1817,7 @@ export function CustomPlayer({
               onPointerDown={(e) => {
                 if (e.button !== 0 && e.pointerType === "mouse") return;
                 if (displayDuration <= 0) return;
+                setNextPrompt(false);
                 scrubbingRef.current = true;
                 e.currentTarget.setPointerCapture(e.pointerId);
                 const rect = e.currentTarget.getBoundingClientRect();
@@ -1818,7 +1856,8 @@ export function CustomPlayer({
               }}
             >
               {hoverTime && displayDuration > 0 && (
-                <span className={styles.hoverPill} style={{ left: hoverTime.x }}>
+                <span className={`${styles.hoverPill} ${seekThumbnail ? styles.hoverPreview : ""}`} style={{ left: seekThumbnail ? `clamp(86px, ${hoverTime.x}px, calc(100% - 86px))` : hoverTime.x }}>
+                  {seekThumbnail && <img src={seekThumbnail} alt="" width={160} />}
                   {formatTime(hoverTime.time)}
                 </span>
               )}
