@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"strconv"
@@ -25,21 +24,10 @@ func parsePlaybackRequest(r *http.Request) playback.ResolveRequest {
 	return req
 }
 
-// enrichPlaybackRequest adds the IMDb id used by external subtitle sources.
-// TMDB caches external ids for 24h, so this is a cheap lookup after the first
-// request for a title.
-func (s *Server) enrichPlaybackRequest(ctx context.Context, req playback.ResolveRequest) playback.ResolveRequest {
-	if req.IMDbID != "" || (req.Kind != "movie" && req.Kind != "tv") {
-		return req
-	}
-	if imdb, err := s.tmdb.ExternalIMDB(ctx, req.Kind, req.ID); err == nil && strings.HasPrefix(imdb, "tt") {
-		req.IMDbID = imdb
-	}
-	return req
-}
-
+// The playback service resolves the IMDb id concurrently with provider
+// lookups when external subtitles are needed; see SetIMDbResolver.
 func (s *Server) handlePlaybackPlan(w http.ResponseWriter, r *http.Request) {
-	req := s.enrichPlaybackRequest(r.Context(), parsePlaybackRequest(r))
+	req := parsePlaybackRequest(r)
 	plan := s.playback.Plan(r.Context(), req)
 	s.wrapPlanSources(&plan)
 
@@ -62,7 +50,7 @@ type playbackProgressLine struct {
 // followed by a final {"type":"done","plan":...} line. The player uses this to
 // show exactly which providers are being tried in real time.
 func (s *Server) handlePlaybackEvents(w http.ResponseWriter, r *http.Request) {
-	req := s.enrichPlaybackRequest(r.Context(), parsePlaybackRequest(r))
+	req := parsePlaybackRequest(r)
 	flusher, canFlush := w.(http.Flusher)
 
 	w.Header().Set("Content-Type", "application/x-ndjson")

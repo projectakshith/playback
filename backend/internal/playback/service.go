@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"sync"
 	"time"
 
@@ -12,8 +13,13 @@ import (
 )
 
 const (
-	defaultResolverTimeout = 15 * time.Second
-	defaultPlanTTL         = 5 * time.Minute
+	defaultResolverTimeout  = 15 * time.Second
+	defaultPlanTTL          = 5 * time.Minute
+	defaultSoftDeadline     = 4 * time.Second
+	defaultSoftMinProviders = 2
+	defaultSubtitleTimeout  = 6 * time.Second
+	defaultSubtitleGrace    = 2500 * time.Millisecond
+	defaultIMDbTimeout      = 2 * time.Second
 )
 
 // SourceResolver is a pluggable provider adapter that returns normalized
@@ -34,15 +40,32 @@ type SubtitleResolver interface {
 	ExternalSubtitles(ctx context.Context, kind, imdbID string, season, episode int) []model.SubtitleTrack
 }
 
-// Service aggregates pluggable resolvers into a normalized PlaybackPlan,
-// falling back to public demo streams when no provider returns a source.
+// IMDbResolver looks up the IMDb id for a TMDB movie/TV title. When configured,
+// the lookup runs concurrently with provider resolution so external subtitles
+// do not delay the provider fan-out.
+type IMDbResolver interface {
+	ExternalIMDB(ctx context.Context, kind string, id int) (string, error)
+}
+
+// Service aggregates pluggable resolvers into a normalized PlaybackPlan.
 type Service struct {
 	resolvers []SourceResolver
 	subtitles SubtitleResolver
+	imdb      IMDbResolver
 	timeout   time.Duration
 	ttl       time.Duration
 	now       func() time.Time
 	health    *healthTracker
+
+	// Resolution budgets. Once softDeadline has elapsed and at least
+	// softMinProviders returned sources, the plan completes immediately
+	// instead of waiting for the slowest provider. External subtitles get at
+	// most subtitleGrace after providers finish (and subtitleTimeout overall).
+	softDeadline     time.Duration
+	softMinProviders int
+	subtitleTimeout  time.Duration
+	subtitleGrace    time.Duration
+	imdbTimeout      time.Duration
 
 	mu    sync.Mutex
 	cache map[string]cachedPlan
@@ -52,17 +75,28 @@ type Service struct {
 // priority order (the first resolver's sources come first in the plan).
 func NewService(resolvers ...SourceResolver) *Service {
 	s := &Service{
-		resolvers: resolvers,
-		timeout:   defaultResolverTimeout,
-		ttl:       defaultPlanTTL,
-		now:       time.Now,
-		health:    newHealthTracker(),
-		cache:     make(map[string]cachedPlan),
+		resolvers:        resolvers,
+		timeout:          defaultResolverTimeout,
+		ttl:              defaultPlanTTL,
+		now:              time.Now,
+		health:           newHealthTracker(),
+		softDeadline:     defaultSoftDeadline,
+		softMinProviders: defaultSoftMinProviders,
+		subtitleTimeout:  defaultSubtitleTimeout,
+		subtitleGrace:    defaultSubtitleGrace,
+		imdbTimeout:      defaultIMDbTimeout,
+		cache:            make(map[string]cachedPlan),
 	}
 	for i, resolver := range resolvers {
 		s.health.register(resolver.Name(), i)
 	}
 	return s
+}
+
+// SetIMDbResolver attaches an optional TMDB external-ID lookup used for
+// external subtitle discovery.
+func (s *Service) SetIMDbResolver(resolver IMDbResolver) {
+	s.imdb = resolver
 }
 
 // SetSubtitleResolver attaches an optional external subtitle source. It is
@@ -139,6 +173,12 @@ func (s *Service) PlanWithProgress(ctx context.Context, req ResolveRequest, onEv
 type resolveResult struct {
 	sources  []model.StreamSource
 	segments []model.SkipSegment
+	ok       bool
+}
+
+type providerOutcome struct {
+	index  int
+	result resolveResult
 }
 
 func (s *Service) resolveAll(ctx context.Context, req ResolveRequest, emit func(ProviderEvent)) ([]model.StreamSource, []model.SkipSegment) {
@@ -146,34 +186,85 @@ func (s *Service) resolveAll(ctx context.Context, req ResolveRequest, emit func(
 		return nil, nil
 	}
 
-	now := s.now()
-	results := make([]resolveResult, len(s.resolvers))
-	var wg sync.WaitGroup
-	var subtitleWG sync.WaitGroup
-	var externalSubs []model.SubtitleTrack
-	if s.subtitles != nil && req.IMDbID != "" && (req.Kind == "movie" || req.Kind == "tv") {
-		subtitleWG.Add(1)
-		go func() {
-			defer subtitleWG.Done()
-			defer func() {
-				if recovered := recover(); recovered != nil {
-					slog.Warn("subtitle resolver panicked", "title", req.TitleID, "panic", recovered)
-				}
-			}()
-			subCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
-			defer cancel()
-			externalSubs = s.subtitles.ExternalSubtitles(subCtx, req.Kind, req.IMDbID, req.Season, req.Episode)
-		}()
+	softDeadline := s.softDeadline
+	if softDeadline <= 0 {
+		softDeadline = defaultSoftDeadline
 	}
+	softMin := s.softMinProviders
+	if softMin <= 0 {
+		softMin = defaultSoftMinProviders
+	}
+	subTimeout := s.subtitleTimeout
+	if subTimeout <= 0 {
+		subTimeout = defaultSubtitleTimeout
+	}
+	subGrace := s.subtitleGrace
+	if subGrace <= 0 {
+		subGrace = defaultSubtitleGrace
+	}
+	imdbTimeout := s.imdbTimeout
+	if imdbTimeout <= 0 {
+		imdbTimeout = defaultIMDbTimeout
+	}
+
+	now := s.now()
 	var emitMu sync.Mutex
+	eventsStopped := false
 	notify := func(event ProviderEvent) {
 		if emit == nil {
 			return
 		}
 		emitMu.Lock()
 		defer emitMu.Unlock()
+		if eventsStopped {
+			return
+		}
 		emit(event)
 	}
+	stopEvents := func() {
+		emitMu.Lock()
+		eventsStopped = true
+		emitMu.Unlock()
+	}
+
+	// External subtitle discovery runs alongside providers. When the caller
+	// did not supply an IMDb id, resolve it here instead of blocking provider
+	// fan-out on the TMDB external-id lookup.
+	subsCh := make(chan []model.SubtitleTrack, 1)
+	subCtx, cancelSubs := context.WithCancel(ctx)
+	defer cancelSubs()
+	wantSubs := s.subtitles != nil && (req.Kind == "movie" || req.Kind == "tv") && (req.IMDbID != "" || s.imdb != nil)
+	if wantSubs {
+		go func() {
+			defer func() {
+				if recovered := recover(); recovered != nil {
+					slog.Warn("subtitle resolver panicked", "title", req.TitleID, "panic", recovered)
+					subsCh <- nil
+				}
+			}()
+			imdbID := req.IMDbID
+			if imdbID == "" && s.imdb != nil {
+				lookupCtx, cancelLookup := context.WithTimeout(subCtx, imdbTimeout)
+				id, err := s.imdb.ExternalIMDB(lookupCtx, req.Kind, req.ID)
+				cancelLookup()
+				if err == nil && strings.HasPrefix(id, "tt") {
+					imdbID = id
+				}
+			}
+			if imdbID == "" {
+				subsCh <- nil
+				return
+			}
+			fetchCtx, cancelFetch := context.WithTimeout(subCtx, subTimeout)
+			defer cancelFetch()
+			subsCh <- s.subtitles.ExternalSubtitles(fetchCtx, req.Kind, imdbID, req.Season, req.Episode)
+		}()
+	}
+
+	batchCtx, cancelBatch := context.WithCancel(ctx)
+	defer cancelBatch()
+	doneCh := make(chan providerOutcome, len(s.resolvers))
+	launched := 0
 
 	for i, resolver := range s.resolvers {
 		if checker, ok := resolver.(interface{ Enabled() bool }); ok && !checker.Enabled() {
@@ -195,57 +286,112 @@ func (s *Service) resolveAll(ctx context.Context, req ResolveRequest, emit func(
 			continue
 		}
 		notify(ProviderEvent{Provider: resolver.Name(), Status: "querying"})
-		wg.Add(1)
+		launched++
 		go func(index int, adapter SourceResolver) {
-			defer wg.Done()
 			started := time.Now()
+			outcome := providerOutcome{index: index}
 			defer func() {
 				if recovered := recover(); recovered != nil {
 					slog.Error("playback resolver panicked", "provider", adapter.Name(), "title", req.TitleID, "panic", recovered)
-					s.health.record(adapter.Name(), errPanic, false, time.Since(started), s.now())
-					notify(ProviderEvent{
-						Provider:  adapter.Name(),
-						Status:    "error",
-						LatencyMs: time.Since(started).Milliseconds(),
-						Error:     "resolver panicked",
-					})
+					if batchCtx.Err() == nil {
+						s.health.record(adapter.Name(), errPanic, false, time.Since(started), s.now())
+						notify(ProviderEvent{
+							Provider:  adapter.Name(),
+							Status:    "error",
+							LatencyMs: time.Since(started).Milliseconds(),
+							Error:     "resolver panicked",
+						})
+					}
 				}
+				doneCh <- outcome
 			}()
 
-			adapterCtx, cancel := context.WithTimeout(ctx, s.timeout)
+			adapterCtx, cancel := context.WithTimeout(batchCtx, s.timeout)
 			defer cancel()
 
 			sources, segments, err := adapter.Resolve(adapterCtx, req)
 			latency := time.Since(started)
-			s.health.record(adapter.Name(), err, len(sources) > 0, latency, s.now())
+			canceledByPlan := batchCtx.Err() != nil
+			if !canceledByPlan {
+				s.health.record(adapter.Name(), err, len(sources) > 0, latency, s.now())
+			}
 
 			event := ProviderEvent{Provider: adapter.Name(), LatencyMs: latency.Milliseconds()}
 			switch {
 			case err == nil:
 				event.Status = "ok"
 				event.Sources = len(sources)
-				results[index] = resolveResult{sources: sources, segments: segments}
+				outcome.result = resolveResult{sources: sources, segments: segments, ok: true}
 			case errors.Is(err, ErrNoSources):
 				event.Status = "empty"
 				slog.Debug("playback provider has no sources", "provider", adapter.Name(), "title", req.TitleID, "reason", err)
 			default:
-				event.Status = "error"
-				event.Error = err.Error()
-				slog.Warn("playback resolver failed", "provider", adapter.Name(), "title", req.TitleID, "error", err)
+				if canceledByPlan {
+					// The plan already completed without this slow provider;
+					// do not report an error or open its circuit breaker.
+					event = ProviderEvent{}
+				} else {
+					event.Status = "error"
+					event.Error = err.Error()
+					slog.Warn("playback resolver failed", "provider", adapter.Name(), "title", req.TitleID, "error", err)
+				}
 			}
-			notify(event)
+			if event.Status != "" {
+				notify(event)
+			}
 		}(i, resolver)
 	}
-	wg.Wait()
-	subtitleWG.Wait()
+
+	completed := make([]resolveResult, len(s.resolvers))
+	completedOK := make([]bool, len(s.resolvers))
+	pending := launched
+	successfulProviders := 0
+	softExpired := false
+	if launched > 0 {
+		softTimer := time.NewTimer(softDeadline)
+		defer softTimer.Stop()
+		softC := softTimer.C
+		for pending > 0 {
+			select {
+			case outcome := <-doneCh:
+				pending--
+				if outcome.result.ok {
+					completed[outcome.index] = outcome.result
+					completedOK[outcome.index] = true
+					if len(outcome.result.sources) > 0 {
+						successfulProviders++
+					}
+				}
+				if softExpired && successfulProviders >= softMin {
+					pending = 0
+				}
+			case <-softC:
+				softExpired = true
+				softC = nil
+				if successfulProviders >= softMin {
+					pending = 0
+				}
+			case <-ctx.Done():
+				pending = 0
+			}
+		}
+	}
+	stopEvents()
+	cancelBatch()
 
 	merged := make([]model.StreamSource, 0)
 	segments := make([]model.SkipSegment, 0)
 	seenURLs := make(map[string]bool)
+	ordered := make([]resolveResult, 0, launched)
 
-	// Results are indexed by resolver priority, so merging in order preserves
-	// provider ranking.
-	for _, result := range results {
+	// Results are merged in resolver priority order regardless of completion
+	// order so provider ranking is preserved.
+	for i := range completed {
+		if !completedOK[i] {
+			continue
+		}
+		result := completed[i]
+		ordered = append(ordered, result)
 		for _, source := range result.sources {
 			if source.URL == "" || seenURLs[source.URL] {
 				continue
@@ -257,7 +403,24 @@ func (s *Service) resolveAll(ctx context.Context, req ResolveRequest, emit func(
 	}
 
 	if len(merged) == 0 {
+		cancelSubs()
 		return merged, segments
+	}
+
+	// Give external subtitles a short grace window after providers finish so
+	// a slow subtitle site never holds up playback startup. Later lookups are
+	// served from the subtitle service's own cache.
+	var externalSubs []model.SubtitleTrack
+	if wantSubs {
+		graceTimer := time.NewTimer(subGrace)
+		select {
+		case externalSubs = <-subsCh:
+		case <-graceTimer.C:
+			cancelSubs()
+		case <-ctx.Done():
+			cancelSubs()
+		}
+		graceTimer.Stop()
 	}
 
 	// Share every provider's subtitle tracks and the external subtitle lookup
@@ -288,7 +451,7 @@ func (s *Service) resolveAll(ctx context.Context, req ResolveRequest, emit func(
 		sub.ID = id
 		allSubs = append(allSubs, sub)
 	}
-	for _, result := range results {
+	for _, result := range ordered {
 		for _, source := range result.sources {
 			for _, sub := range source.Subtitles {
 				addShared(sub, source.Headers)

@@ -71,6 +71,7 @@ func NewServer(cfg config.Config) *Server {
 	)
 	subtitleService := subtitles.New(cfg.PublicBaseURL)
 	playbackService.SetSubtitleResolver(subtitleService)
+	playbackService.SetIMDbResolver(tmdbClient)
 
 	return &Server{
 		cfg:         cfg,
