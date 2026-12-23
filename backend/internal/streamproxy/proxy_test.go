@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -208,6 +209,53 @@ func TestProxyCoalescesConcurrentManifestRequests(t *testing.T) {
 		case <-time.After(2 * time.Second):
 			t.Fatal("proxy request did not finish")
 		}
+	}
+	if got := hits.Load(); got != 1 {
+		t.Fatalf("upstream fetched %d times, want 1", got)
+	}
+}
+
+func TestProxyCachesLargeVodPlaylist(t *testing.T) {
+	var hits atomic.Int32
+	var body strings.Builder
+	body.WriteString("#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-PLAYLIST-TYPE:VOD\n")
+	for i := 0; i < 4000; i++ {
+		// Long query strings mirror signed CDN segment URLs (~500 bytes each),
+		// so the rewritten playlist exceeds a megabyte.
+		body.WriteString("#EXTINF:6.006,\nhttps://cdn.example.invalid/video/segment-")
+		body.WriteString(strconv.Itoa(i))
+		body.WriteString("?token=")
+		body.WriteString(strings.Repeat("a", 480))
+		body.WriteString("\n")
+	}
+	body.WriteString("#EXT-X-ENDLIST\n")
+	playlist := body.String()
+	if len(playlist) < 1<<20 {
+		t.Fatalf("test playlist too small: %d bytes", len(playlist))
+	}
+
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
+		_, _ = io.WriteString(w, playlist)
+	}))
+	defer upstream.Close()
+
+	p := New("http://backend.local")
+	vod := p.Wrap(upstream.URL+"/movie.m3u8", nil)
+	first := proxyRequest(t, p, vod)
+	second := proxyRequest(t, p, vod)
+	if first.Code != http.StatusOK || second.Code != http.StatusOK {
+		t.Fatalf("unexpected statuses %d/%d", first.Code, second.Code)
+	}
+	if got := first.Header().Get("X-Stream-Proxy-Cache"); got != "MISS" {
+		t.Fatalf("first cache header = %q, want MISS", got)
+	}
+	if got := second.Header().Get("X-Stream-Proxy-Cache"); got != "HIT" {
+		t.Fatalf("second cache header = %q, want HIT (playlist %d bytes)", got, len(playlist))
+	}
+	if second.Body.Len() != first.Body.Len() {
+		t.Fatalf("cached body length %d, want %d", second.Body.Len(), first.Body.Len())
 	}
 	if got := hits.Load(); got != 1 {
 		t.Fatalf("upstream fetched %d times, want 1", got)

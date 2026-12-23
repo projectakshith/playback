@@ -27,9 +27,9 @@ import (
 
 const (
 	defaultUserAgent           = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-	maxManifestBytes           = 8 << 20 // 8 MiB cap for rewritten playlists.
-	manifestCacheMaxEntryBytes = 1 << 20 // Do not pin oversized playlists in memory.
-	manifestCacheMaxBytes      = 8 << 20
+	maxManifestBytes           = 8 << 20  // 8 MiB cap for rewritten playlists.
+	manifestCacheMaxEntryBytes = 4 << 20  // Full-length VOD playlists can be ~2 MiB after URL rewriting.
+	manifestCacheMaxBytes      = 32 << 20 // Bounded total so long-running proxies cannot grow without limit.
 	manifestCacheMaxEntries    = 256
 	masterManifestTTL          = 60 * time.Second
 	vodManifestTTL             = 30 * time.Second
