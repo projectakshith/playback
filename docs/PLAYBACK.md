@@ -326,16 +326,26 @@ player.
 
 - `<track kind="subtitles">` elements are rendered for the active source's
   embedded tracks plus an optional local file; track order is
-  `[...embedded, custom]`.
+  `[...embedded, custom]`. The video element sets `crossOrigin="anonymous"`
+  (both subtitle proxies send `Access-Control-Allow-Origin`) so track fetches
+  from the API origin always load.
 - Captions menu (Settings → Subtitles) lists Off, every embedded track
   (`label · LANGUAGE`), local upload option; drag-drop `.vtt`/`.srt` still
   converts SRT to VTT client-side.
 - Caption dock button toggles captions; when turning on it prefers the last
   used track, then an English track (`/english/i` label or `en` language),
   otherwise the first. Source picker shows `CC N`.
+- Until the user touches captions, the player defaults to the first English
+  track (provider, OpenSubtitles or anime captions) whenever the source has
+  one; the selection is derived (`auto` state), so it never needs a
+  set-state effect and follows source switches. Explicit Off stays Off.
 - textTracks are kept in sync with the selected option (`showing` for selected,
-  `disabled` for others); switching source with a stale selection falls back
-  to off (derived effective selection, no state effect loops).
+  `disabled` for others); switching source with a stale selection remaps by
+  stored language/label, else falls back to off (derived effective selection).
+- Torrent sources (direct MP4 and ffmpeg remux) inherit the plan's shared
+  provider + OpenSubtitles tracks, so captions work in torrent mode too. For a
+  remux that starts at `timelineOffset`, cue times are shifted by that offset
+  on track load so captions stay in sync with the full-title timeline.
 - Working subtitle sources at probe: Punkflix and PlayAPI. Shared subtitle list
   is attached to every source by the backend (see §3).
 
