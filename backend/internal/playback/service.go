@@ -17,6 +17,7 @@ const (
 	defaultPlanTTL          = 5 * time.Minute
 	defaultSoftDeadline     = 4 * time.Second
 	defaultSoftMinProviders = 2
+	defaultSoftGrace        = 2500 * time.Millisecond
 	defaultSubtitleTimeout  = 6 * time.Second
 	defaultSubtitleGrace    = 2500 * time.Millisecond
 	defaultIMDbTimeout      = 2 * time.Second
@@ -57,12 +58,13 @@ type Service struct {
 	now       func() time.Time
 	health    *healthTracker
 
-	// Resolution budgets. Once softDeadline has elapsed and at least
-	// softMinProviders returned sources, the plan completes immediately
-	// instead of waiting for the slowest provider. External subtitles get at
-	// most subtitleGrace after providers finish (and subtitleTimeout overall).
+	// Resolution budgets. Once at least softMinProviders returned sources, slow
+	// stragglers get at most softGrace more; softDeadline caps the whole wait
+	// from launch. External subtitles get at most subtitleGrace after providers
+	// finish (and subtitleTimeout overall).
 	softDeadline     time.Duration
 	softMinProviders int
+	softGrace        time.Duration
 	subtitleTimeout  time.Duration
 	subtitleGrace    time.Duration
 	imdbTimeout      time.Duration
@@ -82,6 +84,7 @@ func NewService(resolvers ...SourceResolver) *Service {
 		health:           newHealthTracker(),
 		softDeadline:     defaultSoftDeadline,
 		softMinProviders: defaultSoftMinProviders,
+		softGrace:        defaultSoftGrace,
 		subtitleTimeout:  defaultSubtitleTimeout,
 		subtitleGrace:    defaultSubtitleGrace,
 		imdbTimeout:      defaultIMDbTimeout,
@@ -193,6 +196,10 @@ func (s *Service) resolveAll(ctx context.Context, req ResolveRequest, emit func(
 	softMin := s.softMinProviders
 	if softMin <= 0 {
 		softMin = defaultSoftMinProviders
+	}
+	softGrace := s.softGrace
+	if softGrace <= 0 {
+		softGrace = defaultSoftGrace
 	}
 	subTimeout := s.subtitleTimeout
 	if subTimeout <= 0 {
@@ -346,11 +353,24 @@ func (s *Service) resolveAll(ctx context.Context, req ResolveRequest, emit func(
 	completedOK := make([]bool, len(s.resolvers))
 	pending := launched
 	successfulProviders := 0
-	softExpired := false
 	if launched > 0 {
 		softTimer := time.NewTimer(softDeadline)
 		defer softTimer.Stop()
 		softC := softTimer.C
+		var graceTimer *time.Timer
+		var graceC <-chan time.Time
+		defer func() {
+			if graceTimer != nil {
+				graceTimer.Stop()
+			}
+		}()
+		armGrace := func() {
+			if graceC != nil {
+				return
+			}
+			graceTimer = time.NewTimer(softGrace)
+			graceC = graceTimer.C
+		}
 		for pending > 0 {
 			select {
 			case outcome := <-doneCh:
@@ -360,13 +380,16 @@ func (s *Service) resolveAll(ctx context.Context, req ResolveRequest, emit func(
 					completedOK[outcome.index] = true
 					if len(outcome.result.sources) > 0 {
 						successfulProviders++
+						if successfulProviders >= softMin {
+							// Enough providers have answered; give remaining
+							// stragglers a bounded grace window, then finish.
+							armGrace()
+						}
 					}
 				}
-				if softExpired && successfulProviders >= softMin {
-					pending = 0
-				}
+			case <-graceC:
+				pending = 0
 			case <-softC:
-				softExpired = true
 				softC = nil
 				if successfulProviders >= softMin {
 					pending = 0

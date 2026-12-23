@@ -236,3 +236,25 @@ func TestPlanDoesNotWaitLongForSlowSubtitles(t *testing.T) {
 		t.Fatal("slow subtitle fetch was not canceled after grace window")
 	}
 }
+
+func TestPlanDropsStragglersAfterSoftGrace(t *testing.T) {
+	service := NewService(
+		fakeResolver{name: "one", sources: []model.StreamSource{{ID: "one-1", Label: "One", Type: "hls", URL: "https://cdn.one/1.m3u8"}}},
+		fakeResolver{name: "two", sources: []model.StreamSource{{ID: "two-1", Label: "Two", Type: "hls", URL: "https://cdn.two/1.m3u8"}}},
+		slowResolver{name: "slow", delay: 3 * time.Second, source: model.StreamSource{ID: "slow-1", Label: "Slow", Type: "hls", URL: "https://cdn.slow/1.m3u8"}},
+	)
+	// Keep the flat deadline longer than the grace window so the test proves
+	// the grace timer fires first.
+	service.softDeadline = 2 * time.Second
+	service.softMinProviders = 2
+	service.softGrace = 50 * time.Millisecond
+
+	started := time.Now()
+	plan := service.Plan(context.Background(), ResolveRequest{TitleID: "movie-2", Kind: "movie", ID: 2})
+	if elapsed := time.Since(started); elapsed > 800*time.Millisecond {
+		t.Fatalf("plan waited %v after reaching softMinProviders, want grace exit", elapsed)
+	}
+	if len(plan.Sources) != 2 {
+		t.Fatalf("expected 2 sources before straggler, got %+v", plan.Sources)
+	}
+}
