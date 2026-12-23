@@ -23,8 +23,14 @@ export interface NetworkProfile {
   maxHeight: number;
   maxBufferLength: number;
   maxMaxBufferLength: number;
+  /** Forward buffer cap in bytes so long sessions do not grow memory unboundedly. */
+  maxBufferSize: number;
   backBufferLength: number;
   abrEwmaDefaultEstimate: number;
+  /** How eagerly ABR may step up (hls.js default 0.7). */
+  abrBandWidthUpFactor: number;
+  /** Skip the first-fragment bandwidth probe when a high starting rung is preferred. */
+  testBandwidth: boolean;
 }
 
 const STORAGE_KEY = "playback.networkMode";
@@ -85,8 +91,11 @@ export function resolveNetworkProfile(mode: NetworkMode, connection = getConnect
       maxHeight,
       maxBufferLength: 12,
       maxMaxBufferLength: 30,
+      maxBufferSize: verySlow ? 20 * 1024 * 1024 : 30 * 1024 * 1024,
       backBufferLength: 20,
       abrEwmaDefaultEstimate: estimate,
+      abrBandWidthUpFactor: 0.6,
+      testBandwidth: true,
     };
   }
 
@@ -103,8 +112,11 @@ export function resolveNetworkProfile(mode: NetworkMode, connection = getConnect
       maxHeight: 720,
       maxBufferLength: 20,
       maxMaxBufferLength: 45,
+      maxBufferSize: 60 * 1024 * 1024,
       backBufferLength: 45,
       abrEwmaDefaultEstimate: estimate,
+      abrBandWidthUpFactor: 0.75,
+      testBandwidth: true,
     };
   }
 
@@ -120,8 +132,13 @@ export function resolveNetworkProfile(mode: NetworkMode, connection = getConnect
       maxHeight: 2160,
       maxBufferLength: 30,
       maxMaxBufferLength: 90,
+      maxBufferSize: 240 * 1024 * 1024,
       backBufferLength: 120,
       abrEwmaDefaultEstimate: 8_000_000,
+      abrBandWidthUpFactor: 0.9,
+      // Start on a high rung immediately; ABR still steps down if the first
+      // fragments cannot keep up.
+      testBandwidth: false,
     };
   }
 
@@ -136,8 +153,11 @@ export function resolveNetworkProfile(mode: NetworkMode, connection = getConnect
     maxHeight: 1080,
     maxBufferLength: 30,
     maxMaxBufferLength: 60,
+    maxBufferSize: 120 * 1024 * 1024,
     backBufferLength: 90,
     abrEwmaDefaultEstimate: 5_000_000,
+    abrBandWidthUpFactor: 0.8,
+    testBandwidth: true,
   };
 }
 

@@ -45,8 +45,10 @@ function audioTrackLabel(track: { name?: string; lang?: string }, id: number): s
 function applyNetworkProfile(hls: Hls, profile: NetworkProfile) {
   hls.config.maxBufferLength = profile.maxBufferLength;
   hls.config.maxMaxBufferLength = profile.maxMaxBufferLength;
+  hls.config.maxBufferSize = profile.maxBufferSize;
   hls.config.backBufferLength = profile.backBufferLength;
   hls.config.abrEwmaDefaultEstimate = profile.abrEwmaDefaultEstimate;
+  hls.config.abrBandWidthUpFactor = profile.abrBandWidthUpFactor;
   hls.config.capLevelToPlayerSize = true;
 
   // Map the height cap onto hls.js's level index. Prefer the highest level
@@ -198,7 +200,10 @@ export function useHlsPlayer(source: StreamSource | undefined, options: UseHlsPl
         backBufferLength: initialProfile.backBufferLength,
         maxBufferLength: initialProfile.maxBufferLength,
         maxMaxBufferLength: initialProfile.maxMaxBufferLength,
+        maxBufferSize: initialProfile.maxBufferSize,
         abrEwmaDefaultEstimate: initialProfile.abrEwmaDefaultEstimate,
+        abrBandWidthUpFactor: initialProfile.abrBandWidthUpFactor,
+        testBandwidth: initialProfile.testBandwidth,
         startFragPrefetch: !initialProfile.lowBandwidth,
       });
       hlsRef.current = hls;
