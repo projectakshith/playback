@@ -187,23 +187,80 @@ export function SubtitleCustomizer({ style, onChange, onReset }: SubtitleCustomi
         </div>
       </div>
 
-      <div className={styles.row}>
-        <span className={styles.label}>Timing</span>
-        <div className={styles.stepper}>
+      <div className={styles.divider} />
+
+      <div className={styles.syncBlock}>
+        <div className={styles.sliderHead}>
+          <span className={styles.label}>Sync</span>
+          <div className={styles.syncMeta}>
+            <span className={styles.syncState}>
+              {style.delay === 0
+                ? "In sync"
+                : `${Math.abs(style.delay).toFixed(2)}s ${style.delay < 0 ? "earlier" : "later"}`}
+            </span>
+            <div className={styles.stepper}>
+              <button
+                type="button"
+                aria-label="Show subtitles 0.25 seconds earlier"
+                onClick={() => onChange({ delay: Math.max(-10, Number((style.delay - 0.25).toFixed(2))) })}
+              >
+                <Minus size={11} aria-hidden />
+              </button>
+              <button
+                type="button"
+                aria-label="Show subtitles 0.25 seconds later"
+                onClick={() => onChange({ delay: Math.min(10, Number((style.delay + 0.25).toFixed(2))) })}
+              >
+                <Plus size={11} aria-hidden />
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className={styles.syncTrackWrap}>
+          <div className={styles.syncTrackBase} aria-hidden="true">
+            <span
+              className={styles.syncFill}
+              style={{
+                left: style.delay < 0 ? `${50 + (style.delay / 10) * 50}%` : "50%",
+                width: `${(Math.abs(style.delay) / 10) * 50}%`,
+              }}
+            />
+            <span className={styles.syncCenterTick} />
+          </div>
+          <input
+            type="range"
+            min={-10}
+            max={10}
+            step={0.25}
+            value={style.delay}
+            className={styles.syncSlider}
+            aria-label="Subtitle sync delay in seconds"
+            onChange={(e) => onChange({ delay: Number(e.target.value) })}
+          />
+        </div>
+
+        <div className={styles.syncEnds}>
           <button
             type="button"
-            aria-label="Show subtitles 0.25 seconds earlier"
-            onClick={() => onChange({ delay: Number((style.delay - 0.25).toFixed(2)) })}
+            className={style.delay < 0 ? styles.syncEndActive : ""}
+            onClick={() => onChange({ delay: Math.max(-10, Number((style.delay - 0.5).toFixed(2))) })}
           >
-            <Minus size={12} aria-hidden />
+            Heard audio first
           </button>
-          <em>{style.delay === 0 ? "0.00s" : `${style.delay > 0 ? "+" : ""}${style.delay.toFixed(2)}s`}</em>
           <button
             type="button"
-            aria-label="Show subtitles 0.25 seconds later"
-            onClick={() => onChange({ delay: Number((style.delay + 0.25).toFixed(2)) })}
+            className={styles.syncZeroBtn}
+            onClick={() => onChange({ delay: 0 })}
           >
-            <Plus size={12} aria-hidden />
+            0s
+          </button>
+          <button
+            type="button"
+            className={style.delay > 0 ? styles.syncEndActive : ""}
+            onClick={() => onChange({ delay: Math.min(10, Number((style.delay + 0.5).toFixed(2))) })}
+          >
+            Saw text first
           </button>
         </div>
       </div>

@@ -1385,9 +1385,9 @@ export function CustomPlayer({
                 )}
 
                 <button type="button" className={styles.sheetRow} onClick={() => setSettingsPage("network")}>
-                  <span className={styles.sheetLabel}>Data saver</span>
+                  <span className={styles.sheetLabel}>Bandwidth</span>
                   <span className={styles.sheetValue}>
-                    {profile.label === "High quality" ? `High · ${profile.maxHeight}p` : `${profile.label} · ${profile.maxHeight}p`}
+                    {profile.label === "High quality" ? `High · ${profile.maxHeight}p` : profile.label === "Data saver" ? `Saver · ${profile.maxHeight}p` : `${profile.label} · ${profile.maxHeight}p`}
                     <ChevronRight size={13} aria-hidden />
                   </span>
                 </button>
@@ -1457,7 +1457,7 @@ export function CustomPlayer({
                         : settingsPage === "sleep" ? "Sleep timer"
                           : settingsPage === "audio" ? "Audio"
                             : settingsPage === "source" ? "Source"
-                              : settingsPage === "network" ? "Data saver"
+                              : settingsPage === "network" ? "Bandwidth"
                                 : settingsPage === "torrent" ? "Torrent"
                                   : "Subtitles"}
                   </span>

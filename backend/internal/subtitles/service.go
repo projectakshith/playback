@@ -26,11 +26,17 @@ import (
 )
 
 const (
-	userAgent         = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-	maxExternalTracks = 48
-	maxSubtitleBytes  = 8 << 20
-	subsenseMaxBytes  = 4 << 20
-	subsenseUserID    = "playback"
+	userAgent           = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+	maxExternalTracks   = 48
+	maxSubtitleBytes    = 8 << 20
+	subsenseMaxBytes    = 4 << 20
+	subsenseUserID      = "playback"
+	trackCacheTTL       = 30 * time.Minute
+	emptyTrackCacheTTL  = 2 * time.Minute
+	trackCacheMax       = 256
+	vttCacheTTL         = 6 * time.Hour
+	vttCacheMaxEntries  = 512
+	vttCacheMaxBytes    = 32 << 20
 )
 
 var openSubtitlesV3Base = "https://opensubtitles-v3.strem.io/subtitles"
@@ -145,11 +151,40 @@ var languageNames = map[string]string{
 	"geo": "Georgian", "kat": "Georgian", "ka": "Georgian",
 }
 
+type trackCacheEntry struct {
+	tracks    []model.SubtitleTrack
+	expiresAt time.Time
+}
+
+type trackCall struct {
+	done   chan struct{}
+	tracks []model.SubtitleTrack
+}
+
+type vttCacheEntry struct {
+	body      []byte
+	expiresAt time.Time
+}
+
+type vttCall struct {
+	done chan struct{}
+	body []byte
+}
+
 // Service searches external subtitle sources and serves signed WebVTT URLs.
+// External track lists and converted WebVTT bodies are cached in memory with
+// bounded sizes, and concurrent identical lookups are coalesced.
 type Service struct {
 	client  *http.Client
 	baseURL string
 	secret  []byte
+
+	cacheMu    sync.Mutex
+	trackCache map[string]trackCacheEntry
+	trackCalls map[string]*trackCall
+	vttCache   map[string]vttCacheEntry
+	vttBytes   int64
+	vttCalls   map[string]*vttCall
 }
 
 // New builds a subtitle service rooted at baseURL (the backend public URL).
@@ -159,10 +194,32 @@ func New(baseURL string) *Service {
 		panic("subtitles: unable to generate signing secret: " + err.Error())
 	}
 	return &Service{
-		client:  &http.Client{Timeout: 12 * time.Second},
-		baseURL: strings.TrimRight(baseURL, "/"),
-		secret:  secret,
+		client:     &http.Client{Timeout: 12 * time.Second},
+		baseURL:    strings.TrimRight(baseURL, "/"),
+		secret:     secret,
+		trackCache: make(map[string]trackCacheEntry),
+		trackCalls: make(map[string]*trackCall),
+		vttCache:   make(map[string]vttCacheEntry),
+		vttCalls:   make(map[string]*vttCall),
 	}
+}
+
+func cloneTracks(tracks []model.SubtitleTrack) []model.SubtitleTrack {
+	if len(tracks) == 0 {
+		return nil
+	}
+	out := make([]model.SubtitleTrack, len(tracks))
+	for i, track := range tracks {
+		out[i] = track
+		if len(track.Headers) > 0 {
+			headers := make(map[string]string, len(track.Headers))
+			for key, value := range track.Headers {
+				headers[key] = value
+			}
+			out[i].Headers = headers
+		}
+	}
+	return out
 }
 
 type externalSubtitleResponse struct {
@@ -180,14 +237,82 @@ type externalSubtitleResponse struct {
 
 // ExternalSubtitles returns external tracks for a movie or a single TV
 // episode from OpenSubtitles v3 and SubSense (YTS Subs, SubDL, Gestdown,
-// BetaSeries, SubtitleCat). The two sources run in parallel and fail
-// independently; failures return whichever tracks succeeded so playback never
-// depends on external subtitles.
+// BetaSeries, SubtitleCat). Track lists are cached in memory so switching
+// sources/episodes or replaying a title does not re-hit the subtitle sites;
+// concurrent identical lookups share one upstream fan-out.
 func (s *Service) ExternalSubtitles(ctx context.Context, kind, imdbID string, season, episode int) []model.SubtitleTrack {
 	imdbID = strings.TrimSpace(imdbID)
 	if s == nil || !strings.HasPrefix(imdbID, "tt") {
 		return nil
 	}
+	if (kind == "movie" || kind == "tv") && s.trackCache != nil {
+		key := fmt.Sprintf("%s|%s|%d|%d", kind, imdbID, season, episode)
+		now := time.Now()
+		s.cacheMu.Lock()
+		if entry, ok := s.trackCache[key]; ok {
+			if now.Before(entry.expiresAt) {
+				tracks := cloneTracks(entry.tracks)
+				s.cacheMu.Unlock()
+				return tracks
+			}
+			delete(s.trackCache, key)
+		}
+		if call, ok := s.trackCalls[key]; ok {
+			s.cacheMu.Unlock()
+			select {
+			case <-call.done:
+				return cloneTracks(call.tracks)
+			case <-ctx.Done():
+				return nil
+			}
+		}
+		call := &trackCall{done: make(chan struct{})}
+		s.trackCalls[key] = call
+		s.cacheMu.Unlock()
+
+		tracks := s.fetchExternalSubtitles(ctx, kind, imdbID, season, episode)
+		stored := cloneTracks(tracks)
+
+		s.cacheMu.Lock()
+		call.tracks = stored
+		if ctx.Err() == nil {
+			s.pruneTrackCacheLocked(now)
+			ttl := trackCacheTTL
+			if len(stored) == 0 {
+				ttl = emptyTrackCacheTTL
+			}
+			s.trackCache[key] = trackCacheEntry{tracks: cloneTracks(stored), expiresAt: time.Now().Add(ttl)}
+		}
+		delete(s.trackCalls, key)
+		close(call.done)
+		s.cacheMu.Unlock()
+		return tracks
+	}
+	return s.fetchExternalSubtitles(ctx, kind, imdbID, season, episode)
+}
+
+func (s *Service) pruneTrackCacheLocked(now time.Time) {
+	for key, entry := range s.trackCache {
+		if !now.Before(entry.expiresAt) {
+			delete(s.trackCache, key)
+		}
+	}
+	for len(s.trackCache) >= trackCacheMax {
+		oldestKey := ""
+		var oldest time.Time
+		for key, entry := range s.trackCache {
+			if oldestKey == "" || entry.expiresAt.Before(oldest) {
+				oldestKey, oldest = key, entry.expiresAt
+			}
+		}
+		if oldestKey == "" {
+			return
+		}
+		delete(s.trackCache, oldestKey)
+	}
+}
+
+func (s *Service) fetchExternalSubtitles(ctx context.Context, kind, imdbID string, season, episode int) []model.SubtitleTrack {
 	var path string
 	switch kind {
 	case "movie":
@@ -448,39 +573,142 @@ func (s *Service) verifyToken(token string) (string, bool) {
 
 // ServeProxy fetches a signed subtitle URL, converts it to WebVTT if needed,
 // and serves it with permissive cache headers for the browser <track>.
+// Converted bodies are also cached in bounded local memory so switching back
+// to a track is instant and concurrent requests share one upstream fetch.
 func (s *Service) ServeProxy(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
 	upstream, ok := s.verifyToken(r.URL.Query().Get("t"))
 	if !ok {
 		http.Error(w, "invalid subtitle token", http.StatusForbidden)
 		return
 	}
+
+	now := time.Now()
+	s.cacheMu.Lock()
+	if s.vttCache == nil {
+		s.vttCache = make(map[string]vttCacheEntry)
+	}
+	if s.vttCalls == nil {
+		s.vttCalls = make(map[string]*vttCall)
+	}
+	if entry, ok := s.vttCache[upstream]; ok {
+		if now.Before(entry.expiresAt) {
+			body := append([]byte(nil), entry.body...)
+			s.cacheMu.Unlock()
+			serveVTT(w, r, body, "HIT")
+			return
+		}
+		s.vttBytes -= int64(len(entry.body))
+		delete(s.vttCache, upstream)
+	}
+	if call, ok := s.vttCalls[upstream]; ok {
+		s.cacheMu.Unlock()
+		select {
+		case <-call.done:
+			if len(call.body) > 0 {
+				serveVTT(w, r, append([]byte(nil), call.body...), "HIT")
+				return
+			}
+		case <-r.Context().Done():
+			return
+		}
+		// The leader failed; fetch directly without joining the cache flight.
+		body, err := s.fetchVTT(r.Context(), upstream)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		serveVTT(w, r, body, "MISS")
+		return
+	}
+	call := &vttCall{done: make(chan struct{})}
+	s.vttCalls[upstream] = call
+	s.cacheMu.Unlock()
+
 	ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
 	defer cancel()
+	body, err := s.fetchVTT(ctx, upstream)
+	if err == nil && len(body) > 0 && ctx.Err() == nil {
+		s.cacheMu.Lock()
+		s.storeVTTCacheLocked(upstream, body, time.Now())
+		s.cacheMu.Unlock()
+		call.body = append([]byte(nil), body...)
+	}
+	s.cacheMu.Lock()
+	delete(s.vttCalls, upstream)
+	close(call.done)
+	s.cacheMu.Unlock()
+
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	serveVTT(w, r, body, "MISS")
+}
+
+func (s *Service) fetchVTT(ctx context.Context, upstream string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, upstream, nil)
 	if err != nil {
-		http.Error(w, "unable to fetch subtitle", http.StatusBadGateway)
-		return
+		return nil, fmt.Errorf("unable to fetch subtitle")
 	}
 	req.Header.Set("User-Agent", userAgent)
 	req.Header.Set("Accept", "text/vtt,text/plain,*/*")
 	resp, err := s.client.Do(req)
 	if err != nil {
-		http.Error(w, "unable to fetch subtitle", http.StatusBadGateway)
-		return
+		return nil, fmt.Errorf("unable to fetch subtitle")
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		http.Error(w, "subtitle source returned an error", http.StatusBadGateway)
-		return
+		return nil, fmt.Errorf("subtitle source returned an error")
 	}
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxSubtitleBytes+1))
 	if err != nil || len(raw) > maxSubtitleBytes {
-		http.Error(w, "subtitle file is unavailable", http.StatusBadGateway)
+		return nil, fmt.Errorf("subtitle file is unavailable")
+	}
+	return ToVTT(raw), nil
+}
+
+func (s *Service) storeVTTCacheLocked(upstream string, body []byte, now time.Time) {
+	if len(body) == 0 || int64(len(body)) > vttCacheMaxBytes/4 {
 		return
 	}
-	vtt := ToVTT(raw)
+	for key, entry := range s.vttCache {
+		if !now.Before(entry.expiresAt) {
+			s.vttBytes -= int64(len(entry.body))
+			delete(s.vttCache, key)
+		}
+	}
+	for len(s.vttCache) >= vttCacheMaxEntries || s.vttBytes+int64(len(body)) > vttCacheMaxBytes {
+		oldestKey := ""
+		var oldest time.Time
+		for key, entry := range s.vttCache {
+			if oldestKey == "" || entry.expiresAt.Before(oldest) {
+				oldestKey, oldest = key, entry.expiresAt
+			}
+		}
+		if oldestKey == "" {
+			break
+		}
+		s.vttBytes -= int64(len(s.vttCache[oldestKey].body))
+		delete(s.vttCache, oldestKey)
+	}
+	stored := append([]byte(nil), body...)
+	s.vttCache[upstream] = vttCacheEntry{body: stored, expiresAt: now.Add(vttCacheTTL)}
+	s.vttBytes += int64(len(stored))
+}
+
+func serveVTT(w http.ResponseWriter, r *http.Request, body []byte, cacheState string) {
 	w.Header().Set("Content-Type", "text/vtt; charset=utf-8")
 	w.Header().Set("Cache-Control", "public, max-age=86400")
 	w.Header().Set("Access-Control-Allow-Origin", "*")
-	_, _ = w.Write(vtt)
+	w.Header().Set("X-Subtitle-Cache", cacheState)
+	w.Header().Set("Content-Length", fmt.Sprintf("%d", len(body)))
+	w.WriteHeader(http.StatusOK)
+	if r.Method != http.MethodHead {
+		_, _ = w.Write(body)
+	}
 }
