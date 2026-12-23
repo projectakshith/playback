@@ -11,26 +11,18 @@ import {
   ChevronLeft,
   ChevronRight,
   FastForward,
-  Gauge,
-  HardDrive,
   Keyboard,
-  Layers,
   Maximize,
   Minimize,
-  Moon,
   Pause,
   PictureInPicture2,
   Play,
   RefreshCw,
-  Repeat,
   RotateCcw,
   RotateCw,
   Settings,
-  SlidersHorizontal,
-  Volume1,
   Volume2,
   VolumeX,
-  Wifi,
   X,
 } from "lucide-react";
 import { SegmentLoader } from "@/components/ui/segment-loader";
@@ -1321,23 +1313,15 @@ export function CustomPlayer({
               </div>
 
               <div className={styles.bentoGrid}>
-                {qualities.length > 0 && (
-                  <button type="button" className={styles.bentoTile} onClick={() => setSettingsPage("quality")}>
-                    <span className={styles.bentoTop}>
-                      <Layers size={14} aria-hidden />
-                      <span>Quality</span>
-                    </span>
-                    <strong className={styles.bentoVal}>{activeQualityLabel}</strong>
-                  </button>
-                )}
+                <button type="button" className={styles.bentoTile} onClick={() => setSettingsPage("quality")}>
+                  <span className={styles.bentoTop}>Quality</span>
+                  <strong className={styles.bentoVal}>{activeQuality === -1 && currentHeight ? `${currentHeight}p` : activeQualityLabel}</strong>
+                </button>
 
                 {sources.length > 1 && (
                   <button type="button" className={styles.bentoTile} onClick={() => setSettingsPage("source")}>
-                    <span className={styles.bentoTop}>
-                      <SlidersHorizontal size={14} aria-hidden />
-                      <span>Source</span>
-                    </span>
-                    <strong className={styles.bentoVal}>{sourceIndex + 1}/{sources.length}</strong>
+                    <span className={styles.bentoTop}>Source</span>
+                    <strong className={styles.bentoVal}>{sourceIndex + 1} / {sources.length}</strong>
                   </button>
                 )}
 
@@ -1347,26 +1331,20 @@ export function CustomPlayer({
                   onClick={() => { setSubtitleTab("tracks"); setSettingsPage("captions"); }}
                 >
                   <span className={styles.bentoTop}>
-                    <Captions size={14} aria-hidden />
-                    <span>Subtitles</span>
+                    Subtitles
+                    {captionsOn && <span className={styles.bentoDot} aria-hidden />}
                   </span>
-                  <strong className={styles.bentoVal}>{selectedSubtitleLabel}</strong>
+                  <strong className={styles.bentoVal}>{captionsOn ? selectedSubtitleLabel.split("·").pop()?.trim() || selectedSubtitleLabel : "Off"}</strong>
                 </button>
 
                 <button type="button" className={styles.bentoTile} onClick={() => setSettingsPage("speed")}>
-                  <span className={styles.bentoTop}>
-                    <Gauge size={14} aria-hidden />
-                    <span>Speed</span>
-                  </span>
+                  <span className={styles.bentoTop}>Speed</span>
                   <strong className={styles.bentoVal}>{playbackRate === 1 ? "Normal" : `${playbackRate}×`}</strong>
                 </button>
 
                 {!isAnimeTitle && (
                   <button type="button" className={styles.bentoTile} onClick={() => setSettingsPage("torrent")}>
-                    <span className={styles.bentoTop}>
-                      <HardDrive size={14} aria-hidden />
-                      <span>Torrent</span>
-                    </span>
+                    <span className={styles.bentoTop}>Torrent</span>
                     <strong className={styles.bentoVal}>
                       {torrentd
                         ? torrentSearchState === "loading"
@@ -1382,26 +1360,17 @@ export function CustomPlayer({
                 )}
 
                 <button type="button" className={styles.bentoTile} onClick={() => setSettingsPage("network")}>
-                  <span className={styles.bentoTop}>
-                    <Wifi size={14} aria-hidden />
-                    <span>Data saver</span>
-                  </span>
-                  <strong className={styles.bentoVal}>{profile.label} · ≤{profile.maxHeight}p</strong>
+                  <span className={styles.bentoTop}>Data saver</span>
+                  <strong className={styles.bentoVal}>{profile.label === "High quality" ? `High · ${profile.maxHeight}p` : `${profile.label} · ${profile.maxHeight}p`}</strong>
                 </button>
 
                 <button type="button" className={styles.bentoTile} onClick={() => setSettingsPage("picture")}>
-                  <span className={styles.bentoTop}>
-                    <Settings size={14} aria-hidden />
-                    <span>Picture</span>
-                  </span>
+                  <span className={styles.bentoTop}>Picture</span>
                   <strong className={styles.bentoVal}>{picturePresets.find((p) => p.id === picturePreset)?.label ?? "Original"}</strong>
                 </button>
 
                 <button type="button" className={styles.bentoTile} onClick={() => setSettingsPage("sleep")}>
-                  <span className={styles.bentoTop}>
-                    <Moon size={14} aria-hidden />
-                    <span>Sleep</span>
-                  </span>
+                  <span className={styles.bentoTop}>Sleep</span>
                   <strong className={styles.bentoVal}>{sleepOptions.find((o) => o.minutes === sleepChoice)?.label ?? `${sleepChoice}m`}</strong>
                 </button>
               </div>
@@ -1424,7 +1393,6 @@ export function CustomPlayer({
                     aria-pressed={loop}
                     onClick={() => { setLoop((value) => !value); if (sleepChoice === -1) applySleepTimer(0); }}
                   >
-                    <Repeat size={13} aria-hidden />
                     <span>Loop</span>
                     <em>{loop ? "On" : "Off"}</em>
                   </button>
@@ -1435,16 +1403,15 @@ export function CustomPlayer({
                   aria-pressed={boosted}
                   onClick={() => void toggleBoost().catch((err: Error) => showToast(err.message))}
                 >
-                  <Volume1 size={14} aria-hidden />
                   <span>Boost</span>
                   <em>{boosted ? "200%" : "Off"}</em>
                 </button>
               </div>
 
               <div className={styles.toolActions}>
-                <button type="button" onClick={() => void captureFrame()}><Camera size={15} /><span>Screenshot</span></button>
-                <button type="button" onClick={() => setSettingsPage("stats")}><Activity size={15} /><span>Stats</span></button>
-                <button type="button" onClick={() => { setSettingsOpen(false); setShortcutsOpen(true); }}><Keyboard size={15} /><span>Keys</span></button>
+                <button type="button" onClick={() => void captureFrame()}><Camera size={14} /><span>Capture</span></button>
+                <button type="button" onClick={() => setSettingsPage("stats")}><Activity size={14} /><span>Stats</span></button>
+                <button type="button" onClick={() => { setSettingsOpen(false); setShortcutsOpen(true); }}><Keyboard size={14} /><span>Keys</span></button>
               </div>
             </>
           ) : (
