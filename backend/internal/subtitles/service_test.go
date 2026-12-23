@@ -59,6 +59,14 @@ func TestExternalSubtitlesUsesSignedProxyURL(t *testing.T) {
 	openSubtitlesV3Base = upstream.URL + "/subtitles"
 	defer func() { openSubtitlesV3Base = oldBase }()
 
+	subsenseStub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.NotFound(w, r)
+	}))
+	defer subsenseStub.Close()
+	oldSubsense := subsenseBase
+	subsenseBase = subsenseStub.URL
+	defer func() { subsenseBase = oldSubsense }()
+
 	service := New("http://backend.local")
 	// Swap the upstream translation table only for this test by pointing the
 	// downloaded URL at the test server through a custom proxy call. The
@@ -119,5 +127,105 @@ func TestServeProxyVerifiesTokenAndConverts(t *testing.T) {
 	service.ServeProxy(badRec, badReq)
 	if badRec.Code != http.StatusForbidden {
 		t.Fatalf("expected 403 for tampered token, got %d", badRec.Code)
+	}
+}
+
+func TestExternalSubtitlesMergesTrustedSubSenseSources(t *testing.T) {
+	osStub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"subtitles": []map[string]any{}})
+	}))
+	defer osStub.Close()
+
+	var requestedPath string
+	subsenseStub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requestedPath = r.URL.EscapedPath()
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"subtitles": []map[string]any{
+				{"id": "os-1", "url": "https://subs.example/os.srt", "lang": "eng", "source": "opensubtitles", "fileName": "os.srt"},
+				{"id": "ai-1", "url": "https://subs.example/ai.vtt", "lang": "eng", "source": "ai", "fileName": "ai.vtt"},
+				{"id": "y1", "url": "https://subs.example/yts.srt", "lang": "eng", "source": "yts-subs", "fileName": "Dune.2024.en.srt"},
+				{"id": "y2", "url": "https://subs.example/yts2.srt", "lang": "eng", "source": "yts-subs", "fileName": "Dune.2024.en2.srt"},
+				{"id": "sd1", "url": "https://subs.example/subdl-en.srt", "lang": "eng", "source": "subdl", "fileName": "Dune.2024.en.srt"},
+				{"id": "g1", "url": "https://subs.example/gestdown-en.srt", "lang": "eng", "source": "gestdown", "fileName": "Dune.2024.en.srt"},
+				{"id": "sc1", "url": "https://subs.example/subcat-en.srt", "lang": "eng", "source": "subtitlecat", "fileName": "Dune.2024.HI.srt"},
+				{"id": "sd2", "url": "https://subs.example/subdl-es.srt", "lang": "spa", "source": "subdl", "fileName": "Dune.2024.es.srt"},
+				{"id": "bs1", "url": "https://subs.example/beta-fr.srt", "lang": "fre", "source": "betaseries", "fileName": "Dune.2024.fr.srt"},
+				{"id": "bad", "url": "file:///etc/passwd", "lang": "eng", "source": "subdl", "fileName": "bad.srt"},
+			},
+		})
+	}))
+	defer subsenseStub.Close()
+
+	oldOS := openSubtitlesV3Base
+	openSubtitlesV3Base = osStub.URL
+	defer func() { openSubtitlesV3Base = oldOS }()
+	oldSubsense := subsenseBase
+	subsenseBase = subsenseStub.URL
+	defer func() { subsenseBase = oldSubsense }()
+
+	service := New("http://backend.local")
+	tracks := service.ExternalSubtitles(context.Background(), "movie", "tt15239678", 0, 0)
+	if !strings.Contains(requestedPath, "/playback-") || !strings.Contains(requestedPath, "/subtitles/movie/tt15239678.json") {
+		t.Fatalf("unexpected SubSense path %q", requestedPath)
+	}
+	wantLabels := []string{
+		"YTS Subs · English",
+		"SubDL · English",
+		"Gestdown · English",
+		"SubtitleCat · English · HI",
+		"SubDL · Spanish",
+		"BetaSeries · French",
+	}
+	if len(tracks) != len(wantLabels) {
+		t.Fatalf("expected %d tracks, got %d: %+v", len(wantLabels), len(tracks), tracks)
+	}
+	wantLang := []string{"eng", "eng", "eng", "eng", "spa", "fre"}
+	seenIDs := map[string]bool{}
+	for i, track := range tracks {
+		if track.Label != wantLabels[i] {
+			t.Fatalf("track %d: want label %q, got %q", i, wantLabels[i], track.Label)
+		}
+		if track.Language != wantLang[i] {
+			t.Fatalf("track %d: want language %q, got %q", i, wantLang[i], track.Language)
+		}
+		if !strings.HasPrefix(track.ID, "subsense-") {
+			t.Fatalf("track %d: unexpected id %q", i, track.ID)
+		}
+		if seenIDs[track.ID] {
+			t.Fatalf("duplicate track id %q", track.ID)
+		}
+		seenIDs[track.ID] = true
+		if !strings.Contains(track.URL, "/api/subtitles/proxy?t=") {
+			t.Fatalf("track %d: expected signed proxy URL, got %q", i, track.URL)
+		}
+		if strings.Contains(track.URL, "subs.example") {
+			t.Fatalf("track %d: upstream URL leaked: %q", i, track.URL)
+		}
+	}
+}
+
+func TestExternalSubtitlesSurvivesSubSenseFailure(t *testing.T) {
+	osStub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"subtitles": []map[string]any{
+				{"id": "1", "url": "https://subs.example/en.srt", "lang": "eng", "subtitleFileName": "Movie.en.srt"},
+			},
+		})
+	}))
+	defer osStub.Close()
+	subsenseStub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "boom", http.StatusInternalServerError)
+	}))
+	defer subsenseStub.Close()
+	oldOS := openSubtitlesV3Base
+	openSubtitlesV3Base = osStub.URL
+	defer func() { openSubtitlesV3Base = oldOS }()
+	oldSubsense := subsenseBase
+	subsenseBase = subsenseStub.URL
+	defer func() { subsenseBase = oldSubsense }()
+
+	tracks := New("http://backend.local").ExternalSubtitles(context.Background(), "tv", "tt0903747", 1, 2)
+	if len(tracks) != 1 || tracks[0].Label != "OpenSubtitles · English" || tracks[0].ID != "opensub-eng-0" {
+		t.Fatalf("expected OpenSubtitles track when SubSense fails, got %+v", tracks)
 	}
 }

@@ -19,18 +19,55 @@ import (
 	"net/url"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/playback/backend/internal/model"
 )
 
 const (
-	userAgent        = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-	maxSubtitles     = 30
-	maxSubtitleBytes = 8 << 20
+	userAgent         = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+	maxExternalTracks = 48
+	maxSubtitleBytes  = 8 << 20
+	subsenseMaxBytes  = 4 << 20
+	subsenseUserID    = "playback"
 )
 
 var openSubtitlesV3Base = "https://opensubtitles-v3.strem.io/subtitles"
+
+// SubSense is a keyless Stremio subtitle aggregator. It is queried for the
+// major languages and filtered down to trusted subtitle databases below;
+// OpenSubtitles results are skipped because OpenSubtitles v3 is already the
+// primary source.
+var (
+	subsenseBase   = "https://subsense.nepiraw.com"
+	subsenseConfig = `{"languages":["en","es","fr","de","hi"],"maxSubtitles":150}`
+)
+
+type subsenseSource struct {
+	key   string
+	label string
+	rank  int
+}
+
+var subsenseTrustedSources = map[string]subsenseSource{
+	"yts-subs":    {key: "ytssubs", label: "YTS Subs", rank: 1},
+	"subdl":       {key: "subdl", label: "SubDL", rank: 2},
+	"gestdown":    {key: "gestdown", label: "Gestdown", rank: 3},
+	"betaseries":  {key: "betaseries", label: "BetaSeries", rank: 4},
+	"subtitlecat": {key: "subtitlecat", label: "SubtitleCat", rank: 5},
+}
+
+// externalCandidate is an upstream subtitle track before it is signed and
+// wrapped in a local proxy URL.
+type externalCandidate struct {
+	idPrefix    string
+	sourceLabel string
+	lang        string
+	url         string
+	fileName    string
+	sourceRank  int
+}
 
 var preferredLanguages = []string{
 	"eng", "spa", "fre", "ger", "ita", "por", "hin", "jpn", "kor", "chi", "ara", "rus",
@@ -45,7 +82,7 @@ var languageNames = map[string]string{
 	"fre": "French", "fra": "French", "fr": "French",
 	"ger": "German", "deu": "German", "de": "German",
 	"ita": "Italian", "it": "Italian",
-	"por": "Portuguese", "pt": "Portuguese", "pob": "Portuguese (Brazil)",
+	"por": "Portuguese", "pt": "Portuguese", "pob": "Portuguese (Brazil)", "pt-br": "Portuguese (Brazil)",
 	"hin": "Hindi", "hi": "Hindi",
 	"jpn": "Japanese", "ja": "Japanese",
 	"kor": "Korean", "ko": "Korean",
@@ -128,21 +165,24 @@ func New(baseURL string) *Service {
 	}
 }
 
-type openSubtitlesResponse struct {
+type externalSubtitleResponse struct {
 	Subtitles []struct {
 		ID               string `json:"id"`
 		URL              string `json:"url"`
 		Lang             string `json:"lang"`
+		Label            string `json:"label"`
+		Source           string `json:"source"`
+		FileName         string `json:"fileName"`
 		SubtitleFileName string `json:"subtitleFileName"`
 		SubEncoding      string `json:"SubEncoding"`
-		M                string `json:"m"`
-		G                string `json:"g"`
 	} `json:"subtitles"`
 }
 
-// ExternalSubtitles returns OpenSubtitles v3 tracks for a movie or a single
-// TV episode. Failures return nil so playback never depends on this optional
-// enrichment.
+// ExternalSubtitles returns external tracks for a movie or a single TV
+// episode from OpenSubtitles v3 and SubSense (YTS Subs, SubDL, Gestdown,
+// BetaSeries, SubtitleCat). The two sources run in parallel and fail
+// independently; failures return whichever tracks succeeded so playback never
+// depends on external subtitles.
 func (s *Service) ExternalSubtitles(ctx context.Context, kind, imdbID string, season, episode int) []model.SubtitleTrack {
 	imdbID = strings.TrimSpace(imdbID)
 	if s == nil || !strings.HasPrefix(imdbID, "tt") {
@@ -161,8 +201,83 @@ func (s *Service) ExternalSubtitles(ctx context.Context, kind, imdbID string, se
 		return nil
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, 7*time.Second)
-	defer cancel()
+	var (
+		wg             sync.WaitGroup
+		osTracks       []externalCandidate
+		subsenseTracks []externalCandidate
+	)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		fetchCtx, cancel := context.WithTimeout(ctx, 6*time.Second)
+		defer cancel()
+		osTracks = s.fetchOpenSubtitles(fetchCtx, path)
+	}()
+	go func() {
+		defer wg.Done()
+		fetchCtx, cancel := context.WithTimeout(ctx, 6*time.Second)
+		defer cancel()
+		subsenseTracks = s.fetchSubSense(fetchCtx, path)
+	}()
+	wg.Wait()
+
+	candidates := make([]externalCandidate, 0, len(osTracks)+len(subsenseTracks))
+	candidates = append(candidates, osTracks...)
+	candidates = append(candidates, subsenseTracks...)
+	if len(candidates) == 0 {
+		return nil
+	}
+
+	preferredRank := make(map[string]int, len(preferredLanguages))
+	for i, lang := range preferredLanguages {
+		preferredRank[lang] = i
+	}
+	langRank := func(lang string) int {
+		if rank, ok := preferredRank[lang]; ok {
+			return rank
+		}
+		return len(preferredLanguages)
+	}
+	sort.SliceStable(candidates, func(i, j int) bool {
+		ri, rj := langRank(candidates[i].lang), langRank(candidates[j].lang)
+		if ri != rj {
+			return ri < rj
+		}
+		return candidates[i].sourceRank < candidates[j].sourceRank
+	})
+	if len(candidates) > maxExternalTracks {
+		candidates = candidates[:maxExternalTracks]
+	}
+
+	tracks := make([]model.SubtitleTrack, 0, len(candidates))
+	idCounts := make(map[string]int)
+	seenURLs := make(map[string]bool)
+	for _, cand := range candidates {
+		if cand.url == "" || seenURLs[cand.url] {
+			continue
+		}
+		seenURLs[cand.url] = true
+		langKey := sanitizeLangKey(cand.lang)
+		index := idCounts[langKey]
+		idCounts[langKey]++
+		label := cand.sourceLabel + " · " + languageLabel(cand.lang)
+		if isHearingImpaired(cand.fileName) {
+			label += " · HI"
+		}
+		tracks = append(tracks, model.SubtitleTrack{
+			ID:       fmt.Sprintf("%s-%s-%d", cand.idPrefix, langKey, index),
+			Label:    label,
+			Language: cand.lang,
+			URL:      s.proxyURL(cand.url),
+			Format:   "vtt",
+		})
+	}
+	return tracks
+}
+
+// fetchOpenSubtitles keeps the first (most relevant) track per language from
+// the keyless OpenSubtitles v3 Stremio addon.
+func (s *Service) fetchOpenSubtitles(ctx context.Context, path string) []externalCandidate {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, openSubtitlesV3Base+"/"+path+".json", nil)
 	if err != nil {
 		return nil
@@ -177,22 +292,12 @@ func (s *Service) ExternalSubtitles(ctx context.Context, kind, imdbID string, se
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil
 	}
-	var payload openSubtitlesResponse
+	var payload externalSubtitleResponse
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&payload); err != nil {
 		return nil
 	}
-
-	// Keep the first (most relevant) track per language, then order the
-	// languages predictably with English first.
-	type candidate struct {
-		lang string
-		id   string
-		url  string
-		file string
-		rank int
-	}
-	byLang := make(map[string]candidate)
-	order := make([]string, 0)
+	seenLang := make(map[string]bool)
+	out := make([]externalCandidate, 0, len(payload.Subtitles))
 	for _, row := range payload.Subtitles {
 		src := strings.TrimSpace(row.URL)
 		if !strings.HasPrefix(src, "https://") && !strings.HasPrefix(src, "http://") {
@@ -202,53 +307,96 @@ func (s *Service) ExternalSubtitles(ctx context.Context, kind, imdbID string, se
 		if lang == "" {
 			lang = "und"
 		}
-		if _, exists := byLang[lang]; exists {
+		if seenLang[lang] {
 			continue
 		}
-		byLang[lang] = candidate{lang: lang, id: row.ID, url: src, file: row.SubtitleFileName}
-		order = append(order, lang)
-	}
-	if len(byLang) == 0 {
-		return nil
-	}
-	preferredRank := make(map[string]int, len(preferredLanguages))
-	for i, lang := range preferredLanguages {
-		preferredRank[lang] = i
-	}
-	sort.SliceStable(order, func(i, j int) bool {
-		ri, okI := preferredRank[order[i]]
-		rj, okJ := preferredRank[order[j]]
-		switch {
-		case okI && okJ:
-			return ri < rj
-		case okI:
-			return true
-		case okJ:
-			return false
-		default:
-			return order[i] < order[j]
+		seenLang[lang] = true
+		fileName := row.FileName
+		if fileName == "" {
+			fileName = row.SubtitleFileName
 		}
-	})
-	if len(order) > maxSubtitles {
-		order = order[:maxSubtitles]
-	}
-
-	tracks := make([]model.SubtitleTrack, 0, len(order))
-	for i, lang := range order {
-		cand := byLang[lang]
-		label := "OpenSubtitles · " + languageLabel(lang)
-		if isHearingImpaired(cand.file) {
-			label += " · HI"
-		}
-		tracks = append(tracks, model.SubtitleTrack{
-			ID:       fmt.Sprintf("opensub-%s-%d", lang, i),
-			Label:    label,
-			Language: lang,
-			URL:      s.proxyURL(cand.url),
-			Format:   "vtt",
+		out = append(out, externalCandidate{
+			idPrefix:    "opensub",
+			sourceLabel: "OpenSubtitles",
+			lang:        lang,
+			url:         src,
+			fileName:    fileName,
 		})
 	}
-	return tracks
+	return out
+}
+
+// fetchSubSense queries the SubSense aggregator and keeps one track per
+// trusted source and language. OpenSubtitles duplicates and AI-translated
+// tracks are excluded.
+func (s *Service) fetchSubSense(ctx context.Context, path string) []externalCandidate {
+	endpoint := subsenseBase + "/" + subsenseUserID + "-" + url.PathEscape(subsenseConfig) + "/subtitles/" + path + ".json"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return nil
+	}
+	req.Header.Set("User-Agent", userAgent)
+	req.Header.Set("Accept", "application/json")
+	resp, err := s.client.Do(req)
+	if err != nil {
+		return nil
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil
+	}
+	var payload externalSubtitleResponse
+	if err := json.NewDecoder(io.LimitReader(resp.Body, subsenseMaxBytes)).Decode(&payload); err != nil {
+		return nil
+	}
+	seen := make(map[string]bool)
+	out := make([]externalCandidate, 0, 16)
+	for _, row := range payload.Subtitles {
+		src := strings.TrimSpace(row.URL)
+		if !strings.HasPrefix(src, "https://") && !strings.HasPrefix(src, "http://") {
+			continue
+		}
+		sourceKey := strings.ToLower(strings.TrimSpace(row.Source))
+		info, ok := subsenseTrustedSources[sourceKey]
+		if !ok {
+			continue
+		}
+		lang := strings.ToLower(strings.TrimSpace(row.Lang))
+		if lang == "" {
+			continue
+		}
+		dedupeKey := sourceKey + "|" + lang
+		if seen[dedupeKey] {
+			continue
+		}
+		seen[dedupeKey] = true
+		fileName := row.FileName
+		if fileName == "" {
+			fileName = row.Label
+		}
+		out = append(out, externalCandidate{
+			idPrefix:    "subsense-" + info.key,
+			sourceLabel: info.label,
+			lang:        lang,
+			url:         src,
+			fileName:    fileName,
+			sourceRank:  info.rank,
+		})
+	}
+	return out
+}
+
+func sanitizeLangKey(lang string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(lang) {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			b.WriteRune(r)
+		}
+	}
+	if b.Len() == 0 {
+		return "und"
+	}
+	return b.String()
 }
 
 func languageLabel(code string) string {
