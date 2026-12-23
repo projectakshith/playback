@@ -1,0 +1,221 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.preview {
+  display: grid;
+  place-items: center;
+  min-height: 62px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid #ffffff12;
+  background:
+    radial-gradient(ellipse 90% 80% at 50% 85%, #d9263820 0%, transparent 72%),
+    linear-gradient(155deg, #1a2030 0%, #0d1018 100%);
+  text-align: center;
+  overflow: hidden;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: #ffffff07;
+  border: 1px solid #ffffff0d;
+}
+
+.bentoRow {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.head em {
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--foreground);
+}
+
+.label {
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.chip {
+  padding: 5px 9px;
+  border-radius: 7px;
+  border: 1px solid #ffffff12;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color .16s var(--motion-ease), background-color .16s var(--motion-ease), border-color .16s var(--motion-ease);
+}
+
+.chip:hover {
+  color: var(--foreground);
+  background: #ffffff0c;
+}
+
+.chipActive {
+  color: var(--foreground);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.segmented {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 3px;
+}
+
+.seg {
+  padding: 4px 2px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color .16s var(--motion-ease), background-color .16s var(--motion-ease);
+}
+
+.seg:hover {
+  color: var(--foreground);
+}
+
+.segActive {
+  color: var(--foreground);
+  background: #ffffff14;
+  border-color: #ffffff18;
+}
+
+.swatches {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.swatch {
+  width: 19px;
+  height: 19px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1.5px solid #ffffff29;
+  cursor: pointer;
+  transition: transform .16s var(--motion-ease), border-color .16s var(--motion-ease);
+}
+
+.swatch:hover {
+  transform: scale(1.1);
+}
+
+.swatchActive {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px #08090d, 0 0 0 3.5px var(--accent);
+}
+
+.group input[type="range"] {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.footerRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #ffffff07;
+  border: 1px solid #ffffff0d;
+}
+
+.timing {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.timingBtns {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.timingBtns button {
+  padding: 4px 6px;
+  border-radius: 6px;
+  border: 1px solid #ffffff12;
+  background: #ffffff08;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.timingBtns button:hover {
+  background: #ffffff14;
+}
+
+.timingBtns em {
+  min-width: 40px;
+  text-align: center;
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--foreground);
+}
+
+.resetBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color .16s var(--motion-ease), background-color .16s var(--motion-ease);
+}
+
+.resetBtn:hover {
+  color: var(--foreground);
+  background: #ffffff0e;
+}

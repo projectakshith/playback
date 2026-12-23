@@ -11,18 +11,26 @@ import {
   ChevronLeft,
   ChevronRight,
   FastForward,
+  Gauge,
+  HardDrive,
   Keyboard,
+  Layers,
   Maximize,
   Minimize,
+  Moon,
   Pause,
   PictureInPicture2,
   Play,
   RefreshCw,
+  Repeat,
   RotateCcw,
   RotateCw,
   Settings,
+  SlidersHorizontal,
+  Volume1,
   Volume2,
   VolumeX,
+  Wifi,
   X,
 } from "lucide-react";
 import { SegmentLoader } from "@/components/ui/segment-loader";
@@ -51,6 +59,9 @@ import {
 import styles from "./custom-player.module.css";
 import { pictureFilter, picturePresets, saveVideoFrame, useAmbientLight, useVolumeBoost, type PicturePreset } from "./player-tools";
 import { PlayerStats } from "./player-stats";
+import { normalizeCueText, useSubtitleStyle } from "./subtitle-style";
+import { SubtitleOverlay } from "./subtitle-overlay";
+import { SubtitleCustomizer } from "./subtitle-customizer";
 
 interface CustomPlayerProps {
   title: MediaTitle;
@@ -260,6 +271,9 @@ export function CustomPlayer({
   const [controlsVisible, setControlsVisible] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsPage, setSettingsPage] = useState<SettingsPage>("root");
+  const [subtitleTab, setSubtitleTab] = useState<"tracks" | "style">("tracks");
+  const { style: subtitleStyle, update: updateSubtitleStyle, reset: resetSubtitleStyle } = useSubtitleStyle();
+  const [activeCueLines, setActiveCueLines] = useState<string[]>([]);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [hoverTime, setHoverTime] = useState<{ x: number; time: number } | null>(null);
   const [dragActive, setDragActive] = useState(false);
@@ -644,8 +658,8 @@ export function CustomPlayer({
     chooseSubtitle(preferred);
   }, [effectiveSubtitleId, embeddedSubs, customSub, chooseSubtitle]);
 
-  // Track element order is [embedded..., custom]; keep textTracks in sync with
-  // the selected subtitle option.
+  // Keep textTracks hidden so we can render our own custom-styled SubtitleOverlay
+  // with crisp fonts, shadow/backdrop control, timing offset, and smooth lift above controls.
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
@@ -655,11 +669,54 @@ export function CustomPlayer({
     ];
     const targetIndex = order.indexOf(effectiveSubtitleId);
     const tracks = video.textTracks;
+    let activeTrack: TextTrack | null = null;
     for (let i = 0; i < tracks.length; i += 1) {
-      const mode = i === targetIndex ? "showing" : "disabled";
+      const mode = i === targetIndex ? "hidden" : "disabled";
       if (tracks[i].mode !== mode) tracks[i].mode = mode;
+      if (i === targetIndex) activeTrack = tracks[i];
     }
-  }, [effectiveSubtitleId, embeddedSubs, customSub, activeSource?.id, videoRef]);
+
+    const syncCues = () => {
+      if (!activeTrack) {
+        setActiveCueLines([]);
+        return;
+      }
+      const cues = activeTrack.cues;
+      if (!cues || cues.length === 0) {
+        const active = activeTrack.activeCues;
+        const lines: string[] = [];
+        if (active) {
+          for (let i = 0; i < active.length; i += 1) {
+            const text = normalizeCueText((active[i] as VTTCue).text ?? "");
+            if (text) lines.push(text);
+          }
+        }
+        setActiveCueLines(lines);
+        return;
+      }
+      const t = Math.max(0, video.currentTime - subtitleStyle.delay);
+      const lines: string[] = [];
+      for (let i = 0; i < cues.length; i += 1) {
+        const cue = cues[i] as VTTCue;
+        if (t >= cue.startTime && t <= cue.endTime) {
+          const text = normalizeCueText(cue.text ?? "");
+          if (text) lines.push(text);
+        }
+      }
+      setActiveCueLines((prev) => (prev.length === lines.length && prev.every((v, idx) => v === lines[idx]) ? prev : lines));
+    };
+
+    syncCues();
+    if (!activeTrack) return;
+    activeTrack.addEventListener("cuechange", syncCues);
+    video.addEventListener("timeupdate", syncCues);
+    video.addEventListener("seeked", syncCues);
+    return () => {
+      activeTrack?.removeEventListener("cuechange", syncCues);
+      video.removeEventListener("timeupdate", syncCues);
+      video.removeEventListener("seeked", syncCues);
+    };
+  }, [effectiveSubtitleId, embeddedSubs, customSub, activeSource?.id, subtitleStyle.delay, videoRef]);
 
   const activeSkip = useMemo(() => {
     const ms = currentTime * 1000;
@@ -1063,6 +1120,12 @@ export function CustomPlayer({
         )}
       </video>
 
+      <SubtitleOverlay
+        lines={effectiveSubtitleId === "off" ? [] : activeCueLines}
+        style={subtitleStyle}
+        controlsVisible={controlsVisible || !playing}
+      />
+
       <input ref={fileInputRef} type="file" accept=".vtt,.srt" hidden onChange={handleFileInput} />
 
       {dragActive && <div className={styles.dropOverlay}>Drop .vtt or .srt subtitle file</div>}
@@ -1241,10 +1304,10 @@ export function CustomPlayer({
         </button>
       )}
 
-      {/* Compact drill-in Settings sheet */}
+      {/* Structured obsidian Bento Settings sheet */}
       {settingsOpen && (
         <div
-          className={`${styles.settingsPanel} ${settingsPage === "torrent" ? styles.settingsPanelWide : ""}`}
+          className={`${styles.settingsPanel} ${styles.settingsPanelBento} ${settingsPage === "torrent" || (settingsPage === "captions" && subtitleTab === "style") ? styles.settingsPanelWide : ""}`}
           role="dialog"
           aria-label="Playback settings"
         >
@@ -1257,78 +1320,131 @@ export function CustomPlayer({
                 </button>
               </div>
 
-              <div className={styles.menuList}>
+              <div className={styles.bentoGrid}>
                 {qualities.length > 0 && (
-                  <button type="button" className={styles.menuRow} onClick={() => setSettingsPage("quality")}>
-                    <span>Quality</span>
-                    <span className={styles.menuValue}>{activeQualityLabel}<ChevronRight size={14} aria-hidden /></span>
-                  </button>
-                )}
-                <button type="button" className={styles.menuRow} onClick={() => setSettingsPage("speed")}>
-                  <span>Speed</span>
-                  <span className={styles.menuValue}>{playbackRate === 1 ? "Normal" : `${playbackRate}×`}<ChevronRight size={14} aria-hidden /></span>
-                </button>
-                {audioTracks.length > 1 && (
-                  <button type="button" className={styles.menuRow} onClick={() => setSettingsPage("audio")}>
-                    <span>Audio</span>
-                    <span className={styles.menuValue}>
-                      {audioTracks.find((t) => t.id === activeAudio)?.name ?? "Default"}
-                      <ChevronRight size={14} aria-hidden />
+                  <button type="button" className={styles.bentoTile} onClick={() => setSettingsPage("quality")}>
+                    <span className={styles.bentoTop}>
+                      <Layers size={14} aria-hidden />
+                      <span>Quality</span>
                     </span>
+                    <strong className={styles.bentoVal}>{activeQualityLabel}</strong>
                   </button>
                 )}
-                <button type="button" className={styles.menuRow} onClick={() => setSettingsPage("sleep")}>
-                  <span>Sleep timer</span>
-                  <span className={styles.menuValue}>
-                    {sleepOptions.find((o) => o.minutes === sleepChoice)?.label ?? `${sleepChoice}m`}
-                    <ChevronRight size={14} aria-hidden />
-                  </span>
-                </button>
+
                 {sources.length > 1 && (
-                  <button type="button" className={styles.menuRow} onClick={() => setSettingsPage("source")}>
-                    <span>Source</span>
-                    <span className={styles.menuValue}>
-                      {sourceIndex + 1}/{sources.length}
-                      <ChevronRight size={14} aria-hidden />
+                  <button type="button" className={styles.bentoTile} onClick={() => setSettingsPage("source")}>
+                    <span className={styles.bentoTop}>
+                      <SlidersHorizontal size={14} aria-hidden />
+                      <span>Source</span>
                     </span>
+                    <strong className={styles.bentoVal}>{sourceIndex + 1}/{sources.length}</strong>
                   </button>
                 )}
+
+                <button
+                  type="button"
+                  className={`${styles.bentoTile} ${captionsOn ? styles.bentoTileAccent : ""}`}
+                  onClick={() => { setSubtitleTab("tracks"); setSettingsPage("captions"); }}
+                >
+                  <span className={styles.bentoTop}>
+                    <Captions size={14} aria-hidden />
+                    <span>Subtitles</span>
+                  </span>
+                  <strong className={styles.bentoVal}>{selectedSubtitleLabel}</strong>
+                </button>
+
+                <button type="button" className={styles.bentoTile} onClick={() => setSettingsPage("speed")}>
+                  <span className={styles.bentoTop}>
+                    <Gauge size={14} aria-hidden />
+                    <span>Speed</span>
+                  </span>
+                  <strong className={styles.bentoVal}>{playbackRate === 1 ? "Normal" : `${playbackRate}×`}</strong>
+                </button>
+
                 {!isAnimeTitle && (
-                  <button type="button" className={styles.menuRow} onClick={() => setSettingsPage("torrent")}>
-                    <span>Torrent</span>
-                    <span className={styles.menuValue}>
+                  <button type="button" className={styles.bentoTile} onClick={() => setSettingsPage("torrent")}>
+                    <span className={styles.bentoTop}>
+                      <HardDrive size={14} aria-hidden />
+                      <span>Torrent</span>
+                    </span>
+                    <strong className={styles.bentoVal}>
                       {torrentd
                         ? torrentSearchState === "loading"
                           ? "Searching…"
                           : torrentReleases.length > 0
-                            ? `${torrentReleases.length} releases`
+                            ? `${torrentReleases.length} ready`
                             : "Ready"
                         : torrentdChecked
-                          ? "Not running"
+                          ? "Offline"
                           : "Checking…"}
-                      <ChevronRight size={14} aria-hidden />
-                    </span>
+                    </strong>
                   </button>
                 )}
-                <button type="button" className={styles.menuRow} onClick={() => setSettingsPage("network")}>
-                  <span>Data saver</span>
-                  <span className={styles.menuValue}>{profile.label} · ≤{profile.maxHeight}p<ChevronRight size={14} aria-hidden /></span>
+
+                <button type="button" className={styles.bentoTile} onClick={() => setSettingsPage("network")}>
+                  <span className={styles.bentoTop}>
+                    <Wifi size={14} aria-hidden />
+                    <span>Data saver</span>
+                  </span>
+                  <strong className={styles.bentoVal}>{profile.label} · ≤{profile.maxHeight}p</strong>
                 </button>
-                <button type="button" className={styles.menuRow} onClick={() => setSettingsPage("picture")}>
-                  <span>Picture & effects</span><span className={styles.menuValue}>{picturePresets.find((p) => p.id === picturePreset)?.label}<ChevronRight size={14} aria-hidden /></span>
+
+                <button type="button" className={styles.bentoTile} onClick={() => setSettingsPage("picture")}>
+                  <span className={styles.bentoTop}>
+                    <Settings size={14} aria-hidden />
+                    <span>Picture</span>
+                  </span>
+                  <strong className={styles.bentoVal}>{picturePresets.find((p) => p.id === picturePreset)?.label ?? "Original"}</strong>
                 </button>
-                {!isLiveBroadcast && <button type="button" className={styles.menuRow} aria-pressed={loop} onClick={() => { setLoop((value) => !value); if (sleepChoice === -1) applySleepTimer(0); }}><span>Loop playback</span><span className={styles.menuValue}>{loop ? "On" : "Off"}</span></button>}
-                <button type="button" className={styles.menuRow} aria-pressed={boosted} onClick={() => void toggleBoost().catch((err: Error) => showToast(err.message))}><span>Volume boost</span><span className={styles.menuValue}>{boosted ? "200%" : "Off"}</span></button>
-                <button type="button" className={styles.menuRow} onClick={() => setSettingsPage("captions")}>
-                  <span>Subtitles</span>
-                  <span className={styles.menuValue}>{selectedSubtitleLabel}<ChevronRight size={14} aria-hidden /></span>
+
+                <button type="button" className={styles.bentoTile} onClick={() => setSettingsPage("sleep")}>
+                  <span className={styles.bentoTop}>
+                    <Moon size={14} aria-hidden />
+                    <span>Sleep</span>
+                  </span>
+                  <strong className={styles.bentoVal}>{sleepOptions.find((o) => o.minutes === sleepChoice)?.label ?? `${sleepChoice}m`}</strong>
+                </button>
+              </div>
+
+              {audioTracks.length > 1 && (
+                <button type="button" className={styles.menuRow} onClick={() => setSettingsPage("audio")}>
+                  <span>Audio</span>
+                  <span className={styles.menuValue}>
+                    {audioTracks.find((t) => t.id === activeAudio)?.name ?? "Default"}
+                    <ChevronRight size={14} aria-hidden />
+                  </span>
+                </button>
+              )}
+
+              <div className={styles.bentoToggleRow}>
+                {!isLiveBroadcast && (
+                  <button
+                    type="button"
+                    className={`${styles.bentoToggle} ${loop ? styles.bentoToggleOn : ""}`}
+                    aria-pressed={loop}
+                    onClick={() => { setLoop((value) => !value); if (sleepChoice === -1) applySleepTimer(0); }}
+                  >
+                    <Repeat size={13} aria-hidden />
+                    <span>Loop</span>
+                    <em>{loop ? "On" : "Off"}</em>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={`${styles.bentoToggle} ${boosted ? styles.bentoToggleOn : ""}`}
+                  aria-pressed={boosted}
+                  onClick={() => void toggleBoost().catch((err: Error) => showToast(err.message))}
+                >
+                  <Volume1 size={14} aria-hidden />
+                  <span>Boost</span>
+                  <em>{boosted ? "200%" : "Off"}</em>
                 </button>
               </div>
 
               <div className={styles.toolActions}>
-                <button type="button" onClick={() => void captureFrame()}><Camera size={17} />Screenshot</button>
-                <button type="button" onClick={() => setSettingsPage("stats")}><Activity size={17} />Stats</button>
-                <button type="button" onClick={() => { setSettingsOpen(false); setShortcutsOpen(true); }}><Keyboard size={17} />Shortcuts</button>
+                <button type="button" onClick={() => void captureFrame()}><Camera size={15} /><span>Screenshot</span></button>
+                <button type="button" onClick={() => setSettingsPage("stats")}><Activity size={15} /><span>Stats</span></button>
+                <button type="button" onClick={() => { setSettingsOpen(false); setShortcutsOpen(true); }}><Keyboard size={15} /><span>Keys</span></button>
               </div>
             </>
           ) : (
@@ -1441,36 +1557,67 @@ export function CustomPlayer({
 
                 {settingsPage === "captions" && (
                   <>
-                    <button
-                      type="button"
-                      className={styles.optionRow}
-                      onClick={() => { chooseSubtitle("off"); setSettingsPage("root"); }}
-                    >
-                      <span>Off</span>
-                      {effectiveSubtitleId === "off" && <Check size={15} aria-hidden />}
-                    </button>
-                    {subtitleOptions.map((option, optionIndex) => (
+                    <div className={styles.torrentFilters} role="tablist" aria-label="Subtitle settings">
                       <button
-                        key={`${option.id}-${optionIndex}`}
                         type="button"
-                        className={styles.optionRow}
-                        onClick={() => { chooseSubtitle(option.id); setSettingsPage("root"); }}
+                        role="tab"
+                        aria-selected={subtitleTab === "tracks"}
+                        className={`${styles.torrentFilter} ${subtitleTab === "tracks" ? styles.torrentFilterActive : ""}`}
+                        onClick={() => setSubtitleTab("tracks")}
                       >
-                        <span>{option.label}</span>
-                        {effectiveSubtitleId === option.id && <Check size={15} aria-hidden />}
+                        Tracks
                       </button>
-                    ))}
-                    <button
-                      type="button"
-                      className={styles.optionRow}
-                      onClick={() => {
-                        setSettingsOpen(false);
-                        setSettingsPage("root");
-                        fileInputRef.current?.click();
-                      }}
-                    >
-                      <span>Load .vtt or .srt file…</span>
-                    </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={subtitleTab === "style"}
+                        className={`${styles.torrentFilter} ${subtitleTab === "style" ? styles.torrentFilterActive : ""}`}
+                        onClick={() => setSubtitleTab("style")}
+                      >
+                        Style
+                      </button>
+                    </div>
+
+                    {subtitleTab === "tracks" ? (
+                      <>
+                        <button
+                          type="button"
+                          className={styles.optionRow}
+                          onClick={() => { chooseSubtitle("off"); setSettingsPage("root"); }}
+                        >
+                          <span>Off</span>
+                          {effectiveSubtitleId === "off" && <Check size={15} aria-hidden />}
+                        </button>
+                        {subtitleOptions.map((option, optionIndex) => (
+                          <button
+                            key={`${option.id}-${optionIndex}`}
+                            type="button"
+                            className={styles.optionRow}
+                            onClick={() => { chooseSubtitle(option.id); setSettingsPage("root"); }}
+                          >
+                            <span className={styles.optionTruncate}>{option.label}</span>
+                            {effectiveSubtitleId === option.id && <Check size={15} aria-hidden />}
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          className={styles.optionRow}
+                          onClick={() => {
+                            setSettingsOpen(false);
+                            setSettingsPage("root");
+                            fileInputRef.current?.click();
+                          }}
+                        >
+                          <span>Load .vtt or .srt file…</span>
+                        </button>
+                      </>
+                    ) : (
+                      <SubtitleCustomizer
+                        style={subtitleStyle}
+                        onChange={updateSubtitleStyle}
+                        onReset={resetSubtitleStyle}
+                      />
+                    )}
                   </>
                 )}
 

@@ -1272,9 +1272,153 @@
   background: radial-gradient(ellipse at center, rgb(var(--ambient-color) / 0.55), #050507 88%);
 }
 .ambientVideo { width: calc(100% - 28px); height: calc(100% - 28px); margin: 14px; background: transparent; }
-.toolActions { display: flex; gap: 6px; padding-top: 10px; border-top: 1px solid #ffffff12; }
-.toolActions button { display: grid; place-items: center; gap: 5px; flex: 1; min-width: 0; padding: 8px 4px; border: 0; background: #ffffff0b; color: var(--foreground); border-radius: 10px; font-size: 10px; }
-.toolActions button:hover { background: #ffffff1c; }
+.settingsPanelBento {
+  width: min(336px, calc(100vw - 32px));
+}
+
+.bentoGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.bentoTile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  padding: 11px 12px;
+  border-radius: 12px;
+  border: 1px solid #ffffff10;
+  background: #ffffff07;
+  color: var(--foreground);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color .18s var(--motion-ease), border-color .18s var(--motion-ease), transform .18s var(--motion-ease);
+}
+
+.bentoTile:hover {
+  background: #ffffff10;
+  border-color: #ffffff20;
+  transform: translateY(-1px);
+}
+
+.bentoTileAccent {
+  background: #d9263814;
+  border-color: #d926384d;
+}
+
+.bentoTop {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.bentoTileAccent .bentoTop {
+  color: #f5f2ebd9;
+}
+
+.bentoVal {
+  width: 100%;
+  font-size: 12.5px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  color: var(--foreground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bentoToggleRow {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.bentoToggle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid #ffffff10;
+  background: #ffffff07;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color .18s var(--motion-ease), border-color .18s var(--motion-ease), color .18s var(--motion-ease);
+}
+
+.bentoToggle:hover {
+  background: #ffffff10;
+  color: var(--foreground);
+}
+
+.bentoToggle em {
+  margin-left: auto;
+  font-style: normal;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  opacity: .75;
+}
+
+.bentoToggleOn {
+  color: var(--foreground);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.bentoToggleOn em {
+  color: var(--foreground);
+  opacity: 1;
+}
+
+.optionTruncate {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.toolActions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid #ffffff10;
+}
+
+.toolActions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 9px 6px;
+  border: 1px solid #ffffff0e;
+  border-radius: 10px;
+  background: #ffffff06;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color .18s var(--motion-ease), color .18s var(--motion-ease), border-color .18s var(--motion-ease);
+}
+
+.toolActions button:hover {
+  background: #ffffff12;
+  border-color: #ffffff1c;
+  color: var(--foreground);
+}
 .menuRow[aria-pressed="true"] .menuValue { color: var(--accent); }
 .customOption { display: flex; align-items: center; gap: 10px; padding: 10px; border-top: 1px solid #ffffff10; }
 .customOption label { display: flex; align-items: center; gap: 8px; flex: 1; color: #d4d4d8; font-size: 12px; }
