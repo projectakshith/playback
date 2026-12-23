@@ -37,12 +37,12 @@ backend (Go + chi)
   subtitle request. This bypasses CORS and player-header restrictions without
   leaking tokens in URLs.
 - Provider priority (source order in plans):
-  VOD: `debrid (optional, when keys configured) → cyneva → punkflix → playapi → movenerds → novahd → movix → rivo → yenime → flikhub`.
+  VOD: `debrid (optional, when keys configured) → cyneva → punkflix → kaizoku → playapi → movenerds → novahd → movix → rivo → yenime → flikhub`.
   Anime (`anime-<anilistId>`): `anilight → anidap` (other adapters are skipped for anime
   and anime-only adapters are skipped for movie/TV).
-- External subtitle lookup (`internal/subtitles`, keyless OpenSubtitles v3) runs in parallel
-  with providers and is merged into every source; signed subtitle URLs are converted to
-  WebVTT by the backend.
+- External subtitle lookup (`internal/subtitles`: keyless OpenSubtitles v3 + SubSense) runs in
+  parallel with providers and is merged into every source; signed subtitle URLs are converted
+  to WebVTT by the backend.
 - Sports (`internal/sports`) aggregates CDNLiveTV fixtures, Nuvio Live Sports live events and
   24/7 networks, Famelack sports channels and IPTV-org's sports playlist; Nuvio streams are
   resolved on demand and all streams are wrapped by the stream proxy.
@@ -64,6 +64,7 @@ backend/
     │   ├── client.go                     # shared HTTP client, JSON/HTML guards, header helpers
     │   ├── cyneva.go                     # Cyneva aggregator API
     │   ├── punkflix.go                   # Punkflix JSON (movie + episode)
+    │   ├── kaizoku.go                     # Kaizoku per-lane JSON (Polaris/Asteria/Rigel/...)
     │   ├── playapi.go                    # PlayAPI CastleTV + OneTouchTV (parallel)
     │   ├── movenerds.go                  # Movenerds relay aggregator
     │   ├── novahd.go                     # NovaHD Falcon HLS
@@ -73,7 +74,7 @@ backend/
     │   ├── anilight.go                   # Anime only: AniList id → slug → Sub/Dub MP4 + VTT captions
     │   └── anidap.go                     # Anime only: AniList id → GraphQL slug → sub/dub HLS servers + VTT tracks
     ├── subtitles/
-    │   ├── service.go                    # External subtitle sources (OpenSubtitles v3) + signed VTT proxy
+    │   ├── service.go                    # External subtitle sources (OpenSubtitles v3 + SubSense) + signed VTT proxy
     │   └── vtt.go                        # SRT → WebVTT conversion
     ├── streamproxy/
     │   ├── proxy.go                      # signed wrap/open, upstream forward, manifest/PNG handling
@@ -125,6 +126,7 @@ decode errors) count toward circuit opening.
 |---|---|---|---|
 | **Cyneva** | `GET https://api.cyneva.space/api/v1/streams/movie/{tmdb}` · `/tv/{tmdb}?season=&episode=` | `Origin: https://cyneva.space`, `Referer: https://cyneva.space/` | Aggregator: VidRock, VidPrime, Hexa, CineJoy, KKPhim, FlixHQ 4K. Relative `/api/v1/proxy/hls/...` URLs absolutized. 10 s adapter timeout. Subtitle endpoint was 502 → subtitles dropped here. Some entries (CineJoy Light 2160p, KKPhim) upstream 502/404. |
 | **Punkflix** | `https://punkflix.net/movie/{tmdb}.json` · `/tv/{tmdb}/{s}/{e}.json` | `Origin/Referer: https://player.cinezo.live` (also required by media CDN) | Genuine 4K H.264 (e.g. Dune 3840x2160, Spider-Man 3840x2024); VTT subtitles (English verified 200). fMP4 segments disguised as `.jpg`. 6 s timeout. |
+| **Kaizoku** | `GET https://api.kaizoku.site/api/streams/movies/sources/{tmdb}?type=movie\|tv&provider=<lane>` (+ `&season=&episode=` for TV) | `Origin: https://kaizoku.site`, `Referer: https://kaizoku.site/` | P-Stream native "Kaya". Queries Polaris, Asteria, Rigel, Enceladus, Apollo, Spica in parallel; streams are RailDock HLS proxy tokens (`oppai.raildock.dev/<opaque>`) that play headerless with 4K HEVC, 1080p, 720p and 480p variants. Embedded VTT subtitles are passed through. 10 s timeout. |
 | **PlayAPI** | `https://tmdb-embed-api.stayawayx.workers.dev/api/streams/{castletv\|onetouchtv}/movie/{tmdb}` · `/{provider}/tv/{tmdb}?s=&e=` | UA (streams carry their own headers) | Both providers queried in parallel, 12 s timeout each. CastleTV HLS index playlists on `img1.fcxmb.com`/`img1.hscow.com`; OneTouchTV. Multi-language streams; VTT subtitles (verified 200). |
 | **Movenerds** | `https://api.movenerds.space/api/stream?tmdbId=&type=movie\|tv&title=&language=en&year=&season=&episode=` | `Origin: https://movenerds.space`, `Referer: https://movenerds.space/` | Relay URLs `https://api.movenerds.space/api/proxy/master.m3u8?url=…&headers=…`; variants/segments stay on the relay. 1.7 MB variant playlist supported (proxy cap 8 MiB). 8 s timeout. Subtitle proxy returned 502 → dropped. |
 | **NovaHD** | `https://novahd.cc/api/sources?type=movie\|show&tmdbId=[&season=&episode=]` | none | Falcon 1080p `novahd.cc/api/hls/index.m3u8?e=` → MPEG-TS. 6 s timeout. |
@@ -167,13 +169,15 @@ decode errors) count toward circuit opening.
 
 ### Shared subtitles + external subtitle sources
 
-After all providers resolve (in parallel with an OpenSubtitles v3 lookup keyed by
+After all providers resolve (in parallel with external subtitle lookups keyed by
 the title's IMDb id), the service:
 1. Collects unique subtitle tracks by URL from every provider result, preserving each
    track's own upstream headers, and unique IDs (provider IDs are only unique per source).
 2. Adds external tracks from `internal/subtitles`: keyless OpenSubtitles v3
    (`https://opensubtitles-v3.strem.io/subtitles/{movie/<imdb>|series/<imdb>:<s>:<e>}.json`),
-   keeping the first (most relevant) track per language, English first, up to 30 languages.
+   keeping the first (most relevant) track per language, English first, up to 30 languages,
+   plus SubSense (trusted sources only: `yts-subs`, `subdl`, `gestdown`, `betaseries`,
+   `subtitlecat`), fetched in parallel with its own 6 s timeout and merged after OpenSubtitles.
    External URLs point at the local signed proxy `/api/subtitles/proxy?t=…`, which downloads
    the SRT/VTT, converts SubRip to WebVTT (`internal/subtitles/vtt.go`), and serves
    `text/vtt` with CORS + `Cache-Control: public, max-age=86400`.
@@ -447,9 +451,9 @@ subtitles 200 `text/vtt` with CORS.
   caption toggle prefers English; selection is remembered by language/label and remapped when
   switching sources (e.g. AniLight Sub → Dub) instead of turning off.
 - **Subtitles (multi-source)**: provider embedded subtitles from every working source plus
-  OpenSubtitles v3 external tracks (English first, up to 30 languages) are merged into every
-  source; external tracks are converted SRT→WebVTT by the backend proxy. Local `.vtt`/`.srt`
-  upload still overrides as the custom track.
+  OpenSubtitles v3 and SubSense external tracks are merged into every source; external tracks
+  are converted SRT→WebVTT by the backend proxy. Local `.vtt`/`.srt` upload still overrides as
+  the custom track.
 - **Anime sources**: AniLight (MP4 variants) and AniDap (multi-server sub/dub HLS with VTT
   captions) run in parallel for `anime-*` titles; captions from both are shared across every
   Sub/Dub source.
@@ -513,7 +517,7 @@ subtitles 200 `text/vtt` with CORS.
   DASH sources are filtered.
 - Provider subtitle endpoints from Cyneva/Movenerds returned 502 at probe and are
   excluded; working provider tracks (e.g. Punkflix/PlayAPI/AniLight/AniDap) plus
-  OpenSubtitles v3 external tracks are shared across sources. External tracks are
+  OpenSubtitles v3 and SubSense external tracks are shared across sources. External tracks are
   matched by IMDb id and title release, so timing can vary slightly; pick another
   track or upload a local corrected subtitle if needed.
 - Some Nuvio mirrors return `503 {"error":"playback-unavailable","reason":"profile-capacity"}`
