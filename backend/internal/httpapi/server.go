@@ -60,6 +60,7 @@ func NewServer(cfg config.Config) *Server {
 		debridResolver,
 		providers.NewCyneva(),
 		providers.NewPunkflix(),
+		providers.NewKaizoku(),
 		providers.NewPlayAPI(),
 		providers.NewMovenerds(),
 		providers.NewNovaHD(),
