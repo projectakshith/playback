@@ -1308,9 +1308,16 @@
   padding: 12px 10px 8px;
   gap: 0;
   overflow-y: auto;
+  overflow-x: hidden;
   overscroll-behavior: contain;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
   scrollbar-color: #ededed24 transparent;
+}
+
+.settingsPanelSheet > * {
+  flex-shrink: 0;
 }
 
 .settingsPanelSheet.settingsPanelWide {

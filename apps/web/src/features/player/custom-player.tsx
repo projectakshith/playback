@@ -988,6 +988,7 @@ export function CustomPlayer({
   return (
     <div
       ref={containerRef}
+      data-lenis-prevent
       className={`${styles.player} ${ambientLight ? styles.ambientPlayer : ""} ${!controlsVisible && playing ? styles.hideCursor : ""}`}
       onMouseMove={wakeControls}
       onDragOver={(e) => { e.preventDefault(); setDragActive(true); }}
@@ -1300,6 +1301,7 @@ export function CustomPlayer({
       {settingsOpen && (
         <div
           className={`${styles.settingsPanel} ${styles.settingsPanelSheet} ${settingsPage === "torrent" || (settingsPage === "captions" && subtitleTab === "style") ? styles.settingsPanelWide : ""}`}
+          data-lenis-prevent
           role="dialog"
           aria-label="Playback settings"
         >
@@ -1709,7 +1711,7 @@ export function CustomPlayer({
                                 );
                               })}
                             </div>
-                            <div className={styles.torrentList}>
+                            <div className={styles.torrentList} data-lenis-prevent>
                               {torrentReleases
                                 .filter((release) => torrentProvider === "all" || release.indexer === torrentProvider)
                                 .map((release) => (
