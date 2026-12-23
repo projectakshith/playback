@@ -24,6 +24,7 @@ The web and macOS players share the Go playback-plan contract and maintain their
 - **Local remux:** bounded media cache, logical full-title timeline, remux-aware seeking and progress, and subtitle offsets.
 - **Native engine:** Swift AVFoundation plus dynamically loaded libmpv. Hardware-decoded generated 1080p and 4K HEVC MKV fixtures, including AC-3/TrueHD and an external SRT, played successfully. A backward-seek false stall was reproduced and fixed.
 - **Shared player controls:** added picture presets, ambient glow, fit/fill, loops, custom timers and rates, volume boost, screenshots, diagnostics, and shortcut access. Live-only streams omit end-of-title timers and loop controls. Settings remain consistent with their platform's player design.
+- **Streaming speed tuning:** hls.js profiles cap the forward buffer in bytes (`maxBufferSize`), tune `abrBandWidthUpFactor` per connection mode so ABR climbs quickly when bandwidth allows, and let High quality start at the ABR-estimated rung (`testBandwidth: false`). Server-side subtitle track/WebVTT caches, stream-proxy manifest caching, and bounded provider/subtitle waits shorten time to first frame.
 
 ## Implementation details and validation
 

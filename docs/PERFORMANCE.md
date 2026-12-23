@@ -75,7 +75,33 @@ Implemented in [`playback-cache.ts`](../apps/web/src/features/player/playback-ca
   - Pointer-capture click/drag scrubbing moves the played bar, thumb, and timestamp instantly before HLS finishes fetching the target segment.
   - Stale `onTimeUpdate` events from the previous playback position are ignored until `onSeeked` confirms the seek.
 - **Adaptive bitrate & failover** ([`use-hls-player.ts`](../apps/web/src/features/player/use-hls-player.ts), [`bandwidth.ts`](../apps/web/src/features/player/bandwidth.ts)):
-  - Connection-aware `hls.js` buffer limits, `abrEwmaDefaultEstimate`, `autoLevelCapping`, `capLevelToPlayerSize`, and a startup/stall watchdog that silently fails over to the next ranked source.
+  - Connection-aware `hls.js` buffer limits, forward byte caps (`maxBufferSize`), `abrEwmaDefaultEstimate`, `autoLevelCapping`, and `capLevelToPlayerSize`.
+  - `abrBandWidthUpFactor` is tuned per mode (0.6 low bandwidth, 0.75 constrained, 0.8 auto, 0.9 high quality) so ABR steps up to a high rung quickly once bandwidth allows; High quality also sets `testBandwidth: false` and an 8 Mbps starting estimate so the first fragment starts at the ABR-estimated rung instead of probing the lowest level.
+  - A startup/stall watchdog silently fails over to the next ranked source.
+
+### Backend resolution budgets & caches
+
+Implemented in [`backend/internal/playback/service.go`](../backend/internal/playback/service.go), [`backend/internal/subtitles/service.go`](../backend/internal/subtitles/service.go), and [`backend/internal/streamproxy/proxy.go`](../backend/internal/streamproxy/proxy.go):
+
+- **Non-blocking IMDb lookup:** `Service.SetIMDbResolver` runs the TMDB external-ID lookup inside the subtitle goroutine alongside provider fan-out (2 s timeout). Provider `querying` events are emitted immediately instead of after the 0.6–0.9 s TMDB lookup.
+- **Bounded provider tail:** once 2 providers have returned sources, remaining stragglers get a 2.5 s grace window (`softGrace`); a 4 s cap from launch (`softDeadline`) still applies. Providers canceled by either budget are not counted as health failures or error events.
+- **Bounded subtitle wait:** external subtitles run from `t=0` (6 s timeout) and are awaited at most 2.5 s after providers finish; a late result is dropped and later requests read the subtitle service cache.
+- **Subtitle service caches:** external track lists are cached in memory (30 min for non-empty results, 2 min for empty, 256 entries) with single-flight coalescing; converted WebVTT bodies are cached 6 h (32 MiB / 512 entries) and served with `X-Subtitle-Cache: HIT|MISS`.
+- **Stream proxy manifest cache:** rewritten master playlists are cached 60 s and VOD playlists containing `#EXT-X-ENDLIST` are cached 30 s (4 MiB per entry, 32 MiB / 256 entries total, expired-first eviction). Concurrent identical manifest fetches are coalesced. Live/EVENT/LL-HLS playlists (`#EXT-X-PART`, `#EXT-X-PRELOAD-HINT`) stay uncached. Hits carry `X-Stream-Proxy-Cache: HIT` and `Cache-Control: private, max-age=<ttl>`; misses carry `MISS`; live playlists stay `no-store`.
+
+Measured 2026-12-23 against the local backend (live providers):
+
+| Measurement | Before this pass | After |
+| --- | --- | --- |
+| `/api/playback/events/movie-157336` (Interstellar) | 6.37 s | 2.83 s — 21 sources / 51 subs (48 external) |
+| `/api/playback/events/tv-1396` S1E1 (Breaking Bad) | 9.95 s | 3.08 s — 22 sources / 51 subs |
+| `/api/playback/events/movie-693134` (Dune: Part Two) | — | 2.10 s — 39 sources / 74 subs |
+| `/api/playback/events/tv-66732` S1E1 (Stranger Things) | — | 2.85 s — 21 sources / 149 subs |
+| First NDJSON event | 0.58–0.90 s | 0.00–0.01 s |
+| Proxy master playlist (3460 B): first → repeat | no cache | 370–630 ms → 0.6–0.8 ms (`HIT`, `max-age=60`) |
+| Proxy VOD variant (747 KB): first → repeat | no cache | 320 ms → 0.5 ms (`HIT`, `max-age=30`) |
+| Converted WebVTT subtitle (71 KB): first → repeat | no cache | 72–81 ms → 0.6 ms (`HIT`) |
+| Cached `/api/playback/{id}` (Dune: Part Two) | — | 9–15 ms |
 
 ---
 

@@ -434,6 +434,11 @@ reserve 1 GiB of available disk space. `TORRENTD_REMUX_RETENTION_SECONDS` defaul
 to 120 and `TORRENTD_READAHEAD_MB` defaults to 64. Remux output is paced at playback speed,
 retains a bounded suffix, and may briefly exceed its cap during segment writes.
 
+Remux uses 2-second fMP4 EVENT segments (`-hls_time 2`). Because FFmpeg is paced with
+`-re`, the first playable segment is ready in about 2 seconds instead of 4, and a seek
+that restarts the remux also resumes sooner. `POST /remux` still waits for the first segment
+before responding, and the browser can seek within generated segments using local time.
+
 The browser uses the title runtime for the seekbar. `POST /remux` accepts
 `startSeconds` and returns a session with local timestamps; `GET
 /remux/{session}/status` reports `retainedStart`, `generatedEnd`, `finished`,

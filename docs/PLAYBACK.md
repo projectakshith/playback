@@ -22,9 +22,11 @@ backend (Go + chi)
   internal/httpapi
       ├─ playback.Service ──► internal/providers/*
       │     parallel fan-out, priority merge, dedupe, health circuits,
-      │     5-min live-only plan cache
+      │     soft grace window, 5-min live-only plan cache, async IMDb id
+      ├─ subtitles.Service ──► OpenSubtitles v3 + SubSense
+      │     track-list + converted WebVTT caches, signed VTT proxy
       ├─ streamproxy.Proxy ──► upstream CDNs
-      │     HMAC-signed tokens, per-source headers, HLS rewrite,
+      │     HMAC-signed tokens, per-source headers, HLS rewrite + cache,
       │     Range pass-through, PNG tsDa → MPEG-TS unwrapping
       └─ tmdb / anilist / images / feed / catalog (metadata + home)
 ```
@@ -41,8 +43,9 @@ backend (Go + chi)
   Anime (`anime-<anilistId>`): `anilight → anidap` (other adapters are skipped for anime
   and anime-only adapters are skipped for movie/TV).
 - External subtitle lookup (`internal/subtitles`: keyless OpenSubtitles v3 + SubSense) runs in
-  parallel with providers and is merged into every source; signed subtitle URLs are converted
-  to WebVTT by the backend.
+  parallel with providers (its TMDB IMDb lookup runs concurrently instead of blocking the
+  request) and is merged into every source; signed subtitle URLs are converted to WebVTT and
+  cached by the backend.
 - Sports (`internal/sports`) aggregates CDNLiveTV fixtures, Nuvio Live Sports live events and
   24/7 networks, Famelack sports channels and IPTV-org's sports playlist; Nuvio streams are
   resolved on demand and all streams are wrapped by the stream proxy.
@@ -164,8 +167,17 @@ decode errors) count toward circuit opening.
 - Unavailable/empty plans are never cached; only live plans with ≥1 source are.
 - Cached plans are cloned deeply (source headers, subtitle headers, slices) so
   handler-side proxy wrapping never mutates cache entries.
+- The IMDb external-ID lookup (TMDB, cached 24 h) now runs inside the subtitle goroutine
+  concurrently with providers (`Service.SetIMDbResolver`); provider fan-out starts immediately.
 - Fan-out is parallel; each adapter derives a shorter context timeout (4–12 s).
   The service's own resolver timeout is 15 s.
+- Resolution tail is bounded: once `softMinProviders` (2) have returned sources, remaining
+  stragglers get a `softGrace` window (2.5 s), and `softDeadline` (4 s from launch) caps the
+  whole wait. Providers canceled by either budget are skipped without a health penalty or
+  error event. Plans therefore return as soon as all providers finish or the grace window
+  expires, whichever is first.
+- External subtitles start at `t=0` (6 s timeout) and are awaited for at most 2.5 s
+  (`subtitleGrace`) after providers finish; late results are dropped and never block playback.
 
 ### Shared subtitles + external subtitle sources
 
@@ -181,6 +193,10 @@ the title's IMDb id), the service:
    External URLs point at the local signed proxy `/api/subtitles/proxy?t=…`, which downloads
    the SRT/VTT, converts SubRip to WebVTT (`internal/subtitles/vtt.go`), and serves
    `text/vtt` with CORS + `Cache-Control: public, max-age=86400`.
+   Track lists are cached per service instance (30 min non-empty, 2 min empty, max 256
+   entries, deep-cloned on read) and concurrent identical lookups share one upstream fan-out.
+   Converted WebVTT bodies are cached 6 h in a 32 MiB / 512-entry bounded cache; responses
+   carry `X-Subtitle-Cache: HIT|MISS` and concurrent identical body fetches are coalesced.
 3. Merges its own provider subtitles first, then every missing shared/external track, into
    **every** source (not just sources with zero subtitles). Switching source or Sub/Dub keeps
    the whole caption library; IDs are de-duplicated per source.
@@ -209,7 +225,14 @@ keep their AniLight/AniDap caption tracks (no IMDb lookup path).
     `URI="…"` attributes (`EXT-X-MEDIA`, `EXT-X-MAP`, `EXT-X-KEY`, `I-FRAME-STREAM-INF`, …)
     and every non-comment line, resolving relative references against the
     playlist's upstream base URL, wrapping each into a new proxy URL with the
-    same headers. Served as `application/vnd.apple.mpegurl`, `no-store`.
+    same headers. Served as `application/vnd.apple.mpegurl`.
+  - Manifest cache: completed master playlists (`#EXT-X-STREAM-INF`) are cached 60 s and
+    VOD playlists containing `#EXT-X-ENDLIST` are cached 30 s (rewritten body; 4 MiB per
+    entry, 32 MiB / 256 entries total, expired-first eviction). Identical concurrent
+    manifest requests are coalesced into one upstream fetch. Hits carry
+    `Cache-Control: private, max-age=<ttl>` and `X-Stream-Proxy-Cache: HIT`; misses report
+    `MISS`. Live, EVENT, and LL-HLS playlists (`#EXT-X-PART`, `#EXT-X-PRELOAD-HINT`) are
+    never cached and stay `no-store`.
   - PNG segments: if Content-Type image/png or path `.png`, reads up to 64 MiB
     and extracts `tsDa`/`TSDA` chunks into raw MPEG-TS (`video/mp2t`), or passes
     the original PNG through. Used for VidRock/Cyneva and DaddyLive-style
@@ -283,24 +306,28 @@ least one provider returned a source, otherwise `"unavailable"` with an empty
 
 ### Bandwidth modes
 
-| Mode | Max height | Buffer (max / maxMax / back) | ABR estimate | Notes |
-|---|---|---|---|---|
-| Data saver | 480p (360p on 2g/saveData/<0.5 Mbps) | 12 s / 30 s / 20 s | clamped 0.35–1.5 Mbps | Always on regardless of connection |
-| Auto (connection weak: 3g, saveData, downlink <2 Mbps) | 480p (360p very slow) | 12 s / 30 s / 20 s | clamped 0.35–1.5 Mbps | Label “Low bandwidth” |
-| Auto (downlink <5 Mbps) | 720p | 20 s / 45 s / 45 s | 1.2–3.5 Mbps | Label “Constrained” |
-| Auto (normal/unknown connection) | 1080p | 30 s / 60 s / 90 s | 5 Mbps | Label “Auto” |
-| High quality | 2160p | 30 s / 90 s / 120 s | 8 Mbps | Allows 4K |
+| Mode | Max height | Buffer (max / maxMax / back) | Forward byte cap (`maxBufferSize`) | ABR estimate | Up factor |
+|---|---|---|---|---|---|
+| Data saver / Auto (connection weak: 3g, saveData, downlink <2 Mbps) | 480p (360p on 2g/saveData/<0.5 Mbps) | 12 s / 30 s / 20 s | 20 MiB very slow, else 30 MiB | clamped 0.35–1.5 Mbps | 0.6 |
+| Auto (downlink <5 Mbps) | 720p | 20 s / 45 s / 45 s | 60 MiB | 1.2–3.5 Mbps | 0.75 |
+| Auto (normal/unknown connection) | 1080p | 30 s / 60 s / 90 s | 120 MiB | 5 Mbps | 0.8 |
+| High quality | 2160p | 30 s / 90 s / 120 s | 240 MiB | 8 Mbps | 0.9 (`testBandwidth: false`) |
 
-`applyNetworkProfile(hls, profile)` sets `capLevelToPlayerSize`, mutates buffer/
-ABR config live, and maps `maxHeight` to `autoLevelCapping` (highest level with
-`height <= cap`; if all levels exceed cap, caps to the lowest level). Mode
-changes and `navigator.connection` change events re-apply without recreating the
-player.
+Labels: “Low bandwidth”, “Constrained”, “Auto”, “High quality”. Data saver is always on
+regardless of connection. `applyNetworkProfile(hls, profile)` sets `capLevelToPlayerSize`,
+mutates buffer/ABR config live (`maxBufferLength`, `maxMaxBufferLength`, `maxBufferSize`,
+`backBufferLength`, `abrEwmaDefaultEstimate`, `abrBandWidthUpFactor`), and maps `maxHeight`
+to `autoLevelCapping` (highest level with `height <= cap`; if all levels exceed cap, caps to
+the lowest level). Initial construction also applies `testBandwidth: profile.testBandwidth`
+(High quality starts at the ABR-estimated rung instead of probing the lowest level). Mode
+changes and `navigator.connection` change events re-apply without recreating the player.
 
 ### Playback reliability
 
-- HLS config: worker enabled, `capLevelToPlayerSize`, profile buffers,
-  `startFragPrefetch` disabled in low-bandwidth mode.
+- HLS config: worker enabled, `capLevelToPlayerSize`, profile buffers including
+  `maxBufferSize`, `maxMaxBufferLength`, and `abrBandWidthUpFactor`; High quality
+  disables `testBandwidth` so the first fragment starts at the ABR-estimated rung;
+  `startFragPrefetch` is disabled only in low-bandwidth mode.
 - Autoplay: tries unmuted `play()` only; never forces mute. If the browser
   blocks autoplay, the video stays paused on the poster with the center play
   button (clicking plays unmuted). All `play()` calls catch rejections (source
@@ -432,6 +459,16 @@ fMP4 (206 init/segment), Cyneva VidRock Nova PNG tsDa → 154 KB–1.68 MB
 `video/mp2t`, Punkflix fMP4 disguised as `.jpg` (206), Movenerds relay variant
 → fMP4, NovaHD MPEG-TS, Movix MPEG-TS, PlayAPI TS, plus Punkflix/PlayAPI VTT
 subtitles 200 `text/vtt` with CORS.
+
+Latest verified snapshot (2026-12-23, cold in-memory caches): NDJSON first event
+at 0.00–0.01 s; done in 2.83 s for Interstellar (21 sources / 51 subs, 48
+external), 3.08 s for Breaking Bad S01E01 (22 sources), 2.10 s for Dune: Part
+Two (39 sources / 74 subs), 2.85 s for Stranger Things S01E01 (21 sources / 149
+subs). Stream proxy playlists: master 3.4 KB MISS 370–630 ms → HIT 0.6–0.8 ms
+(`private, max-age=60`); Punkflix VOD variant 747 KB MISS 320 ms → HIT 0.5 ms
+(`private, max-age=30`). External OpenSubtitles WebVTT 71 KB MISS 72–81 ms →
+HIT 0.6 ms (`X-Subtitle-Cache`). Cached `/api/playback/{id}` responses return
+in 9–15 ms.
 
 ---
 
