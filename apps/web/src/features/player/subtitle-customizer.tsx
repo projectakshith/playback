@@ -1,7 +1,7 @@
 "use client";
 
 import type { CSSProperties } from "react";
-import { RotateCcw } from "lucide-react";
+import { Minus, Plus, RotateCcw } from "lucide-react";
 import {
   SUBTITLE_BACKGROUNDS,
   SUBTITLE_COLORS,
@@ -20,11 +20,16 @@ interface SubtitleCustomizerProps {
   onReset: () => void;
 }
 
+function pctStyle(value: number, min: number, max: number): CSSProperties {
+  const pct = Math.max(0, Math.min(100, ((value - min) / (max - min)) * 100));
+  return { ["--pct" as string]: `${pct}%` };
+}
+
 export function SubtitleCustomizer({ style, onChange, onReset }: SubtitleCustomizerProps) {
   const bgAlpha = Math.round((style.bgOpacity / 100) * 255).toString(16).padStart(2, "0");
   const previewStyle: CSSProperties = {
     fontFamily: subtitleFontFamily(style.font),
-    fontSize: `${Math.min(20, Math.max(12, Math.round(style.size * 0.72)))}px`,
+    fontSize: `${Math.min(19, Math.max(12, Math.round(style.size * 0.72)))}px`,
     fontWeight: style.weight,
     color: style.color,
     textShadow: style.background === "none" ? "none" : subtitleTextShadow(style.edge),
@@ -40,14 +45,14 @@ export function SubtitleCustomizer({ style, onChange, onReset }: SubtitleCustomi
         <span style={previewStyle}>We live on the same floor.</span>
       </div>
 
-      <div className={styles.group}>
+      <div className={styles.fontBlock}>
         <span className={styles.label}>Font</span>
-        <div className={styles.grid}>
+        <div className={styles.fontRow}>
           {SUBTITLE_FONTS.map((font) => (
             <button
               key={font.id}
               type="button"
-              className={`${styles.chip} ${style.font === font.id ? styles.chipActive : ""}`}
+              className={`${styles.opt} ${style.font === font.id ? styles.optActive : ""}`}
               style={{ fontFamily: font.family }}
               onClick={() => onChange({ font: font.id })}
             >
@@ -57,113 +62,48 @@ export function SubtitleCustomizer({ style, onChange, onReset }: SubtitleCustomi
         </div>
       </div>
 
-      <div className={styles.bentoRow}>
-        <div className={styles.group}>
-          <div className={styles.head}>
-            <span className={styles.label}>Size</span>
-            <em>{style.size}px</em>
-          </div>
-          <input
-            type="range"
-            min={14}
-            max={40}
-            step={1}
-            value={style.size}
-            aria-label="Subtitle size"
-            onChange={(e) => onChange({ size: Number(e.target.value) })}
-          />
-        </div>
+      <div className={styles.divider} />
 
-        <div className={styles.group}>
-          <div className={styles.head}>
-            <span className={styles.label}>Position</span>
-            <em>{style.bottomOffset}px</em>
-          </div>
-          <input
-            type="range"
-            min={8}
-            max={160}
-            step={4}
-            value={style.bottomOffset}
-            aria-label="Subtitle bottom position"
-            onChange={(e) => onChange({ bottomOffset: Number(e.target.value) })}
-          />
+      <div className={styles.sliderBlock}>
+        <div className={styles.sliderHead}>
+          <span className={styles.label}>Size</span>
+          <em>{style.size}px</em>
         </div>
+        <input
+          type="range"
+          min={14}
+          max={40}
+          step={1}
+          value={style.size}
+          style={pctStyle(style.size, 14, 40)}
+          className={styles.slider}
+          aria-label="Subtitle size"
+          onChange={(e) => onChange({ size: Number(e.target.value) })}
+        />
       </div>
 
-      <div className={styles.bentoRow}>
-        <div className={styles.group}>
-          <span className={styles.label}>Weight</span>
-          <div className={styles.segmented}>
-            {SUBTITLE_WEIGHTS.map((w) => (
-              <button
-                key={w.value}
-                type="button"
-                className={`${styles.seg} ${style.weight === w.value ? styles.segActive : ""}`}
-                onClick={() => onChange({ weight: w.value })}
-              >
-                {w.label}
-              </button>
-            ))}
-          </div>
+      <div className={styles.sliderBlock}>
+        <div className={styles.sliderHead}>
+          <span className={styles.label}>Position</span>
+          <em>{style.bottomOffset}px</em>
         </div>
-
-        <div className={styles.group}>
-          <span className={styles.label}>Color</span>
-          <div className={styles.swatches}>
-            {SUBTITLE_COLORS.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                aria-label={c.label}
-                aria-pressed={style.color === c.id}
-                className={`${styles.swatch} ${style.color === c.id ? styles.swatchActive : ""}`}
-                style={{ backgroundColor: c.id }}
-                onClick={() => onChange({ color: c.id })}
-              />
-            ))}
-          </div>
-        </div>
-      </div>
-
-      <div className={styles.bentoRow}>
-        <div className={styles.group}>
-          <span className={styles.label}>Backdrop</span>
-          <div className={styles.segmented}>
-            {SUBTITLE_BACKGROUNDS.map((bg) => (
-              <button
-                key={bg.id}
-                type="button"
-                className={`${styles.seg} ${style.background === bg.id ? styles.segActive : ""}`}
-                onClick={() => onChange({ background: bg.id })}
-              >
-                {bg.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className={styles.group}>
-          <span className={styles.label}>Edge</span>
-          <div className={styles.segmented}>
-            {SUBTITLE_EDGES.map((edge) => (
-              <button
-                key={edge.id}
-                type="button"
-                className={`${styles.seg} ${style.edge === edge.id ? styles.segActive : ""}`}
-                onClick={() => onChange({ edge: edge.id })}
-              >
-                {edge.label}
-              </button>
-            ))}
-          </div>
-        </div>
+        <input
+          type="range"
+          min={8}
+          max={160}
+          step={4}
+          value={style.bottomOffset}
+          style={pctStyle(style.bottomOffset, 8, 160)}
+          className={styles.slider}
+          aria-label="Subtitle bottom position"
+          onChange={(e) => onChange({ bottomOffset: Number(e.target.value) })}
+        />
       </div>
 
       {(style.background === "pill" || style.background === "box") && (
-        <div className={styles.group}>
-          <div className={styles.head}>
-            <span className={styles.label}>Backdrop opacity</span>
+        <div className={styles.sliderBlock}>
+          <div className={styles.sliderHead}>
+            <span className={styles.label}>Opacity</span>
             <em>{style.bgOpacity}%</em>
           </div>
           <input
@@ -172,25 +112,106 @@ export function SubtitleCustomizer({ style, onChange, onReset }: SubtitleCustomi
             max={95}
             step={5}
             value={style.bgOpacity}
+            style={pctStyle(style.bgOpacity, 0, 95)}
+            className={styles.slider}
             aria-label="Subtitle background opacity"
             onChange={(e) => onChange({ bgOpacity: Number(e.target.value) })}
           />
         </div>
       )}
 
-      <div className={styles.footerRow}>
-        <div className={styles.timing}>
-          <span className={styles.label}>Timing</span>
-          <div className={styles.timingBtns}>
-            <button type="button" onClick={() => onChange({ delay: Number((style.delay - 0.25).toFixed(2)) })}>−0.25s</button>
-            <em>{style.delay === 0 ? "0.00s" : `${style.delay > 0 ? "+" : ""}${style.delay.toFixed(2)}s`}</em>
-            <button type="button" onClick={() => onChange({ delay: Number((style.delay + 0.25).toFixed(2)) })}>+0.25s</button>
-          </div>
-        </div>
+      <div className={styles.divider} />
 
+      <div className={styles.row}>
+        <span className={styles.label}>Weight</span>
+        <div className={styles.opts}>
+          {SUBTITLE_WEIGHTS.map((w) => (
+            <button
+              key={w.value}
+              type="button"
+              className={`${styles.opt} ${style.weight === w.value ? styles.optActive : ""}`}
+              onClick={() => onChange({ weight: w.value })}
+            >
+              {w.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className={styles.row}>
+        <span className={styles.label}>Color</span>
+        <div className={styles.swatches}>
+          {SUBTITLE_COLORS.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              aria-label={c.label}
+              aria-pressed={style.color === c.id}
+              className={`${styles.swatch} ${style.color === c.id ? styles.swatchActive : ""}`}
+              style={{ backgroundColor: c.id }}
+              onClick={() => onChange({ color: c.id })}
+            />
+          ))}
+        </div>
+      </div>
+
+      <div className={styles.row}>
+        <span className={styles.label}>Backdrop</span>
+        <div className={styles.opts}>
+          {SUBTITLE_BACKGROUNDS.map((bg) => (
+            <button
+              key={bg.id}
+              type="button"
+              className={`${styles.opt} ${style.background === bg.id ? styles.optActive : ""}`}
+              onClick={() => onChange({ background: bg.id })}
+            >
+              {bg.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className={styles.row}>
+        <span className={styles.label}>Edge</span>
+        <div className={styles.opts}>
+          {SUBTITLE_EDGES.map((edge) => (
+            <button
+              key={edge.id}
+              type="button"
+              className={`${styles.opt} ${style.edge === edge.id ? styles.optActive : ""}`}
+              onClick={() => onChange({ edge: edge.id })}
+            >
+              {edge.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className={styles.row}>
+        <span className={styles.label}>Timing</span>
+        <div className={styles.stepper}>
+          <button
+            type="button"
+            aria-label="Show subtitles 0.25 seconds earlier"
+            onClick={() => onChange({ delay: Number((style.delay - 0.25).toFixed(2)) })}
+          >
+            <Minus size={12} aria-hidden />
+          </button>
+          <em>{style.delay === 0 ? "0.00s" : `${style.delay > 0 ? "+" : ""}${style.delay.toFixed(2)}s`}</em>
+          <button
+            type="button"
+            aria-label="Show subtitles 0.25 seconds later"
+            onClick={() => onChange({ delay: Number((style.delay + 0.25).toFixed(2)) })}
+          >
+            <Plus size={12} aria-hidden />
+          </button>
+        </div>
+      </div>
+
+      <div className={styles.footer}>
         <button type="button" className={styles.resetBtn} onClick={onReset} aria-label="Reset subtitle style">
-          <RotateCcw size={12} aria-hidden />
-          <span>Reset</span>
+          <RotateCcw size={11} aria-hidden />
+          <span>Reset style</span>
         </button>
       </div>
     </div>

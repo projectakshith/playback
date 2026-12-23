@@ -1296,10 +1296,10 @@ export function CustomPlayer({
         </button>
       )}
 
-      {/* Structured obsidian Bento Settings sheet */}
+      {/* Minimal editorial Playback Settings sheet */}
       {settingsOpen && (
         <div
-          className={`${styles.settingsPanel} ${styles.settingsPanelBento} ${settingsPage === "torrent" || (settingsPage === "captions" && subtitleTab === "style") ? styles.settingsPanelWide : ""}`}
+          className={`${styles.settingsPanel} ${styles.settingsPanelSheet} ${settingsPage === "torrent" || (settingsPage === "captions" && subtitleTab === "style") ? styles.settingsPanelWide : ""}`}
           role="dialog"
           aria-label="Playback settings"
         >
@@ -1312,40 +1312,62 @@ export function CustomPlayer({
                 </button>
               </div>
 
-              <div className={styles.bentoGrid}>
-                <button type="button" className={styles.bentoTile} onClick={() => setSettingsPage("quality")}>
-                  <span className={styles.bentoTop}>Quality</span>
-                  <strong className={styles.bentoVal}>{activeQuality === -1 && currentHeight ? `${currentHeight}p` : activeQualityLabel}</strong>
+              <div className={styles.sheetList}>
+                <button type="button" className={styles.sheetRow} onClick={() => setSettingsPage("quality")}>
+                  <span className={styles.sheetLabel}>Quality</span>
+                  <span className={styles.sheetValue}>
+                    {activeQuality === -1 && currentHeight ? `${currentHeight}p` : activeQualityLabel}
+                    <ChevronRight size={13} aria-hidden />
+                  </span>
                 </button>
 
                 {sources.length > 1 && (
-                  <button type="button" className={styles.bentoTile} onClick={() => setSettingsPage("source")}>
-                    <span className={styles.bentoTop}>Source</span>
-                    <strong className={styles.bentoVal}>{sourceIndex + 1} / {sources.length}</strong>
+                  <button type="button" className={styles.sheetRow} onClick={() => setSettingsPage("source")}>
+                    <span className={styles.sheetLabel}>Source</span>
+                    <span className={styles.sheetValue}>
+                      {sourceIndex + 1} / {sources.length}
+                      <ChevronRight size={13} aria-hidden />
+                    </span>
                   </button>
                 )}
 
                 <button
                   type="button"
-                  className={`${styles.bentoTile} ${captionsOn ? styles.bentoTileAccent : ""}`}
+                  className={styles.sheetRow}
                   onClick={() => { setSubtitleTab("tracks"); setSettingsPage("captions"); }}
                 >
-                  <span className={styles.bentoTop}>
+                  <span className={styles.sheetLabel}>
                     Subtitles
-                    {captionsOn && <span className={styles.bentoDot} aria-hidden />}
+                    {captionsOn && <span className={styles.sheetDot} aria-hidden />}
                   </span>
-                  <strong className={styles.bentoVal}>{captionsOn ? selectedSubtitleLabel.split("·").pop()?.trim() || selectedSubtitleLabel : "Off"}</strong>
+                  <span className={`${styles.sheetValue} ${captionsOn ? styles.sheetValueActive : ""}`}>
+                    {captionsOn ? selectedSubtitleLabel.split("·").pop()?.trim() || selectedSubtitleLabel : "Off"}
+                    <ChevronRight size={13} aria-hidden />
+                  </span>
                 </button>
 
-                <button type="button" className={styles.bentoTile} onClick={() => setSettingsPage("speed")}>
-                  <span className={styles.bentoTop}>Speed</span>
-                  <strong className={styles.bentoVal}>{playbackRate === 1 ? "Normal" : `${playbackRate}×`}</strong>
+                {audioTracks.length > 1 && (
+                  <button type="button" className={styles.sheetRow} onClick={() => setSettingsPage("audio")}>
+                    <span className={styles.sheetLabel}>Audio</span>
+                    <span className={styles.sheetValue}>
+                      {audioTracks.find((t) => t.id === activeAudio)?.name ?? "Default"}
+                      <ChevronRight size={13} aria-hidden />
+                    </span>
+                  </button>
+                )}
+
+                <button type="button" className={styles.sheetRow} onClick={() => setSettingsPage("speed")}>
+                  <span className={styles.sheetLabel}>Speed</span>
+                  <span className={styles.sheetValue}>
+                    {playbackRate === 1 ? "Normal" : `${playbackRate}×`}
+                    <ChevronRight size={13} aria-hidden />
+                  </span>
                 </button>
 
                 {!isAnimeTitle && (
-                  <button type="button" className={styles.bentoTile} onClick={() => setSettingsPage("torrent")}>
-                    <span className={styles.bentoTop}>Torrent</span>
-                    <strong className={styles.bentoVal}>
+                  <button type="button" className={styles.sheetRow} onClick={() => setSettingsPage("torrent")}>
+                    <span className={styles.sheetLabel}>Torrent</span>
+                    <span className={styles.sheetValue}>
                       {torrentd
                         ? torrentSearchState === "loading"
                           ? "Searching…"
@@ -1355,63 +1377,71 @@ export function CustomPlayer({
                         : torrentdChecked
                           ? "Offline"
                           : "Checking…"}
-                    </strong>
+                      <ChevronRight size={13} aria-hidden />
+                    </span>
                   </button>
                 )}
 
-                <button type="button" className={styles.bentoTile} onClick={() => setSettingsPage("network")}>
-                  <span className={styles.bentoTop}>Data saver</span>
-                  <strong className={styles.bentoVal}>{profile.label === "High quality" ? `High · ${profile.maxHeight}p` : `${profile.label} · ${profile.maxHeight}p`}</strong>
+                <button type="button" className={styles.sheetRow} onClick={() => setSettingsPage("network")}>
+                  <span className={styles.sheetLabel}>Data saver</span>
+                  <span className={styles.sheetValue}>
+                    {profile.label === "High quality" ? `High · ${profile.maxHeight}p` : `${profile.label} · ${profile.maxHeight}p`}
+                    <ChevronRight size={13} aria-hidden />
+                  </span>
                 </button>
 
-                <button type="button" className={styles.bentoTile} onClick={() => setSettingsPage("picture")}>
-                  <span className={styles.bentoTop}>Picture</span>
-                  <strong className={styles.bentoVal}>{picturePresets.find((p) => p.id === picturePreset)?.label ?? "Original"}</strong>
+                <button type="button" className={styles.sheetRow} onClick={() => setSettingsPage("picture")}>
+                  <span className={styles.sheetLabel}>Picture</span>
+                  <span className={styles.sheetValue}>
+                    {picturePresets.find((p) => p.id === picturePreset)?.label ?? "Original"}
+                    <ChevronRight size={13} aria-hidden />
+                  </span>
                 </button>
 
-                <button type="button" className={styles.bentoTile} onClick={() => setSettingsPage("sleep")}>
-                  <span className={styles.bentoTop}>Sleep</span>
-                  <strong className={styles.bentoVal}>{sleepOptions.find((o) => o.minutes === sleepChoice)?.label ?? `${sleepChoice}m`}</strong>
+                <button type="button" className={styles.sheetRow} onClick={() => setSettingsPage("sleep")}>
+                  <span className={styles.sheetLabel}>Sleep timer</span>
+                  <span className={styles.sheetValue}>
+                    {sleepOptions.find((o) => o.minutes === sleepChoice)?.label ?? `${sleepChoice}m`}
+                    <ChevronRight size={13} aria-hidden />
+                  </span>
                 </button>
               </div>
 
-              {audioTracks.length > 1 && (
-                <button type="button" className={styles.menuRow} onClick={() => setSettingsPage("audio")}>
-                  <span>Audio</span>
-                  <span className={styles.menuValue}>
-                    {audioTracks.find((t) => t.id === activeAudio)?.name ?? "Default"}
-                    <ChevronRight size={14} aria-hidden />
-                  </span>
-                </button>
-              )}
+              <div className={styles.sheetDivider} />
 
-              <div className={styles.bentoToggleRow}>
+              <div className={styles.sheetList}>
                 {!isLiveBroadcast && (
                   <button
                     type="button"
-                    className={`${styles.bentoToggle} ${loop ? styles.bentoToggleOn : ""}`}
+                    className={styles.sheetRow}
                     aria-pressed={loop}
                     onClick={() => { setLoop((value) => !value); if (sleepChoice === -1) applySleepTimer(0); }}
                   >
-                    <span>Loop</span>
-                    <em>{loop ? "On" : "Off"}</em>
+                    <span className={styles.sheetLabel}>Loop playback</span>
+                    <span className={`${styles.switchTrack} ${loop ? styles.switchOn : ""}`} aria-hidden>
+                      <span className={styles.switchThumb} />
+                    </span>
                   </button>
                 )}
                 <button
                   type="button"
-                  className={`${styles.bentoToggle} ${boosted ? styles.bentoToggleOn : ""}`}
+                  className={styles.sheetRow}
                   aria-pressed={boosted}
                   onClick={() => void toggleBoost().catch((err: Error) => showToast(err.message))}
                 >
-                  <span>Boost</span>
-                  <em>{boosted ? "200%" : "Off"}</em>
+                  <span className={styles.sheetLabel}>Volume boost</span>
+                  <span className={`${styles.switchTrack} ${boosted ? styles.switchOn : ""}`} aria-hidden>
+                    <span className={styles.switchThumb} />
+                  </span>
                 </button>
               </div>
 
+              <div className={styles.sheetDivider} />
+
               <div className={styles.toolActions}>
-                <button type="button" onClick={() => void captureFrame()}><Camera size={14} /><span>Capture</span></button>
-                <button type="button" onClick={() => setSettingsPage("stats")}><Activity size={14} /><span>Stats</span></button>
-                <button type="button" onClick={() => { setSettingsOpen(false); setShortcutsOpen(true); }}><Keyboard size={14} /><span>Keys</span></button>
+                <button type="button" onClick={() => void captureFrame()}><Camera size={13} /><span>Capture</span></button>
+                <button type="button" onClick={() => setSettingsPage("stats")}><Activity size={13} /><span>Stats</span></button>
+                <button type="button" onClick={() => { setSettingsOpen(false); setShortcutsOpen(true); }}><Keyboard size={13} /><span>Keys</span></button>
               </div>
             </>
           ) : (
@@ -1438,7 +1468,7 @@ export function CustomPlayer({
               <div className={styles.menuList}>
                 {settingsPage === "picture" && <>
                   {picturePresets.map((preset) => <button key={preset.id} type="button" className={styles.optionRow} onClick={() => setPicturePreset(preset.id)}><span>{preset.label}</span>{picturePreset === preset.id && <Check size={15} />}</button>)}
-                  <div className={styles.sliderRow}><div className={styles.sliderHead}><span>Exposure</span><em>{brightness}%</em></div><input type="range" min={60} max={160} step={5} value={brightness} aria-label="Exposure" onChange={(e) => setBrightness(Number(e.target.value))} /></div>
+                  <div className={styles.sliderRow}><div className={styles.sliderHead}><span>Exposure</span><em>{brightness}%</em></div><input type="range" min={60} max={160} step={5} value={brightness} style={{ ["--pct" as string]: `${((brightness - 60) / 100) * 100}%` }} aria-label="Exposure" onChange={(e) => setBrightness(Number(e.target.value))} /></div>
                   <button type="button" className={styles.menuRow} aria-pressed={ambientLight} onClick={() => setAmbientLight((value) => !value)}><span>Ambient glow</span><span className={styles.menuValue}>{ambientLight ? "On" : "Off"}</span></button>
                   <button type="button" className={styles.menuRow} aria-pressed={zoomToFill} onClick={() => setZoomToFill((value) => !value)}><span>Zoom to fill</span><span className={styles.menuValue}>{zoomToFill ? "On" : "Off"}</span></button>
                 </>}
