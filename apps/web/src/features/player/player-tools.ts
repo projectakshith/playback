@@ -16,48 +16,78 @@ export function pictureFilter(preset: PicturePreset, brightness: number): string
 
 // The player uses anonymous CORS for its media element. Only attach an audio
 // graph after playable media and a running user-gesture AudioContext exist.
-export function useVolumeBoost(videoRef: RefObject<HTMLVideoElement | null>) {
-  const graph = useRef<{ context: AudioContext; source: MediaElementAudioSourceNode; gain: GainNode } | null>(null);
+export function useAudioControls(videoRef: RefObject<HTMLVideoElement | null>) {
+  const graph = useRef<{
+    context: AudioContext;
+    source: MediaElementAudioSourceNode;
+    delay: DelayNode;
+    gain: GainNode;
+  } | null>(null);
   const [boosted, setBoosted] = useState(false);
+  const [audioDelayMs, setAudioDelayMsState] = useState(0);
   const changing = useRef(false);
-  const toggle = useCallback(async () => {
-    if (changing.current) return;
+
+  const ensureGraph = useCallback(async () => {
     const video = videoRef.current;
-    if (!video || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) throw new Error("Start playback before enabling volume boost.");
+    if (!video || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
+      throw new Error("Start playback before adjusting audio.");
+    }
+    let audio = graph.current;
+    if (!audio) {
+      if (typeof AudioContext === "undefined") {
+        throw new Error("Audio processing is unavailable in this browser.");
+      }
+      const context = new AudioContext();
+      try {
+        await context.resume();
+        const source = context.createMediaElementSource(video);
+        const delay = context.createDelay(2.0);
+        const gain = context.createGain();
+        source.connect(delay).connect(gain).connect(context.destination);
+        audio = { context, source, delay, gain };
+        graph.current = audio;
+      } catch (error) {
+        await context.close().catch(() => {});
+        throw error;
+      }
+    }
+    if (audio.context.state === "suspended") await audio.context.resume();
+    return audio;
+  }, [videoRef]);
+
+  const toggleBoost = useCallback(async () => {
+    if (changing.current) return;
     changing.current = true;
     try {
-      let audio = graph.current;
-      if (!audio) {
-        if (typeof AudioContext === "undefined") throw new Error("Volume boost is unavailable in this browser.");
-        const context = new AudioContext();
-        try {
-          await context.resume();
-          const source = context.createMediaElementSource(video);
-          const gain = context.createGain();
-          source.connect(gain).connect(context.destination);
-          audio = { context, source, gain };
-          graph.current = audio;
-        } catch (error) {
-          await context.close().catch(() => {});
-          throw error;
-        }
-      }
-      if (audio.context.state === "suspended") await audio.context.resume();
+      const audio = await ensureGraph();
       const next = !boosted;
       audio.gain.gain.setTargetAtTime(next ? 2 : 1, audio.context.currentTime, 0.04);
       setBoosted(next);
-    } finally { changing.current = false; }
-  }, [boosted, videoRef]);
+    } finally {
+      changing.current = false;
+    }
+  }, [boosted, ensureGraph]);
+
+  const setAudioDelayMs = useCallback(async (rawMs: number) => {
+    const nextMs = Math.max(0, Math.min(1500, Math.round(rawMs / 25) * 25));
+    setAudioDelayMsState(nextMs);
+    if (nextMs === 0 && !graph.current) return;
+    const audio = await ensureGraph();
+    audio.delay.delayTime.setTargetAtTime(nextMs / 1000, audio.context.currentTime, 0.03);
+  }, [ensureGraph]);
+
   useEffect(() => () => {
     const audio = graph.current;
     if (audio) {
       audio.source.disconnect();
+      audio.delay.disconnect();
       audio.gain.disconnect();
       void audio.context.close();
       graph.current = null;
     }
   }, []);
-  return { boosted, toggle };
+
+  return { boosted, toggleBoost, audioDelayMs, setAudioDelayMs };
 }
 
 // Sample just 144 pixels at three frames per second, and update one CSS

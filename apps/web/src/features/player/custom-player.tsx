@@ -49,7 +49,7 @@ import {
   type TorrentSession,
 } from "./local-torrent";
 import styles from "./custom-player.module.css";
-import { pictureFilter, picturePresets, saveVideoFrame, useAmbientLight, useVolumeBoost, type PicturePreset } from "./player-tools";
+import { pictureFilter, picturePresets, saveVideoFrame, useAmbientLight, useAudioControls, type PicturePreset } from "./player-tools";
 import { PlayerStats } from "./player-stats";
 import { usePlayerToggle } from "./player-toggle";
 import { rankSources, recordSourceOutcome, sourceHealthLabel } from "./source-health";
@@ -265,7 +265,7 @@ export function CustomPlayer({
   const [loop, setLoop] = useState(false);
   const [customSpeed, setCustomSpeed] = useState(1);
   const [customSleep, setCustomSleep] = useState(45);
-  const { boosted, toggle: toggleBoost } = useVolumeBoost(videoRef);
+  const { boosted, toggleBoost, audioDelayMs, setAudioDelayMs } = useAudioControls(videoRef);
   useAmbientLight(videoRef, containerRef, ambientLight, activeSource?.id);
   const [sleepChoice, setSleepChoice] = useState(0); // 0 = off, >0 = mins, -1 = end of title
   const [fullscreen, setFullscreen] = useState(false);
@@ -1379,15 +1379,20 @@ export function CustomPlayer({
                   </span>
                 </button>
 
-                {audioTracks.length > 1 && (
-                  <button type="button" className={styles.sheetRow} onClick={() => setSettingsPage("audio")}>
-                    <span className={styles.sheetLabel}>Audio</span>
-                    <span className={styles.sheetValue}>
-                      {audioTracks.find((t) => t.id === activeAudio)?.name ?? "Default"}
-                      <ChevronRight size={13} aria-hidden />
-                    </span>
-                  </button>
-                )}
+                <button type="button" className={styles.sheetRow} onClick={() => setSettingsPage("audio")}>
+                  <span className={styles.sheetLabel}>
+                    Audio
+                    {audioDelayMs > 0 && <span className={styles.sheetDot} aria-hidden />}
+                  </span>
+                  <span className={`${styles.sheetValue} ${audioDelayMs > 0 ? styles.sheetValueActive : ""}`}>
+                    {audioDelayMs > 0
+                      ? `+${audioDelayMs}ms`
+                      : audioTracks.length > 1
+                        ? (audioTracks.find((t) => t.id === activeAudio)?.name ?? "Default")
+                        : "Sync"}
+                    <ChevronRight size={13} aria-hidden />
+                  </span>
+                </button>
 
                 <button type="button" className={styles.sheetRow} onClick={() => setSettingsPage("speed")}>
                   <span className={styles.sheetLabel}>Speed</span>
@@ -1551,17 +1556,45 @@ export function CustomPlayer({
 
                 {settingsPage === "sleep" && <form className={styles.customOption} onSubmit={(e) => { e.preventDefault(); if (customSleep >= 1 && customSleep <= 720) { applySleepTimer(customSleep); setSettingsPage("root"); } }}><label>Minutes <input aria-label="Custom sleep minutes" type="number" min={1} max={720} value={customSleep} onChange={(e) => setCustomSleep(Number(e.target.value))} /></label><button type="submit">Set</button></form>}
 
-                {settingsPage === "audio" && audioTracks.map((track) => (
-                  <button
-                    key={track.id}
-                    type="button"
-                    className={styles.optionRow}
-                    onClick={() => { setAudioTrack(track.id); setSettingsPage("root"); }}
-                  >
-                    <span>{track.name}</span>
-                    {track.id === activeAudio && <Check size={15} aria-hidden />}
-                  </button>
-                ))}
+                {settingsPage === "audio" && (
+                  <>
+                    {audioTracks.length > 1 && audioTracks.map((track) => (
+                      <button
+                        key={track.id}
+                        type="button"
+                        className={styles.optionRow}
+                        onClick={() => { setAudioTrack(track.id); setSettingsPage("root"); }}
+                      >
+                        <span>{track.name}</span>
+                        {track.id === activeAudio && <Check size={15} aria-hidden />}
+                      </button>
+                    ))}
+                    <div className={styles.sliderRow}>
+                      <div className={styles.sliderHead}>
+                        <span>Audio delay</span>
+                        <em>{audioDelayMs === 0 ? "0 ms" : `+${audioDelayMs} ms`}</em>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={1500}
+                        step={25}
+                        value={audioDelayMs}
+                        style={{ ["--pct" as string]: `${(audioDelayMs / 1500) * 100}%` }}
+                        aria-label="Audio delay in milliseconds"
+                        onChange={(e) => void setAudioDelayMs(Number(e.target.value)).catch((err: Error) => showToast(err.message))}
+                      />
+                      <div className={styles.syncMiniRow}>
+                        <button type="button" onClick={() => void setAudioDelayMs(audioDelayMs - 25).catch((err: Error) => showToast(err.message))}>−25</button>
+                        <button type="button" onClick={() => void setAudioDelayMs(0).catch((err: Error) => showToast(err.message))}>Reset</button>
+                        <button type="button" onClick={() => void setAudioDelayMs(audioDelayMs + 25).catch((err: Error) => showToast(err.message))}>+25</button>
+                      </div>
+                      <p className={styles.syncHint}>
+                        Delays sound when audio plays before picture. For negative offset, switch source or use the macOS app with libmpv.
+                      </p>
+                    </div>
+                  </>
+                )}
 
                 {settingsPage === "source" && sources.map((src, idx) => (
                   <button
