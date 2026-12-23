@@ -7,7 +7,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestToVTTConvertsSRT(t *testing.T) {
@@ -227,5 +230,140 @@ func TestExternalSubtitlesSurvivesSubSenseFailure(t *testing.T) {
 	tracks := New("http://backend.local").ExternalSubtitles(context.Background(), "tv", "tt0903747", 1, 2)
 	if len(tracks) != 1 || tracks[0].Label != "OpenSubtitles · English" || tracks[0].ID != "opensub-eng-0" {
 		t.Fatalf("expected OpenSubtitles track when SubSense fails, got %+v", tracks)
+	}
+}
+
+func TestExternalSubtitlesCachesTrackLists(t *testing.T) {
+	var osHits atomic.Int32
+	osStub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		osHits.Add(1)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"subtitles": []map[string]any{
+				{"id": "1", "url": "https://subs.example/en.srt", "lang": "eng", "subtitleFileName": "Movie.en.srt"},
+			},
+		})
+	}))
+	defer osStub.Close()
+	subsenseStub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"subtitles": []map[string]any{}})
+	}))
+	defer subsenseStub.Close()
+	oldOS := openSubtitlesV3Base
+	openSubtitlesV3Base = osStub.URL
+	defer func() { openSubtitlesV3Base = oldOS }()
+	oldSubsense := subsenseBase
+	subsenseBase = subsenseStub.URL
+	defer func() { subsenseBase = oldSubsense }()
+
+	service := New("http://backend.local")
+	first := service.ExternalSubtitles(context.Background(), "tv", "tt0903747", 1, 1)
+	if len(first) != 1 {
+		t.Fatalf("expected 1 track, got %+v", first)
+	}
+	// Mutating a returned slice must not corrupt the cached copy.
+	first[0].Label = "mutated"
+	second := service.ExternalSubtitles(context.Background(), "tv", "tt0903747", 1, 1)
+	if len(second) != 1 || second[0].Label != "OpenSubtitles · English" {
+		t.Fatalf("expected cached label, got %+v", second)
+	}
+	if got := osHits.Load(); got != 1 {
+		t.Fatalf("expected 1 upstream lookup, got %d", got)
+	}
+	// Different episode keys are cached independently.
+	_ = service.ExternalSubtitles(context.Background(), "tv", "tt0903747", 1, 2)
+	if got := osHits.Load(); got != 2 {
+		t.Fatalf("expected new lookup for next episode, got %d", got)
+	}
+}
+
+func TestExternalSubtitlesCoalescesConcurrentLookups(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var once sync.Once
+	var hits atomic.Int32
+	osStub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		once.Do(func() { close(started) })
+		<-release
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"subtitles": []map[string]any{
+				{"id": "1", "url": "https://subs.example/en.srt", "lang": "eng", "subtitleFileName": "Movie.en.srt"},
+			},
+		})
+	}))
+	defer osStub.Close()
+	subsenseStub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"subtitles": []map[string]any{}})
+	}))
+	defer subsenseStub.Close()
+	oldOS := openSubtitlesV3Base
+	openSubtitlesV3Base = osStub.URL
+	defer func() { openSubtitlesV3Base = oldOS }()
+	oldSubsense := subsenseBase
+	subsenseBase = subsenseStub.URL
+	defer func() { subsenseBase = oldSubsense }()
+
+	service := New("http://backend.local")
+	results := make(chan int, 2)
+	for i := 0; i < 2; i++ {
+		go func() {
+			results <- len(service.ExternalSubtitles(context.Background(), "movie", "tt15239678", 0, 0))
+		}()
+	}
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("lookup did not start")
+	}
+	time.Sleep(30 * time.Millisecond)
+	close(release)
+	for i := 0; i < 2; i++ {
+		select {
+		case n := <-results:
+			if n != 1 {
+				t.Fatalf("expected 1 track, got %d", n)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("lookup did not finish")
+		}
+	}
+	if got := hits.Load(); got != 1 {
+		t.Fatalf("expected coalesced single upstream lookup, got %d", got)
+	}
+}
+
+func TestServeProxyCachesConvertedVTT(t *testing.T) {
+	var hits atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		_, _ = io.WriteString(w, "1\n00:00:02,000 --> 00:00:03,000\nHi\n")
+	}))
+	defer upstream.Close()
+
+	service := New("http://backend.local")
+	proxyURL := service.proxyURL(upstream.URL + "/up.srt")
+	token := strings.SplitN(proxyURL, "t=", 2)[1]
+
+	for i, want := range []string{"MISS", "HIT"} {
+		rec := httptest.NewRecorder()
+		service.ServeProxy(rec, httptest.NewRequest(http.MethodGet, "/api/subtitles/proxy?t="+token, nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("call %d: expected 200, got %d", i, rec.Code)
+		}
+		if got := rec.Header().Get("X-Subtitle-Cache"); got != want {
+			t.Fatalf("call %d: expected cache %q, got %q", i, want, got)
+		}
+		if !strings.Contains(rec.Body.String(), "00:00:02.000 --> 00:00:03.000") {
+			t.Fatalf("call %d: unexpected body %q", i, rec.Body.String())
+		}
+	}
+	if got := hits.Load(); got != 1 {
+		t.Fatalf("expected 1 upstream fetch, got %d", got)
+	}
+
+	head := httptest.NewRecorder()
+	service.ServeProxy(head, httptest.NewRequest(http.MethodHead, "/api/subtitles/proxy?t="+token, nil))
+	if head.Code != http.StatusOK || head.Body.Len() != 0 || head.Header().Get("Content-Length") == "" {
+		t.Fatalf("unexpected HEAD response: code=%d len=%d headers=%v", head.Code, head.Body.Len(), head.Header())
 	}
 }
