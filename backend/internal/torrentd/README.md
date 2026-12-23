@@ -57,6 +57,10 @@ session-relative. A seek outside that interval starts a fresh remux with its
 own time zero. Evicted segments return HTTP 404. Idle remux sessions are
 removed after ten minutes without access.
 
+Remux output uses 2-second fMP4 segments (`-hls_time 2`, EVENT playlist).
+Because ffmpeg is paced with `-re`, the first playable segment is ready in
+about 2 seconds instead of 4, which also shortens the wait for seek restarts.
+
 ## VPN note
 
 `TORRENTD_INTERFACE` socket binding is not implemented yet: peers currently see

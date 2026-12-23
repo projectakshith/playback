@@ -145,7 +145,9 @@ func (m *remuxManager) Start(ctx context.Context, torrentID string, fileIdx *int
 	}
 	args = append(args,
 		"-c:a", "aac", "-b:a", "640k", "-ac", "6",
-		"-f", "hls", "-hls_time", "4", "-hls_playlist_type", "event", "-hls_list_size", "0",
+		// 2 s segments halve time-to-first-frame for this realtime-paced
+		// (-re) remux, so startup and seek restarts become playable sooner.
+		"-f", "hls", "-hls_time", "2", "-hls_playlist_type", "event", "-hls_list_size", "0",
 		"-hls_segment_type", "fmp4", "-hls_flags", "independent_segments+split_by_time+temp_file",
 		"-hls_fmp4_init_filename", "init.mp4",
 		"-hls_segment_filename", filepath.Join(dir, "seg_%06d.m4s"),
