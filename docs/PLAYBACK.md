@@ -589,3 +589,15 @@ in 9–15 ms.
   `edge.catflix.mov` API; Remux/HEVC Main 10 quality UI) but is not wired in
   because its source API requires solving Cap verification. Research notes are
   in `~/Documents/pstream-re/docs/34-catflix.md`.
+- Plan JSON repeats the merged subtitle library on every source (340 KB–1 MB
+  uncompressed, roughly 75% smaller with gzip); a plan-level shared subtitle list
+  would shrink transfers but is not implemented yet.
+- Web HLS tuning (`abrBandWidthUpFactor`, `maxBufferSize`, High quality
+  `testBandwidth: false`) is verified by TypeScript and lint only; browser-side
+  playback checks of the ABR profiles are still pending.
+- `torrentd` remux uses 2 s fMP4 EVENT segments (unit-tested). A fresh live
+  remux was not run on 2026-12-23 because free disk was below the daemon's 1 GiB
+  startup reserve; run `df -h` and retry when space is available.
+- VPN socket binding (`TORRENTD_INTERFACE`) is still unimplemented: `torrentd`
+  listens on loopback only and `/health` reports `vpnBound:false`. Keep the OS
+  VPN/kill switch active while torrenting.

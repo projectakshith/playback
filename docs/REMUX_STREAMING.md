@@ -339,6 +339,10 @@ ffmpeg -i input.mkv -map 0:v:0 -map 0:a:0 -c:v copy -c:a aac -b:a 384k \
   sources remain optional when keys are configured.
 - Remux transport verified live with the CC-licensed Sintel torrent: Range 206
   from local daemon and ffmpeg HLS fMP4 (`master.m3u8` + `seg_*.m4s`) in <1s.
+- Remux now emits 2 s fMP4 EVENT segments (`-hls_time 2`) to halve first-frame
+  and seek-restart time under `-re` pacing. Covered by `go test ./internal/torrentd/...`;
+  a fresh live remux was not run on 2026-12-23 because free disk was below the
+  daemon's 1 GiB startup reserve.
 - VPN caveat: `TORRENTD_INTERFACE` socket binding is not yet implemented in the
   daemon; `/health` returns `vpnBound:false` and the Torrent panel shows an
   "IP visible to peers" warning. Use VPN kill switch/interface binding at OS

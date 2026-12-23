@@ -103,6 +103,19 @@ Measured 2026-12-23 against the local backend (live providers):
 | Converted WebVTT subtitle (71 KB): first → repeat | no cache | 72–81 ms → 0.6 ms (`HIT`) |
 | Cached `/api/playback/{id}` (Dune: Part Two) | — | 9–15 ms |
 
+**Verification (2026-12-23):** passed `go test ./...`, `go test -race` on
+`internal/playback`, `internal/streamproxy`, `internal/subtitles`, `go vet ./...`,
+`go build ./...`, `npx tsc --noEmit`, and `npm run lint -- --quiet`.
+Not live-verified this pass: 2 s remux segments (free disk was below `torrentd`'s
+1 GiB startup reserve, so only `go test ./internal/torrentd/...` covers them) and
+browser-side playback of the tuned ABR profiles (static checks only).
+
+**Open items from this pass:** send the merged subtitle library once at plan level
+instead of repeating it on every source (plan JSON is 340 KB–1 MB uncompressed);
+real-browser HLS checks for the tuned ABR profiles; `torrentd` VPN socket binding
+(`TORRENTD_INTERFACE`, `/health` currently `vpnBound:false`); disk-backed caches and
+persisted provider health remain on the roadmap above.
+
 ---
 
 ## 4. Streaming SSR, Compression & Router Caching
