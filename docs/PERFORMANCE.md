@@ -65,11 +65,12 @@ Implemented in [`playback-cache.ts`](../apps/web/src/features/player/playback-ca
   - Prefetch starts `/api/playback/events/{id}` (NDJSON/SSE progress stream, JSON fallback).
   - If the user navigates to `/watch/[id]` **mid-prefetch**, `PlayerView` subscribes directly to the already-running session — displaying live provider updates immediately without sending a duplicate request to backend providers.
   - Once resolved, live plans (never empty/unavailable responses) are cached in memory for `5 min`.
-- **Initial media warmup (`warmInitialMedia`)**:
-  - After the winning stream is selected, Playback warms only the lightweight start of the video into the browser HTTP cache:
-    - **HLS**: Master `.m3u8` → first variant playlist → optional `#EXT-X-MAP` init segment → first media segment (`seg[0]`).
-    - **MP4**: First `1.5 MiB` via `Range: bytes=0-1572863`.
-  - Automatically skipped on `saveData`, `slow-2g`, and `2g` connections.
+- **Non-blocking candidate preflight (`schedulePlaybackPreflight`)**:
+  - Once a plan resolves (or is replayed from cache), Playback ranks candidates with remembered source profile + health/reachability and checks up to 2–6 top sources in the background (concurrency 1–3 by connection; `saveData`/2G skipped; live/demo/torrent skipped).
+  - A probe fetches the HLS master → media/variant playlist (5 s / 6 s timeouts, 10-minute result cache) or an MP4 `1.5 MiB` range, recording readiness, latency and the observed ladder for quality selection.
+  - Only the source that currently ranks first is warmed into the browser HTTP cache: HLS init segment + first media segment, or MP4 `Range: bytes=0-1572863`. Warm fetches are bounded (256 URLs) and fire-and-forget, so clicking **Watch now** never waits on unfinished probes.
+  - Preflight is throttled to once per 2 minutes per title/episode.
+- **Resume-write cadence**: continue-watching state (position + source fingerprint) is persisted at most once per 5-second bucket instead of on every `timeupdate`.
 - **Hover intent**: Hovering **Watch now** or any **episode card** immediately triggers `prefetchPlaybackPlan` for that exact movie or episode.
 - **Optimistic instant seeking** ([`custom-player.tsx`](../apps/web/src/features/player/custom-player.tsx)):
   - Pointer-capture click/drag scrubbing moves the played bar, thumb, and timestamp instantly before HLS finishes fetching the target segment.
@@ -77,7 +78,7 @@ Implemented in [`playback-cache.ts`](../apps/web/src/features/player/playback-ca
 - **Adaptive bitrate & failover** ([`use-hls-player.ts`](../apps/web/src/features/player/use-hls-player.ts), [`bandwidth.ts`](../apps/web/src/features/player/bandwidth.ts)):
   - Connection-aware `hls.js` buffer limits, forward byte caps (`maxBufferSize`), `abrEwmaDefaultEstimate`, `autoLevelCapping`, and `capLevelToPlayerSize`.
   - `abrBandWidthUpFactor` is tuned per mode (0.6 low bandwidth, 0.75 constrained, 0.8 auto, 0.9 high quality) so ABR steps up to a high rung quickly once bandwidth allows; High quality also sets `testBandwidth: false` and an 8 Mbps starting estimate so the first fragment starts at the ABR-estimated rung instead of probing the lowest level.
-  - A startup/stall watchdog silently fails over to the next ranked source.
+  - A startup/stall watchdog gives a stalled stream one in-place recovery attempt before failing over; offline network loss waits for the `online` event instead of poisoning source health. Failover keeps the current position, preserves fullscreen when possible, applies cooldowns, and stops after 3 automatic switches in 10 minutes. Hidden-tab time is excluded from stall evidence.
 
 ### Backend resolution budgets & caches
 

@@ -299,9 +299,13 @@ least one provider returned a source, otherwise `"unavailable"` with an empty
 | `player-view.tsx` | Query hints (title/year/TV season+episode from `/watch/[id]?season=&episode=`), NDJSON progress stream, passes live provider progress to the player immediately (no separate loading page), JSON fallback, unavailable fallback, remount per title/episode. |
 | `providers.ts` | Provider ids/labels, progress types, status label helper. |
 | `bandwidth.ts` | `NetworkMode` persisted in `localStorage["playback.networkMode"]`; `navigator.connection` (`effectiveType`, `downlink`, `saveData`, change events) via `useSyncExternalStore`. Profiles: Auto / Data saver / High quality + constrained tier. |
-| `use-hls-player.ts` | hls.js setup, ABR cap, buffer config, retry limits, stall/start watchdog, native MP4/native HLS fallback, resume position, level/bitrate reporting, audio tracks. |
-| `custom-player.tsx` + `.module.css` | Full player UI: source chip/picker, data-saver chip, quality/speed/audio/sleep/source/network/subtitles settings pages, captions, auto-fallback toast, exposure slider, keyboard shortcuts, PiP/fullscreen, `backHref` override (sports). |
-| `continue-watching-store.ts` | localStorage-backed resume store (`playback:continue-watching`), episode-key aware `getWatchProgress`/`saveWatchProgress`. |
+| `use-hls-player.ts` | hls.js setup, ABR cap, buffer config, retry limits, stall/start watchdog with in-place recovery, offline wait/recover, hidden-tab exclusion, observed ladder callback, native MP4/native HLS fallback, resume position, level/bitrate reporting, audio tracks. |
+| `custom-player.tsx` + `.module.css` | Full player UI: source chip/picker, data-saver chip, quality/speed/audio/sleep/source/network/subtitles settings pages, captions, auto-fallback toast, exposure slider, keyboard shortcuts, PiP/fullscreen (restored across failover), `backHref` override (sports). |
+| `continue-watching-store.ts` | localStorage-backed resume store (`playback:continue-watching`), episode-key aware `getWatchProgress`/`saveWatchProgress`, optional source fingerprint. |
+| `source-quality.ts` | Quality label normalization (height/tier/bitrate), provider/quality lane fingerprints, preference match strength. |
+| `stream-memory.ts` | Per-title/episode and series source-profile memory (`playback:stream-memory:v1`, 30-day TTL, no URLs). |
+| `source-health.ts` | Provider/source playback health (`playback:source-health:v2`), observed ladder, decayed reliability scoring, cooldowns, quality/reliability ranking, probe cache. |
+| `source-preflight.ts` | Non-blocking background source probes and single-candidate media warmup after a plan resolves or loads from cache. |
 | `types.ts` | `StreamSource`, `SubtitleTrack`, `PlaybackPlan`, `QualityOption`, `AudioOption`. |
 
 ### Bandwidth modes
@@ -334,24 +338,65 @@ changes and `navigator.connection` change events re-apply without recreating the
   switch aborts cannot surface as unhandled `AbortError`).
 - Fatal error handling: network errors retry `startLoad()` up to 2 times;
   media errors call `recoverMediaError()` once; then `onSourceFailed(reason)`.
+  If the browser reports offline, the hook waits for the `online` event and
+  retries the same source instead of blaming and switching away from it.
 - **Watchdog**: every 2 s checks playback progress. If not started within 12 s
-  → fail `"timed out starting"`; if playing but no timeupdate progress for 10 s
-  → fail `"playback stalled"`. Cleaned up on unmount/source change.
-- Native MP4/native HLS: one network reload retry, then fail with reason.
+  → fail `"timed out starting"`; if playing but no timeupdate progress for 10 s,
+  it first attempts one in-place recovery (`hls.startLoad()` / `video.load()`)
+  and only reports `"playback stalled"` on sustained stall. Hidden-tab time is
+  excluded from progress watchdogs. Cleaned up on unmount/source change.
+- **Observed ladder**: `MANIFEST_PARSED` reports max height/bitrate to
+  `source-health.ts` so real stream ladders refine reachable quality even when
+  background preflight did not run.
+- Native MP4/native HLS: one network reload retry, one in-place recovery for
+  stalls, then fail with reason.
 - `streamError` spinner cleared on `onPlaying` and `onCanPlay`.
 
 ### Source selection & auto-fallback
 
 - Top-bar source chip: `index/total · source label · current height (or declared quality) · live bitrate`
   — click opens the source picker (settings page "Source").
-- Source picker lists all plan sources with quality and `CC N` caption count;
-  manual selection preserves the current position.
-- On `onSourceFailed`, the failed source id is recorded, current time is saved
-  as `resumeAt`, next untried source in priority order is selected, toast shows
-  `"<old>" failed (<reason>). Trying "<new>"…`; if none remain, an all-failed
-  banner is shown. Manual pick retries a source and clears its failure.
-- Plan sources are ordered by provider priority (Cyneva, Punkflix, PlayAPI,
-  Movenerds, NovaHD, Movix, Rivo, YeniMe, FlikHub).
+- Ranking is quality-first with a reliability veto:
+  - quality is the highest rung reachable under the active network cap from the
+    observed/probed ladder or normalized declared label (`Auto`/unknown is not
+    treated as top quality);
+  - sources with a cooling cooldown or failed probe drop behind clean candidates;
+  - sources with negative health evidence that score far below the best option
+    are gated out; untested clean sources are not vetoed just for being untested;
+  - ties break by remembered source profile, reliability, bitrate, startup
+    latency and original plan order. Provider order from backend priority
+    (Cyneva, Punkflix, PlayAPI, Movenerds, NovaHD, Movix, Rivo, YeniMe, FlikHub)
+    is the final tie-breaker only.
+- **Memory**: after a source reaches playback, `stream-memory.ts` stores its
+  provider/transport/quality-lane fingerprint for the title/episode and for the
+  series. Returning or auto-advancing prefers the matching profile if the new
+  plan contains it; fresh URLs are always resolved from the new plan.
+- **Pinning**: once a source produces its first frame its source id is pinned,
+  so later plan/profile re-rankings or newly arriving candidates do not switch
+  it. Changing source is explicit user action or failure evidence only.
+- **Preflight**: after a plan resolves or loads from cache,
+  `source-preflight.ts` probes up to 2–6 candidate manifests (or MP4 range) with
+  bounded concurrency, caches results for 10 minutes, and warms only the
+  currently best candidate's init + first segment (or 1.5 MiB MP4 range).
+  Live, demo, torrent and save-data/slow connections are skipped; playback
+  never waits for probes.
+- **Failover**: on `onSourceFailed`, the failed source id is marked, current
+  logical position is kept, and the next source is chosen from live-ranked
+  remaining sources (never a cooling cooldown). Stalls get one in-place recovery
+  attempt first; offline network faults do not poison health. Automatic
+  switches are capped at 3 per 10 minutes; then an all-failed banner is shown.
+  Toast shows `"<old>" failed (<reason>). Trying "<new>"…`.
+  Runtime mismatch/stream-too-short are content rejections: they switch source
+  without recording a reliability failure. The failed source's cooldown starts
+  at 10 minutes and doubles on repeated failures up to 6 hours.
+- **Manual choice**: selecting a source in the picker preserves the current
+  position, clears that source's cooldown, resets the automatic switch budget,
+  and pins it. If the player was fullscreen, the source switch window tries to
+  restore fullscreen on the stable player container if the browser exits it
+  while replacing media.
+- Source picker lists all plan sources with quality, `CC N` caption count,
+  health label (`Ready 0.4s · 1080p`, `Untested`, `Cooling 10m`, percentage
+  starts, etc.) and a “Last used” marker for the remembered profile.
 
 ### Captions
 
@@ -388,10 +433,14 @@ changes and `navigator.connection` change events re-apply without recreating the
   the saved timestamp/progress bar and a “Continuing from m:ss” badge; sources
   load in the background and the first playable source seeks to that position
   on `loadedmetadata`.
-- `resumeAt` state is updated before any source switch (manual or fallback) and
-  applied on the new source's `loadedmetadata` (clamped to duration - 1 s).
-- Progress saved every 5 s while playing (`currentTime >= 10`), including
-  season/episode/episodeKey; entries >95% complete are removed from the
+- `resumeAt` state is updated before any source switch (manual or failover) and
+  applied on the new source's `loadedmetadata` (clamped to duration - 1 s). If
+  the failed source never produced playback (startup error, runtime mismatch),
+  the target resume position is kept instead of falling back to zero, so
+  failover restarts at the same timing.
+- Progress is persisted at most once per 5-second bucket while playing
+  (`currentTime >= 10`), including season/episode/episodeKey and the active
+  source fingerprint; entries >95% complete are removed from the
   continue-watching shelf. Store is localStorage key `playback:continue-watching`.
 
 ### Keyboard & controls
