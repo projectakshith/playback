@@ -19,11 +19,11 @@ export interface SubtitleStyle {
   delay: number; // seconds, negative shows earlier
 }
 
-const STORAGE_KEY = "playback.subtitleStyle.v1";
+const STORAGE_KEY = "playback.subtitleStyle.v2";
 
 export const DEFAULT_SUBTITLE_STYLE: SubtitleStyle = {
-  font: "inter",
-  size: 23,
+  font: "montserrat",
+  size: 15,
   weight: 600,
   color: "#f5f2eb",
   background: "shadow",
