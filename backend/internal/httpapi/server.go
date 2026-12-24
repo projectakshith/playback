@@ -56,10 +56,11 @@ func NewServer(cfg config.Config) *Server {
 	// configured, then verified scraped providers, then single-source ones.
 	playbackService := playback.NewService(
 		providers.NewAniLight(),
+		providers.NewAnikoto(),
 		providers.NewAniDap(),
 		debridResolver,
-		providers.NewCyneva(),
 		providers.NewPunkflix(),
+		providers.NewCyneva(),
 		providers.NewKaizoku(),
 		providers.NewPlayAPI(),
 		providers.NewMovenerds(),
