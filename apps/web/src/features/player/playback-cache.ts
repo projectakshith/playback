@@ -2,6 +2,7 @@
 
 import type { PlaybackPlan } from "./types";
 import type { ProviderProgress, ProviderStatus } from "./providers";
+import { schedulePlaybackPreflight } from "./source-preflight";
 
 const API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080").replace(/\/$/, "");
 const CACHE_TTL_MS = 5 * 60 * 1000;
@@ -43,7 +44,6 @@ interface ActiveSession extends PlaybackSessionSnapshot {
 
 const planCache = new Map<string, CacheEntry>();
 const activeSessions = new Map<string, ActiveSession>();
-const warmedUrls = new Set<string>();
 
 export function buildPlaybackKey(id: string, season = 1, episode = 1): string {
   return `${id}:${season}:${episode}`;
@@ -97,64 +97,6 @@ function notify(session: ActiveSession) {
   }
 }
 
-function warmByteRange(url: string, range?: string): void {
-  if (!url || warmedUrls.has(url)) return;
-  warmedUrls.add(url);
-  const headers: HeadersInit = range ? { Range: range } : {};
-  void fetch(url, { mode: "cors", credentials: "omit", headers }).catch(() => {});
-}
-
-// Warm the HLS manifest, first media playlist, optional init segment, AND first video segment
-// (or first ~1.5 MB for MP4) into the browser cache so clicking Watch starts instantly.
-async function warmInitialMedia(url: string, type: string): Promise<void> {
-  if (!url || warmedUrls.has(url) || !shouldPrefetch()) return;
-  if (type === "mp4") {
-    warmByteRange(url, "bytes=0-1572863");
-    return;
-  }
-  if (type !== "hls") return;
-
-  warmedUrls.add(url);
-  try {
-    const res = await fetch(url, { mode: "cors", credentials: "omit" });
-    if (!res.ok) return;
-    let playlistUrl = url;
-    let text = await res.text();
-
-    // If master playlist, follow the first variant playlist (usually lowest/auto-start rung).
-    const firstNonComment = text
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .find((line) => line && !line.startsWith("#"));
-    if (firstNonComment && /\.m3u8(\?|$)/i.test(firstNonComment)) {
-      playlistUrl = new URL(firstNonComment, url).toString();
-      if (!warmedUrls.has(playlistUrl)) {
-        warmedUrls.add(playlistUrl);
-        const subRes = await fetch(playlistUrl, { mode: "cors", credentials: "omit" });
-        if (!subRes.ok) return;
-        text = await subRes.text();
-      }
-    }
-
-    const lines = text.split(/\r?\n/).map((line) => line.trim());
-
-    // Warm fMP4 init segment if declared.
-    const mapLine = lines.find((line) => line.startsWith("#EXT-X-MAP:"));
-    const mapMatch = mapLine?.match(/URI="([^"]+)"/);
-    if (mapMatch?.[1]) {
-      warmByteRange(new URL(mapMatch[1], playlistUrl).toString());
-    }
-
-    // Warm the very first media segment so frame 1 is ready immediately.
-    const firstSegment = lines.find((line) => line && !line.startsWith("#"));
-    if (firstSegment) {
-      warmByteRange(new URL(firstSegment, playlistUrl).toString());
-    }
-  } catch {
-    // Speculative warmup failures are intentionally silent.
-  }
-}
-
 export function getOrStartPlaybackSession(target: PrefetchTarget): ActiveSession {
   const season = target.season ?? 1;
   const episode = target.episode ?? 1;
@@ -162,6 +104,7 @@ export function getOrStartPlaybackSession(target: PrefetchTarget): ActiveSession
 
   const cached = getCachedPlaybackPlan(key);
   if (cached) {
+    void schedulePlaybackPreflight(cached, target);
     return {
       providers: {},
       plan: cached,
@@ -192,8 +135,7 @@ export function getOrStartPlaybackSession(target: PrefetchTarget): ActiveSession
     session.done = true;
     if (plan.sources && plan.sources.length > 0) {
       storePlaybackPlan(key, plan);
-      const top = plan.sources[0];
-      if (top?.url) void warmInitialMedia(top.url, top.type);
+      void schedulePlaybackPreflight(plan, target);
     }
     notify(session);
     activeSessions.delete(key);
