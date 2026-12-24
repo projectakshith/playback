@@ -367,3 +367,37 @@ func TestServeProxyCachesConvertedVTT(t *testing.T) {
 		t.Fatalf("unexpected HEAD response: code=%d len=%d headers=%v", head.Code, head.Body.Len(), head.Header())
 	}
 }
+
+func TestOpenSubtitlesChoosesHighResolutionEpisodeMatch(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"subtitles": []map[string]any{
+			{"id": "cam", "url": "https://subs.example/cam.srt", "lang": "eng", "subtitleFileName": "Show.S01E01.HDTS.srt", "season": 1, "episode": 1},
+			{"id": "old", "url": "https://subs.example/720.srt", "lang": "eng", "subtitleFileName": "Show.S01E01.720p.WEBRip.srt", "season": 1, "episode": 1},
+			{"id": "best", "url": "https://subs.example/2160.srt", "lang": "eng", "subtitleFileName": "Show.S01E01.2160p.WEB-DL.DDP5.1.HDR.H.265.srt", "season": 1, "episode": 1},
+			{"id": "wrong-ep", "url": "https://subs.example/wrong.srt", "lang": "eng", "subtitleFileName": "Show.S01E02.2160p.WEB-DL.srt", "season": 1, "episode": 2},
+			{"id": "spa-cam", "url": "https://subs.example/spa-cam.srt", "lang": "spa", "subtitleFileName": "Show.S01E01.1080p.WEB-DL.srt", "season": 1, "episode": 1},
+			{"id": "spa-best", "url": "https://subs.example/spa-2160.srt", "lang": "spa", "subtitleFileName": "Show.S01E01.2160p.WEB-DL.srt", "season": 1, "episode": 1},
+		}})
+	}))
+	defer upstream.Close()
+	oldBase := openSubtitlesV3Base
+	openSubtitlesV3Base = upstream.URL
+	defer func() { openSubtitlesV3Base = oldBase }()
+
+	service := New("http://backend.local")
+	got := service.fetchOpenSubtitles(context.Background(), "series/tt0000001:1:1", 1, 1)
+	if len(got) != 2 {
+		t.Fatalf("got %d candidates, want 2: %+v", len(got), got)
+	}
+	// Language order is applied later; lookup keeps first-seen language order.
+	byLang := map[string]externalCandidate{}
+	for _, cand := range got {
+		byLang[cand.lang] = cand
+	}
+	if byLang["eng"].fileName != "Show.S01E01.2160p.WEB-DL.DDP5.1.HDR.H.265.srt" {
+		t.Fatalf("English chose %q, want 2160p WEB-DL match", byLang["eng"].fileName)
+	}
+	if byLang["spa"].fileName != "Show.S01E01.2160p.WEB-DL.srt" {
+		t.Fatalf("Spanish chose %q, want 2160p WEB-DL match", byLang["spa"].fileName)
+	}
+}
