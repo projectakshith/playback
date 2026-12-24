@@ -1351,11 +1351,23 @@
 .sheetLabel {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 9px;
   font-size: 12.5px;
   font-weight: 500;
   color: #e2e2e2;
   white-space: nowrap;
+}
+
+.sheetIcon {
+  flex-shrink: 0;
+  color: #b7b7b7b8;
+  transition: color .15s var(--motion-ease);
+}
+
+.sheetRow:hover .sheetIcon,
+.menuRow:hover .sheetIcon,
+.sheetRow[aria-pressed="true"] .sheetIcon {
+  color: #ededed;
 }
 
 .sheetDot {

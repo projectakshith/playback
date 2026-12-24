@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import Link from "next/link";
 import {
+  AudioLines,
   ArrowLeft,
   Captions,
   Camera,
@@ -10,19 +11,30 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Contrast,
+  Eye,
   FastForward,
+  Gauge,
+  HardDriveDownload,
   Keyboard,
+  Layers,
   Maximize,
   Minimize,
+  Moon,
   Pause,
   PictureInPicture2,
   Play,
   RefreshCw,
+  Repeat,
   RotateCcw,
   RotateCw,
   Settings,
+  SkipForward,
+  SlidersHorizontal,
+  Sparkles,
   Volume2,
   VolumeX,
+  Wifi,
   X,
 } from "lucide-react";
 import { SegmentLoader } from "@/components/ui/segment-loader";
@@ -1580,7 +1592,7 @@ export function CustomPlayer({
 
               <div className={styles.sheetList}>
                 <button type="button" className={styles.sheetRow} onClick={() => setSettingsPage("quality")}>
-                  <span className={styles.sheetLabel}>Quality</span>
+                  <span className={styles.sheetLabel}><SlidersHorizontal size={14} className={styles.sheetIcon} aria-hidden />Quality</span>
                   <span className={styles.sheetValue}>
                     {activeQuality === -1 && currentHeight ? `${currentHeight}p` : activeQualityLabel}
                     <ChevronRight size={13} aria-hidden />
@@ -1589,7 +1601,7 @@ export function CustomPlayer({
 
                 {sources.length > 1 && (
                   <button type="button" className={styles.sheetRow} onClick={() => setSettingsPage("source")}>
-                    <span className={styles.sheetLabel}>Source</span>
+                    <span className={styles.sheetLabel}><Layers size={14} className={styles.sheetIcon} aria-hidden />Source</span>
                     <span className={styles.sheetValue}>
                       {sourceIndex + 1} / {sources.length}
                       <ChevronRight size={13} aria-hidden />
@@ -1603,6 +1615,7 @@ export function CustomPlayer({
                   onClick={() => { setSubtitleTab("tracks"); setSettingsPage("captions"); }}
                 >
                   <span className={styles.sheetLabel}>
+                    <Captions size={14} className={styles.sheetIcon} aria-hidden />
                     Subtitles
                     {captionsOn && <span className={styles.sheetDot} aria-hidden />}
                   </span>
@@ -1614,6 +1627,7 @@ export function CustomPlayer({
 
                 <button type="button" className={styles.sheetRow} onClick={() => setSettingsPage("audio")}>
                   <span className={styles.sheetLabel}>
+                    <AudioLines size={14} className={styles.sheetIcon} aria-hidden />
                     Audio
                     {audioDelayMs > 0 && <span className={styles.sheetDot} aria-hidden />}
                   </span>
@@ -1628,7 +1642,7 @@ export function CustomPlayer({
                 </button>
 
                 <button type="button" className={styles.sheetRow} onClick={() => setSettingsPage("speed")}>
-                  <span className={styles.sheetLabel}>Speed</span>
+                  <span className={styles.sheetLabel}><Gauge size={14} className={styles.sheetIcon} aria-hidden />Speed</span>
                   <span className={styles.sheetValue}>
                     {playbackRate === 1 ? "Normal" : `${playbackRate}×`}
                     <ChevronRight size={13} aria-hidden />
@@ -1637,7 +1651,7 @@ export function CustomPlayer({
 
                 {!isAnimeTitle && (
                   <button type="button" className={styles.sheetRow} onClick={() => setSettingsPage("torrent")}>
-                    <span className={styles.sheetLabel}>Torrent</span>
+                    <span className={styles.sheetLabel}><HardDriveDownload size={14} className={styles.sheetIcon} aria-hidden />Torrent</span>
                     <span className={styles.sheetValue}>
                       {torrentd
                         ? torrentSearchState === "loading"
@@ -1654,7 +1668,7 @@ export function CustomPlayer({
                 )}
 
                 <button type="button" className={styles.sheetRow} onClick={() => setSettingsPage("network")}>
-                  <span className={styles.sheetLabel}>Bandwidth</span>
+                  <span className={styles.sheetLabel}><Wifi size={14} className={styles.sheetIcon} aria-hidden />Bandwidth</span>
                   <span className={styles.sheetValue}>
                     {profile.label === "High quality" ? `High · ${profile.maxHeight}p` : profile.label === "Data saver" ? `Saver · ${profile.maxHeight}p` : `${profile.label} · ${profile.maxHeight}p`}
                     <ChevronRight size={13} aria-hidden />
@@ -1662,7 +1676,7 @@ export function CustomPlayer({
                 </button>
 
                 <button type="button" className={styles.sheetRow} onClick={() => setSettingsPage("picture")}>
-                  <span className={styles.sheetLabel}>Picture</span>
+                  <span className={styles.sheetLabel}><Sparkles size={14} className={styles.sheetIcon} aria-hidden />Picture</span>
                   <span className={styles.sheetValue}>
                     {picturePresets.find((p) => p.id === picturePreset)?.label ?? "Original"}
                     <ChevronRight size={13} aria-hidden />
@@ -1670,7 +1684,7 @@ export function CustomPlayer({
                 </button>
 
                 <button type="button" className={styles.sheetRow} onClick={() => setSettingsPage("sleep")}>
-                  <span className={styles.sheetLabel}>Sleep timer</span>
+                  <span className={styles.sheetLabel}><Moon size={14} className={styles.sheetIcon} aria-hidden />Sleep timer</span>
                   <span className={styles.sheetValue}>
                     {sleepOptions.find((o) => o.minutes === sleepChoice)?.label ?? `${sleepChoice}m`}
                     <ChevronRight size={13} aria-hidden />
@@ -1688,7 +1702,7 @@ export function CustomPlayer({
                     aria-pressed={loop}
                     onClick={() => { setLoop((value) => !value); if (sleepChoice === -1) applySleepTimer(0); }}
                   >
-                    <span className={styles.sheetLabel}>Loop playback</span>
+                    <span className={styles.sheetLabel}><Repeat size={14} className={styles.sheetIcon} aria-hidden />Loop playback</span>
                     <span className={`${styles.switchTrack} ${loop ? styles.switchOn : ""}`} aria-hidden>
                       <span className={styles.switchThumb} />
                     </span>
@@ -1700,7 +1714,7 @@ export function CustomPlayer({
                   aria-pressed={boosted}
                   onClick={() => void toggleBoost().catch((err: Error) => showToast(err.message))}
                 >
-                  <span className={styles.sheetLabel}>Volume boost</span>
+                  <span className={styles.sheetLabel}><Volume2 size={14} className={styles.sheetIcon} aria-hidden />Volume boost</span>
                   <span className={`${styles.switchTrack} ${boosted ? styles.switchOn : ""}`} aria-hidden>
                     <span className={styles.switchThumb} />
                   </span>
@@ -1710,9 +1724,9 @@ export function CustomPlayer({
               <div className={styles.sheetDivider} />
 
               <div className={styles.menuList}>
-                {nextEpisode && <button type="button" className={styles.menuRow} aria-pressed={autoNext} onClick={() => { toggleAutoNext(); setNextPrompt(false); }}><span>Auto next episode</span><span className={styles.menuValue}>{autoNext ? "On" : "Off"}</span></button>}
-                {!isLiveBroadcast && <button type="button" className={styles.menuRow} aria-pressed={seekPreviews} onClick={toggleSeekPreviews}><span>Seek previews</span><span className={styles.menuValue}>{seekPreviews ? "On" : "Off"}</span></button>}
-                <button type="button" className={styles.menuRow} disabled={!toneMapSupported} aria-pressed={sdrToneMap} onClick={toggleSdrToneMap}><span>HDR output</span><span className={styles.menuValue}>{toneMapSupported ? (sdrToneMap ? "SDR limit" : "Auto") : "Browser managed"}</span></button>
+                {nextEpisode && <button type="button" className={styles.menuRow} aria-pressed={autoNext} onClick={() => { toggleAutoNext(); setNextPrompt(false); }}><span className={styles.sheetLabel}><SkipForward size={14} className={styles.sheetIcon} aria-hidden />Auto next episode</span><span className={styles.menuValue}>{autoNext ? "On" : "Off"}</span></button>}
+                {!isLiveBroadcast && <button type="button" className={styles.menuRow} aria-pressed={seekPreviews} onClick={toggleSeekPreviews}><span className={styles.sheetLabel}><Eye size={14} className={styles.sheetIcon} aria-hidden />Seek previews</span><span className={styles.menuValue}>{seekPreviews ? "On" : "Off"}</span></button>}
+                <button type="button" className={styles.menuRow} disabled={!toneMapSupported} aria-pressed={sdrToneMap} onClick={toggleSdrToneMap}><span className={styles.sheetLabel}><Contrast size={14} className={styles.sheetIcon} aria-hidden />HDR output</span><span className={styles.menuValue}>{toneMapSupported ? (sdrToneMap ? "SDR limit" : "Auto") : "Browser managed"}</span></button>
               </div>
               <div className={styles.toolActions}>
                 <button type="button" onClick={() => void captureFrame()}><Camera size={13} /><span>Capture</span></button>
