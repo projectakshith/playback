@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Hls from "hls.js";
 import type { AudioOption, QualityOption, StreamSource } from "./types";
 import { getConnection, resolveNetworkProfile, type NetworkMode, type NetworkProfile } from "./bandwidth";
+import { resolutionHeight } from "./source-quality";
 
 interface UseHlsPlayerOptions {
   networkMode?: NetworkMode;
@@ -294,7 +295,10 @@ export function useHlsPlayer(source: StreamSource | undefined, options: UseHlsPl
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
         applyNetworkProfile(hls, resolveNetworkProfile(networkModeRef.current));
 
-        const observedHeight = hls.levels.reduce((max, level) => Math.max(max, level.height || 0), 0);
+        const observedHeight = hls.levels.reduce(
+          (max, level) => Math.max(max, resolutionHeight(level.width || 0, level.height || 0)),
+          0,
+        );
         const observedBitrate = hls.levels.reduce((max, level) => Math.max(max, level.bitrate || 0), 0);
         if (observedHeight > 0) onLadderRef.current?.(observedHeight, Math.round(observedBitrate / 1000));
 

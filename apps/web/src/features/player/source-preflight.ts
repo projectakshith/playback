@@ -11,7 +11,7 @@ import {
   recordSourceProbe,
   type SourceProbe,
 } from "./source-health";
-import { canonicalHeight, describeSource } from "./source-quality";
+import { canonicalHeight, describeSource, resolutionHeight } from "./source-quality";
 import { getPreferredSource } from "./stream-memory";
 import type { PrefetchTarget } from "./playback-cache";
 
@@ -104,8 +104,10 @@ function parseVariants(text: string, baseUrl: string): Variant[] {
     }
     if (!uri) continue;
     const resolution = (attrs.RESOLUTION ?? "").match(/^(\d+)\s*x\s*(\d+)$/i);
-    const height = resolution ? canonicalHeight(Number(resolution[2])) : 0;
-    const bandwidth = Number(attrs["AVERAGE-BANDWIDTH"] || attrs.BANDWIDTH || 0);
+    const height = resolution ? resolutionHeight(Number(resolution[1]), Number(resolution[2])) : 0;
+    // hls.js reports/uses BANDWIDTH (peak advertised); prefer it over average
+    // so probe evidence matches the player's own ladder reporting.
+    const bandwidth = Number(attrs.BANDWIDTH || attrs["AVERAGE-BANDWIDTH"] || 0);
     try {
       variants.push({ url: new URL(uri, baseUrl).toString(), bandwidth, height });
     } catch {

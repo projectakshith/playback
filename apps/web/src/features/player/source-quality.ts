@@ -46,10 +46,30 @@ export function canonicalHeight(height: number): number {
   return 0;
 }
 
+function canonicalWidth(width: number): number {
+  if (!Number.isFinite(width) || width <= 0) return 0;
+  if (width >= 3400) return 2160;
+  if (width >= 2300) return 1440;
+  if (width >= 1700) return 1080;
+  if (width >= 1100) return 720;
+  if (width >= 720) return 480;
+  if (width >= 600) return 360;
+  return 0;
+}
+
+/**
+ * Maps a frame width/height pair to a familiar resolution tier. Ultra-wide
+ * scope masters report e.g. 3840x1600 (4K) or 1920x800 (Full HD); considering
+ * both axes keeps those in the right tier instead of underselling them.
+ */
+export function resolutionHeight(width: number, height: number): number {
+  return Math.max(canonicalHeight(height), canonicalWidth(width));
+}
+
 function parseHeight(text: string): number {
   const dims = text.match(/(\d{3,4})\s*[x×]\s*(\d{3,4})/i);
   if (dims) {
-    return canonicalHeight(Math.max(Number(dims[1]), Number(dims[2])));
+    return resolutionHeight(Number(dims[1]), Number(dims[2]));
   }
   const p = text.match(/(?:^|[^0-9])(\d{3,4})p\b/i);
   if (p) return canonicalHeight(Number(p[1]));

@@ -56,6 +56,7 @@ export interface RankOptions {
 }
 
 const KEY = "playback:source-health:v2";
+export const SOURCE_HEALTH_EVENT = "playback:source-health-change";
 const TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const PROBE_TTL_MS = 10 * 60 * 1000;
 const MAX_SOURCES = 160;
@@ -143,6 +144,11 @@ function prune(store: HealthStore, now: number): HealthStore {
   return { providers: trim(store.providers, MAX_PROVIDERS), sources: trim(store.sources, MAX_SOURCES) };
 }
 
+function emitHealthChange(): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new Event(SOURCE_HEALTH_EVENT));
+}
+
 function writeStore(store: HealthStore, now = Date.now()): void {
   if (typeof window === "undefined") return;
   const next = prune(store, now);
@@ -156,6 +162,7 @@ function writeStore(store: HealthStore, now = Date.now()): void {
     cachedRaw = null;
     cachedStore = null;
   }
+  emitHealthChange();
 }
 
 /** Fades old evidence so recent playback behaviour dominates the score. */
@@ -275,8 +282,8 @@ export function recordObservedLadder(source: StreamSource, maxHeight: number, ma
 export function recordSourceProbe(source: StreamSource, probe: SourceProbe): void {
   if (source.demo || source.id.startsWith("torrent-") || typeof window === "undefined") return;
   probeCache.set(source.url, probe);
-  if (!probe.ok || probe.maxHeight <= 0) return;
-  recordObservedLadder(source, probe.maxHeight, probe.maxBitrateKbps);
+  if (probe.ok && probe.maxHeight > 0) recordObservedLadder(source, probe.maxHeight, probe.maxBitrateKbps);
+  emitHealthChange();
 }
 
 function effectiveCooldownUntil(entry: HealthCounters | undefined, now: number): number {
@@ -317,6 +324,8 @@ interface EvaluatedSource {
   descriptor: SourceDescriptor;
   index: number;
   reachHeight: number;
+  /** Highest rung the source advertises, used as a quality tiebreak at HD+ caps. */
+  headroomHeight: number;
   bitrateKbps: number;
   reliability: number;
   preference: number;
@@ -373,6 +382,11 @@ function evaluateSource(
     descriptor,
     index,
     reachHeight,
+    // At HD caps and above, a source with a higher rung (e.g. a 4K/scope
+    // ladder playing its Full HD rung under Auto) is a better pick than a
+    // source whose ladder tops out at the cap. Below HD, prefer sources that
+    // actually fit the small cap instead.
+    headroomHeight: reachHeight >= 1080 ? maxHeight : 0,
     bitrateKbps,
     reliability: reliability(sourceEntry, provider, probe),
     preference: preferenceRank(source, options.preferred ?? null),
@@ -387,9 +401,10 @@ function evaluateSource(
 function preferenceOrder(a: EvaluatedSource, b: EvaluatedSource): number {
   return (
     b.reachHeight - a.reachHeight ||
+    b.headroomHeight - a.headroomHeight ||
+    b.bitrateKbps - a.bitrateKbps ||
     b.preference - a.preference ||
     b.reliability - a.reliability ||
-    b.bitrateKbps - a.bitrateKbps ||
     a.latencyMs - b.latencyMs ||
     a.index - b.index
   );
