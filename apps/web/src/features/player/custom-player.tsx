@@ -52,7 +52,7 @@ import styles from "./custom-player.module.css";
 import { pictureFilter, picturePresets, saveVideoFrame, useAmbientLight, useAudioControls, type PicturePreset } from "./player-tools";
 import { PlayerStats } from "./player-stats";
 import { usePlayerToggle } from "./player-toggle";
-import { clearSourceCooldown, rankSources, recordObservedLadder, recordSourceOutcome, sourceHealthLabel } from "./source-health";
+import { SOURCE_HEALTH_EVENT, clearSourceCooldown, rankSources, recordObservedLadder, recordSourceOutcome, sourceHealthLabel } from "./source-health";
 import { preferenceRank, toSavedSource, type SavedSource } from "./source-quality";
 import { getPreferredSource, rememberPlayedSource } from "./stream-memory";
 import { useSeekPreview } from "./seek-preview";
@@ -195,6 +195,12 @@ export function CustomPlayer({
   const [preferredSource] = useState<SavedSource | null>(() =>
     getPreferredSource(memoryContext, savedProgress?.source ?? null),
   );
+  const [sourceHealthVersion, setSourceHealthVersion] = useState(0);
+  useEffect(() => {
+    const onChange = () => setSourceHealthVersion((value) => value + 1);
+    window.addEventListener(SOURCE_HEALTH_EVENT, onChange);
+    return () => window.removeEventListener(SOURCE_HEALTH_EVENT, onChange);
+  }, []);
   const resumeTargetRef = useRef(startPosition);
   const failedIdsRef = useRef<Set<string>>(new Set());
   const switchTimesRef = useRef<number[]>([]);
@@ -209,7 +215,8 @@ export function CustomPlayer({
 
   const planSources = useMemo(
     () => rankSources(plan?.sources ?? [], { capHeight: profile.maxHeight, preferred: preferredSource }),
-    [plan, profile.maxHeight, preferredSource],
+    // sourceHealthVersion makes background probe results re-sort the picker.
+    [plan, profile.maxHeight, preferredSource, sourceHealthVersion],
   );
   const sharedPlanSubtitles = useMemo(() => {
     const out: SubtitleTrack[] = [];
@@ -1789,12 +1796,30 @@ export function CustomPlayer({
                         onChange={(e) => void setAudioDelayMs(Number(e.target.value)).catch((err: Error) => showToast(err.message))}
                       />
                       <div className={styles.syncMiniRow}>
-                        <button type="button" onClick={() => void setAudioDelayMs(audioDelayMs - 25).catch((err: Error) => showToast(err.message))}>−25</button>
-                        <button type="button" onClick={() => void setAudioDelayMs(0).catch((err: Error) => showToast(err.message))}>Reset</button>
-                        <button type="button" onClick={() => void setAudioDelayMs(audioDelayMs + 25).catch((err: Error) => showToast(err.message))}>+25</button>
+                        <button
+                          type="button"
+                          disabled={audioDelayMs <= 0}
+                          onClick={() => void setAudioDelayMs(Math.max(0, audioDelayMs - 25)).catch((err: Error) => showToast(err.message))}
+                        >
+                          −25
+                        </button>
+                        <button
+                          type="button"
+                          disabled={audioDelayMs === 0}
+                          onClick={() => void setAudioDelayMs(0).catch((err: Error) => showToast(err.message))}
+                        >
+                          Reset
+                        </button>
+                        <button
+                          type="button"
+                          disabled={audioDelayMs >= 1500}
+                          onClick={() => void setAudioDelayMs(Math.min(1500, audioDelayMs + 25)).catch((err: Error) => showToast(err.message))}
+                        >
+                          +25
+                        </button>
                       </div>
                       <p className={styles.syncHint}>
-                        Delays sound when audio plays before picture. For negative offset, switch source or use the macOS app with libmpv.
+                        Pushes audio later (0 to +1500 ms) when sound arrives before picture. Browsers cannot pull audio earlier than 0 ms.
                       </p>
                     </div>
                   </>

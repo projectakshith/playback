@@ -1511,8 +1511,13 @@
   transition: background-color .15s var(--motion-ease);
 }
 
-.syncMiniRow button:hover {
+.syncMiniRow button:hover:not(:disabled) {
   background: #ededed24;
+}
+
+.syncMiniRow button:disabled {
+  opacity: 0.35;
+  cursor: default;
 }
 
 .syncHint {
