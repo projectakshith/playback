@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useSyncExternalStore } from "react";
+import type { SavedSource } from "./source-quality";
 
 export interface ContinueWatchingItem {
   id: string;
@@ -14,6 +15,8 @@ export interface ContinueWatchingItem {
   episodeKey?: string;
   season?: number;
   episode?: number;
+  /** Last working source profile; lets resume keep the same provider/quality. */
+  source?: SavedSource;
   updatedAt: number;
 }
 
@@ -90,6 +93,10 @@ function sameEntry(item: ContinueWatchingItem, entry: { id: string; episodeKey?:
   return item.id === entry.id && (item.episodeKey ?? "") === (entry.episodeKey ?? "");
 }
 
+function itemEntry(entry: { id: string; episodeKey?: string }) {
+  return { id: entry.id, episodeKey: entry.episodeKey ?? "" };
+}
+
 /** Returns the saved resume position (seconds) for a title/episode, or null. */
 export function getWatchProgress(id: string, episodeKey = ""): ContinueWatchingItem | null {
   if (typeof window === "undefined") return null;
@@ -102,7 +109,9 @@ export function saveWatchProgress(entry: Omit<ContinueWatchingItem, "updatedAt">
   if (entry.currentTime < 10) return;
 
   const progress = entry.currentTime / entry.duration;
-  const current = parseItems(getSnapshot()).filter((item) => !sameEntry(item, entry));
+  const items = parseItems(getSnapshot());
+  const existing = items.find((item) => sameEntry(item, itemEntry(entry)));
+  const current = items.filter((item) => !sameEntry(item, entry));
 
   // Drop finished titles (>95% watched) from the Continue watching shelf.
   if (progress >= 0.95) {
@@ -110,7 +119,9 @@ export function saveWatchProgress(entry: Omit<ContinueWatchingItem, "updatedAt">
     return;
   }
 
-  writeItems([{ ...entry, updatedAt: Date.now() }, ...current]);
+  // Callers may omit the source (e.g. while a local remux source is active);
+  // keep the last cloud provider profile in that case.
+  writeItems([{ ...entry, source: entry.source ?? existing?.source, updatedAt: Date.now() }, ...current]);
 }
 
 export function removeContinueWatching(id: string) {
