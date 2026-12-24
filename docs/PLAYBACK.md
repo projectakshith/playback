@@ -82,6 +82,7 @@ backend/
     │   └── anidap.go                     # Anime only: AniList id → GraphQL slug → sub/dub HLS servers + VTT tracks
     ├── subtitles/
     │   ├── service.go                    # External subtitle sources (OpenSubtitles v3 + SubSense) + signed VTT proxy
+    │   ├── ranking.go                    # Release-match scoring (2160p/WEB-DL/BluRay vs HDTS/forced) + episode checks
     │   └── vtt.go                        # SRT → WebVTT conversion
     ├── streamproxy/
     │   ├── proxy.go                      # signed wrap/open, upstream forward, manifest/PNG handling
@@ -92,6 +93,7 @@ backend/
     │   ├── client.go                     # Optional TorBox/Real-Debrid resolver (Enabled only with credentials)
     │   ├── indexer.go                    # Torrentio/Comet/StremThru addon fetch, release parser + remux ranking
     │   ├── direct_sources.go             # Direct indexers: ThePirateBay (movies) + EZTV (TV episodes)
+    │   ├── extra_sources.go              # Direct high-res indexers: YTS (4K/1080p movies) + Knaben (title search)
     │   ├── torbox.go                     # checkcached, createtorrent, mylist, requestdl, createstream
     │   ├── realdebrid.go                 # instantAvailability, addMagnet, selectFiles, unrestrict
     │   └── indexer_test.go
@@ -141,7 +143,7 @@ decode errors) count toward circuit opening.
 | **Rivo** | `https://f.rivo.st/api/source/movie/{tmdb}?server=1..3` | `Origin/Referer: https://f.rivo.st` | Browser-session gated; currently 403 → circuit opens after 2 failures; kept for recovery. 5 s timeout. |
 | **YeniMe** | `https://proxy.yenime.net/movie?id=&mode=json&sources=zendaya&hevc=1` · `/tv?...` | `Origin/Referer: https://player.cinezo.live` | Origin currently hangs/522. Filters unsupported DASH; 4 s timeout. |
 | **FlikHub** | `https://proxy1.flikhub.net/movie?id=&mode=json&sources=berlin&hevc=1` · `/tv?...` | `Origin/Referer: https://player.cinezo.live` | Origin currently times out; 4 s timeout. |
-| **Debrid (optional)** | Torrentio `https://torrentio.strem.fun/stream/...json` + Comet `https://comet.feels.legal/stream/...json` + StremThru Torz (`https://stremthru.13377001.xyz/stremio/torz/<b64>/stream/...json`), plus direct ThePirateBay (`apibay.org`, movies) and EZTV (`eztvx.to`, TV episodes) indexers; then TorBox `https://api.torbox.app/v1/api/*` or Real-Debrid `https://api.real-debrid.com/rest/1.0/*` | Provider API key (`TORBOX_API_KEY` or `REALDEBRID_TOKEN`) only needed for debrid playback; TMDB→IMDb lookup via backend | Debrid resolver only active when configured; `Enabled()` false otherwise and skipped silently. Free torrent search (`/api/torrents/search`) always queries the configured Stremio addons + TPB/EZTV without any key. Ranks releases by quality, remux, seeders, then size. Direct MP4 when browser-safe, TorBox `stream/createstream` HLS for remux/HEVC/TrueHD (Pro plan), RD direct MP4. See [`REMUX_STREAMING.md`](REMUX_STREAMING.md). |
+| **Debrid (optional)** | Torrentio `https://torrentio.strem.fun/stream/...json` + Comet `https://comet.feels.legal/stream/...json` + StremThru Torz (`https://stremthru.13377001.xyz/stremio/torz/<b64>/stream/...json`), plus direct ThePirateBay (`apibay.org`, movies), EZTV (`eztvx.to`, TV episodes), YTS (`movies-api.accel.li/api/v2/list_movies.json`, movies by IMDb, 2160p/1080p x264/x265) and Knaben (`api.knaben.org/v1`, title + year or SxxEyy search across 4K remux/WEB-DL releases) indexers; then TorBox `https://api.torbox.app/v1/api/*` or Real-Debrid `https://api.real-debrid.com/rest/1.0/*` | Provider API key (`TORBOX_API_KEY` or `REALDEBRID_TOKEN`) only needed for debrid playback; TMDB→IMDb lookup via backend; Knaben also needs the title hint (the player sends it; the API falls back to cached TMDB details) | Debrid resolver only active when configured; `Enabled()` false otherwise and skipped silently. Free torrent search (`/api/torrents/search`) always queries the configured Stremio addons + TPB/EZTV/YTS/Knaben without any key. Ranks releases by quality, remux, seeders, then size; the 2026-12-25 probe returned a 4K remux Knaben result at the top for Dune and a 2160p episode for Breaking Bad. Direct MP4 when browser-safe, TorBox `stream/createstream` HLS for remux/HEVC/TrueHD (Pro plan), RD direct MP4. See [`REMUX_STREAMING.md`](REMUX_STREAMING.md). |
 | **AniLight** | `GET https://api.anilight.live/api/anime/check-exists?anilistId=<id>` → `POST /sources/session` → `GET /sources?slug=&episode=&language=sub\|dub` (fallback `/search?q=`) | `Origin/Referer: https://anilight.live` + `x-source-session` | **Anime only**. Returns 1080/720/480/360 MP4 variants per audio mode (Sub preferred, Dub next), VTT caption tracks (`/api/proxy/captions?token=`), direct `media.satella.online/e/<token>` with Range/CORS. Verified Dandadan + 2026 season titles. |
 | **AniDap** | `POST https://graphql.anidap.lol/graphql` (`anime(anilistId:)` → slug) · `GET https://chad.anidap.lol/rest/api/servers?id=&epNum=` · `/sources?id=&epNum=&type=sub\|dub&providerId=<nero\|yuki\|sora…>` | `Origin/Referer: https://anidap.lol/` (API) + per-slot headers (e.g. `Referer: https://animex.one/` for nero) | **Anime only**. Multiple sub/dub server slots per episode; sources can be HLS manifests or progressive; per-track VTT captions. URL transforms ported for shiro/vivibebe/playeng/mochi/beep. Verified DAN DA DAN S2 E1: 5 playable slots (nero/yuki/sora), streams + captions through proxy. |
 | **Anikoto** | `POST https://graphql.anilist.co` (titles + `idMal`) → `GET https://anikototv.bz/ajax/anime/search?keyword=` → watch page `data-id` → `/ajax/episode/list/<animeId>` → `/ajax/server/list?servers=` → `/ajax/server?get=` → MegaPlay page `data-id` → `/stream/getSources?id=` | `X-Requested-With` + `Referer: https://anikototv.bz/` for AJAX; `Origin/Referer: https://megaplay.buzz` for getSources and media | **Anime only**. Verifies the episode list's `data-mal` against AniList `idMal`, resolves Sub/Dub mirrors, decrypts MegaPlay's base64url AES-CBC `enc` payload (fixed key/IV, NUL padded) to the HLS master, and carries VTT tracks (`kind != thumbnails`) plus intro/outro skip segments. Dedupes mirrors by media id/final URL and skips VidPlay/vidtube. 12 s adapter timeout; short show/episode cache to avoid repeating search. Verified 2026-12-24: Dandadan (`171018`), Solo Leveling (`151807`), One Piece (`21`, 1180 episodes), Attack on Titan (`16498`), Your Name. (`21519`) through the signed proxy (manifest, segment, VTT). |
@@ -192,12 +194,16 @@ the title's IMDb id), the service:
    headers (for example MegaPlay's `Referer`/`Origin`) so the proxy can fetch them.
 2. Adds external tracks from `internal/subtitles`: keyless OpenSubtitles v3
    (`https://opensubtitles-v3.strem.io/subtitles/{movie/<imdb>|series/<imdb>:<s>:<e>}.json`),
-   keeping the first (most relevant) track per language, English first, up to 30 languages,
-   plus SubSense (trusted sources only: `yts-subs`, `subdl`, `gestdown`, `betaseries`,
-   `subtitlecat`), fetched in parallel with its own 6 s timeout and merged after OpenSubtitles.
-   External URLs point at the local signed proxy `/api/subtitles/proxy?t=…`, which downloads
-   the SRT/VTT, converts SubRip to WebVTT (`internal/subtitles/vtt.go`), and serves
-   `text/vtt` with CORS + `Cache-Control: public, max-age=86400`.
+   keeping the best release-matched track per language (2160p/WEB-DL/BluRay/REMUX beats
+   1080p/720p; HDTS/CAM/forced-only tracks are demoted; mismatched SxxEyy/episode rows are
+   skipped), plus SubSense in three parallel five-language groups (15 languages; trusted
+   sources only: `yts-subs`, `subdl`, `gestdown`, `betaseries`, `subtitlecat`), fetched
+   in parallel with its own 6 s timeout and merged after OpenSubtitles. Selection keeps
+   every language represented, places English first and fills the remaining 64-track budget
+   with the best matching English/other-language alternatives (English comes first each
+   round). External URLs point at the local signed proxy `/api/subtitles/proxy?t=…`, which
+   downloads the SRT/VTT, converts SubRip to WebVTT (`internal/subtitles/vtt.go`), and
+   serves `text/vtt` with CORS + `Cache-Control: public, max-age=86400`.
    Track lists are cached per service instance (30 min non-empty, 2 min empty, max 256
    entries, deep-cloned on read) and concurrent identical lookups share one upstream fan-out.
    Converted WebVTT bodies are cached 6 h in a 32 MiB / 512-entry bounded cache; responses
@@ -285,7 +291,7 @@ plus external `OpenSubtitles`/SubSense alternatives.
 | GET | `/api/sports/streams?id=<nuvioId>` | Resolve direct HLS mirrors for one Nuvio live event/network on demand (`{id, streams:[wrapped…]}`); validates `nuvio_sport_*` ids, cached 60 s server-side, capped at 14 mirrors. |
 | GET/HEAD | `/api/playback/proxy?t=…` | Signed media relay. |
 | GET | `/api/subtitles/proxy?t=…` | Signed external-subtitle relay: fetches upstream SRT/VTT, converts to WebVTT, serves `text/vtt`. |
-| GET | `/api/torrents/search?id=movie-<tmdb>\|tv-<tmdb>[&season=&episode=&limit=&quality=]` | Free torrent release search: Torrentio + Comet + StremThru + ThePirateBay (movies) + EZTV (TV episodes). No debrid key needed. |
+| GET | `/api/torrents/search?id=movie-<tmdb>\|tv-<tmdb>[&title=&year=&season=&episode=&limit=&quality=]` | Free torrent release search: Torrentio + Comet + StremThru + ThePirateBay (movies) + EZTV (TV episodes) + YTS (movies) + Knaben (title search). No debrid key needed. |
 | GET | `/health` | Service health. |
 
 `PlaybackPlan`:
@@ -489,11 +495,12 @@ Data saver, Subtitles, Exposure.
 - Free local torrent path: run `go run ./cmd/torrentd` on the user's machine;
   player Settings → Torrent auto-detects `http://127.0.0.1:9091/health`. Free
   search endpoint `GET /api/torrents/search?id=movie-<tmdb>|tv-<tmdb>` returns
-  Torrentio/Comet releases; daemon handles streaming + local ffmpeg HLS remux.
+  Torrentio/Comet/StremThru/TPB/EZTV/YTS/Knaben releases (high-resolution remuxes first);
+  the daemon handles streaming + local ffmpeg HLS remux.
 - Optional debrid: `TORBOX_API_KEY`, `REALDEBRID_TOKEN`,
   `DEBRID_TARGET_QUALITY` (default 2160), `DEBRID_PREFER_REMUX` (default true),
   `DEBRID_INDEXERS` (`Name=URLPrefix,...`; defaults Torrentio + Comet + StremThru;
-  ThePirateBay and EZTV direct indexers are always queried by the free torrent
+  ThePirateBay, EZTV, YTS and Knaben direct indexers are always queried by the free torrent
   search). With no keys the `debrid` resolver is skipped and the provider ledger
   does not show it. External subtitles need no key (OpenSubtitles v3 mirror).
 - Frontend: `NEXT_PUBLIC_API_URL` (default `http://localhost:8080`).
@@ -636,8 +643,10 @@ in 9–15 ms.
 - Provider subtitle endpoints from Cyneva/Movenerds returned 502 at probe and are
   excluded; working provider tracks (e.g. Punkflix/PlayAPI/AniLight/Anikoto/AniDap) plus
   OpenSubtitles v3 and SubSense external tracks are normalized and shared across sources.
-  External tracks are matched by IMDb id and title release, so timing can vary slightly; pick
-  another track or upload a local corrected subtitle if needed.
+  External candidates are ranked by release match (high-resolution/WEB-DL/BluRay above
+  camera/HDTS/forced tracks) with English first and the best matching English alternatives
+  immediately after; timing can still vary slightly by release, so pick another track or
+  upload a local corrected subtitle if needed.
 - Vuflix/CinePro (`chillflix.pw/api/cinepro`) and Vidout (`hdplay4u.net`) were probed on
   2026-12-24 but not added: Vuflix responses took 12–20 s and its health `play` rate is 0 in
   the research sample, while Vidout depends on obfuscated JS and low play reliability. Anikoto

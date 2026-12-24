@@ -7,7 +7,8 @@ actually works (Stremio addons, TorBox, Real-Debrid, libtorrent/anacrolix),
 what breaks in browsers, and the concrete path to implement it in this repo.
 
 > Playback notes: **free torrent streaming is now wired end to end**:
-> `GET /api/torrents/search` ranks releases from Torrentio + Comet without any
+> `GET /api/torrents/search` ranks releases from Torrentio/Comet/StremThru, TPB,
+> EZTV, YTS and Knaben without any
 > debrid key; `backend/cmd/torrentd` is the local disk-backed streaming daemon
 > (piece priorities, HTTP Range, ffmpeg HLS remux); `apps/web/src/features/player/local-torrent.ts`
 > + Settings → **Torrent** in the player detect the daemon, list releases and
@@ -322,8 +323,10 @@ ffmpeg -i input.mkv -map 0:v:0 -map 0:a:0 -c:v copy -c:a aac -b:a 384k \
 
 ## 3.1 Free torrent search + local client contract (ready for torrentd)
 
-- Backend `GET /api/torrents/search?id=movie-<tmdb>|tv-<tmdb>[&season=&episode=]&quality=2160&limit=40`
-  (or `imdb=tt...&type=movie|tv`) resolves TMDB → IMDb, queries Torrentio/Comet,
+- Backend `GET /api/torrents/search?id=movie-<tmdb>|tv-<tmdb>[&title=&year=&season=&episode=]&quality=2160&limit=40`
+  (or `imdb=tt...&type=movie|tv[&title=&year=]`) resolves TMDB → IMDb, queries Torrentio/Comet/StremThru,
+  direct TPB/EZTV, YTS (`movies-api.accel.li` for 4K/1080p movie torrents) and Knaben
+  (`api.knaben.org/v1` title search for 4K remux/WEB-DL movies and episodes),
   and returns ranked JSON releases with `infoHash`, `fileIdx`, `filename`,
   `resolution`, `remux`, `bluray`, `dv`, `hdr10Plus`, `hevc`, `avc`, `truehd`,
   `atmos`, `dtshd`, `sizeGb`, `indexer`, `score`. Live: Dune: Part Two gives
@@ -364,7 +367,7 @@ ffmpeg -i input.mkv -map 0:v:0 -map 0:a:0 -c:v copy -c:a aac -b:a 384k \
 Implemented in `backend/internal/debrid`:
 - `client.go` — optional `Resolver` (`Enabled()` only when credentials exist):
   TMDB id → IMDb (`tmdb.Client.ExternalIMDB`) → indexer search → rank → TorBox/RD.
-- `indexer.go` — Torrentio + Comet Stremio-addon JSON fetch/parse/rank (works
+- `indexer.go` + `direct_sources.go` + `extra_sources.go` — Torrentio/Comet/StremThru Stremio-addon JSON plus direct TPB, EZTV, YTS and Knaben indexers (fetch/parse/rank; works
   with `DEBRID_INDEXERS="Name=URLPrefix,..."` custom indexers; unit tested).
 - `torbox.go` — `checkcached` → `createtorrent` → `mylist` wait → raw
   `requestdl` for browser-safe MP4 (`AVC/AAC`, no DV/HEVC/remux) or
