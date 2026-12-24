@@ -306,8 +306,9 @@ func (c *Client) searchIndexers(ctx context.Context, imdb string, req playback.R
 		err      error
 	}
 	// Stremio-style addons plus direct indexer APIs (TPB for movies, EZTV for
-	// TV episodes) all fan out in parallel.
-	total := len(indexers) + 2
+	// TV episodes, YTS for 4K/1080p movies and Knaben's multi-tracker search)
+	// all fan out in parallel.
+	total := len(indexers) + 4
 	results := make([]result, total)
 	var wg sync.WaitGroup
 	for i, indexer := range indexers {
@@ -331,7 +332,7 @@ func (c *Client) searchIndexers(ctx context.Context, imdb string, req playback.R
 			results[index] = result{releases: parsed}
 		}(i, indexer)
 	}
-	wg.Add(2)
+	wg.Add(4)
 	go func() {
 		defer wg.Done()
 		releases, err := searchThePirateBay(ctx, c.http, imdb, req, target, preferRemux)
@@ -341,6 +342,16 @@ func (c *Client) searchIndexers(ctx context.Context, imdb string, req playback.R
 		defer wg.Done()
 		releases, err := searchEZTV(ctx, c.http, imdb, req, target, preferRemux)
 		results[len(indexers)+1] = result{releases: releases, err: err}
+	}()
+	go func() {
+		defer wg.Done()
+		releases, err := searchYTS(ctx, c.http, imdb, req, target, preferRemux)
+		results[len(indexers)+2] = result{releases: releases, err: err}
+	}()
+	go func() {
+		defer wg.Done()
+		releases, err := searchKnaben(ctx, c.http, req, target, preferRemux)
+		results[len(indexers)+3] = result{releases: releases, err: err}
 	}()
 	wg.Wait()
 

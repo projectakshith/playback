@@ -254,9 +254,19 @@ export async function deleteRemux(id: string, baseUrl = getTorrentdUrl()): Promi
  */
 export async function searchTorrentReleases(
   titleId: string,
-  options: { season?: number; episode?: number; quality?: number; limit?: number; signal?: AbortSignal } = {},
+  options: {
+    title?: string;
+    year?: number;
+    season?: number;
+    episode?: number;
+    quality?: number;
+    limit?: number;
+    signal?: AbortSignal;
+  } = {},
 ): Promise<TorrentSearchResult> {
   const query = new URLSearchParams({ id: titleId });
+  if (options.title) query.set("title", options.title);
+  if (options.year) query.set("year", String(options.year));
   if (options.season) query.set("season", String(options.season));
   if (options.episode) query.set("episode", String(options.episode));
   if (options.quality) query.set("quality", String(options.quality));

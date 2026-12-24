@@ -563,6 +563,8 @@ export function CustomPlayer({
       setTorrentSearchState("loading");
       try {
         const result = await searchTorrentReleases(title.id, {
+          title: title.title,
+          year: title.year,
           season: isSeries ? season : undefined,
           episode: isSeries ? episode : undefined,
           limit: 40,
@@ -2007,7 +2009,7 @@ export function CustomPlayer({
                         {torrentSearchState === "loading" && (
                           <div className={styles.torrentLoading}>
                             <SegmentLoader size="sm" variant="whip" label="Searching releases" />
-                            <span>Searching Torrentio, StremThru, Comet, TPB and EZTV…</span>
+                            <span>Searching Torrentio, StremThru, Comet, TPB, EZTV, YTS and Knaben…</span>
                           </div>
                         )}
                         {torrentSearchState === "error" && (
@@ -2019,7 +2021,7 @@ export function CustomPlayer({
                         {torrentSearchState === "ready" && torrentReleases.length > 0 && (
                           <>
                             <div className={styles.torrentFilters} role="tablist" aria-label="Torrent indexer">
-                              {(["all", "Torrentio", "StremThru", "Comet", "TPB", "EZTV"] as const).map((provider) => {
+                              {(["all", "Torrentio", "StremThru", "Comet", "TPB", "EZTV", "YTS", "Knaben"] as const).map((provider) => {
                                 const count = provider === "all"
                                   ? torrentReleases.length
                                   : torrentReleases.filter((r) => r.indexer === provider).length;

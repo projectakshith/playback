@@ -22,6 +22,8 @@ func (s *Server) handleTorrentSearch(w http.ResponseWriter, r *http.Request) {
 	titleID := strings.TrimSpace(q.Get("id"))
 	season := atoiDefault(q.Get("season"), 0)
 	episode := atoiDefault(q.Get("episode"), 0)
+	titleHint := strings.TrimSpace(q.Get("title"))
+	yearHint := atoiDefault(q.Get("year"), 0)
 
 	if imdb == "" && titleID != "" {
 		k, tmdbID, ok := parseTMDBID(titleID)
@@ -36,6 +38,16 @@ func (s *Server) handleTorrentSearch(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		imdb = resolved
+		if titleHint == "" {
+			// Knaben searches by title rather than IMDb id. The player passes
+			// title/year hints; fall back to cached TMDB details for API callers.
+			if detail, detailErr := s.tmdb.FetchTitleDetail(r.Context(), k, tmdbID); detailErr == nil && detail != nil {
+				titleHint = strings.TrimSpace(detail.Title.Title)
+				if yearHint == 0 {
+					yearHint = detail.Title.Year
+				}
+			}
+		}
 	}
 	if kind == "" {
 		kind = "movie"
@@ -78,7 +90,7 @@ func (s *Server) handleTorrentSearch(w http.ResponseWriter, r *http.Request) {
 		ctx,
 		nil,
 		imdb,
-		playback.ResolveRequest{Kind: kind, Season: season, Episode: episode},
+		playback.ResolveRequest{Kind: kind, Season: season, Episode: episode, Title: titleHint, Year: yearHint},
 		quality,
 		preferRemux,
 		debrid.ParseIndexers(s.cfg.DebridIndexers),
@@ -96,7 +108,7 @@ func (s *Server) handleTorrentSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "public, max-age=300")
 	writeJSON(w, http.StatusOK, map[string]any{
-		"source":        "torrentio+comet+stremthru+thepiratebay+eztv",
+		"source":        "torrentio+comet+stremthru+thepiratebay+eztv+yts+knaben",
 		"imdbId":        imdb,
 		"type":          kind,
 		"season":        season,
