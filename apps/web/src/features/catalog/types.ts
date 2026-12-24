@@ -195,3 +195,12 @@ export interface TitleDetailResponse {
   related: MediaTitle[];
   source: string;
 }
+
+export interface HubResponse {
+  section: "movies" | "shows" | "anime";
+  genre?: string;
+  source: string;
+  genres: string[];
+  hero: MediaTitle[];
+  shelves: FeedShelf[];
+}

@@ -102,3 +102,13 @@ type TitleDetailResponse struct {
 	Related []MediaTitle  `json:"related"`
 	Source  string        `json:"source"`
 }
+
+// HubResponse powers the immersive Movies, TV Shows, and Anime pages (plus genre sub-hubs).
+type HubResponse struct {
+	Section string       `json:"section"`
+	Genre   string       `json:"genre,omitempty"`
+	Source  string       `json:"source"`
+	Genres  []string     `json:"genres"`
+	Hero    []MediaTitle `json:"hero"`
+	Shelves []Shelf      `json:"shelves"`
+}

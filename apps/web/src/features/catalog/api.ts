@@ -1,4 +1,4 @@
-import type { EpisodeSummary, FeedPageResponse, HomeFeedResponse, MediaKind, MediaTitle, PersonDetail, TitleDetailResponse } from "./types";
+import type { EpisodeSummary, FeedPageResponse, HomeFeedResponse, HubResponse, MediaKind, MediaTitle, PersonDetail, TitleDetailResponse } from "./types";
 
 const API_BASE = (
   process.env.BACKEND_URL
@@ -109,6 +109,22 @@ export async function fetchPersonDetail(id: string): Promise<PersonDetail | null
   }
 }
 
+
+export async function fetchHub(section: "movies" | "shows" | "anime", genre?: string): Promise<HubResponse | null> {
+  try {
+    const params = new URLSearchParams();
+    if (genre && genre.toLowerCase() !== "all") params.set("genre", genre);
+    const qs = params.toString();
+    const response = await fetch(`${API_BASE}/api/hub/${section}${qs ? `?${qs}` : ""}`, {
+      next: { revalidate: 300 },
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok) return null;
+    return (await response.json()) as HubResponse;
+  } catch {
+    return null;
+  }
+}
 
 export async function fetchSeasonEpisodes(
   titleId: string,

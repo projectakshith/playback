@@ -103,6 +103,7 @@ func (s *Server) Router() http.Handler {
 		api.Get("/sports/streams", s.handleSportsStreams)
 		api.Get("/torrents/search", s.handleTorrentSearch)
 		api.Get("/feed", s.handleFeed)
+		api.Get("/hub/{section}", s.handleHub)
 		api.Get("/anime", s.handleAnime)
 		api.Get("/titles", s.handleTitles)
 		api.Get("/titles/{id}/seasons/{season}", s.handleTitleSeason)

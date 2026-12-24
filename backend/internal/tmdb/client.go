@@ -37,9 +37,15 @@ type Client struct {
 	personCache       map[int]cachedPerson
 	searchCache       map[string]cachedSearch
 	logoCache         map[string]cachedLogo
+	hubCache          map[string]cachedHub
 	regionalShelves   []model.Shelf
 	regionalProviders []model.ProviderSummary
 	regionalExpiresAt time.Time
+}
+
+type cachedHub struct {
+	data      *model.HubResponse
+	expiresAt time.Time
 }
 
 type cachedDetail struct {
@@ -86,6 +92,7 @@ func NewClient(readToken, apiKey string, resolver *images.Resolver, ttl time.Dur
 		personCache:   make(map[int]cachedPerson),
 		searchCache:   make(map[string]cachedSearch),
 		logoCache:     make(map[string]cachedLogo),
+		hubCache:      make(map[string]cachedHub),
 	}
 }
 

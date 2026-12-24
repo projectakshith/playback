@@ -28,6 +28,12 @@ type Client struct {
 	mu        sync.RWMutex
 	cached    []model.MediaTitle
 	expiresAt time.Time
+	hubCache  map[string]cachedAnimeHub
+}
+
+type cachedAnimeHub struct {
+	data      *model.HubResponse
+	expiresAt time.Time
 }
 
 func NewClient(resolver *images.Resolver, ttl time.Duration) *Client {
@@ -35,6 +41,7 @@ func NewClient(resolver *images.Resolver, ttl time.Duration) *Client {
 		resolver: resolver,
 		http:     &http.Client{Timeout: 8 * time.Second},
 		ttl:      ttl,
+		hubCache: make(map[string]cachedAnimeHub),
 	}
 }
 
