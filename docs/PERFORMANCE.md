@@ -87,6 +87,7 @@ Implemented in [`backend/internal/playback/service.go`](../backend/internal/play
 - **Non-blocking IMDb lookup:** `Service.SetIMDbResolver` runs the TMDB external-ID lookup inside the subtitle goroutine alongside provider fan-out (2 s timeout). Provider `querying` events are emitted immediately instead of after the 0.6–0.9 s TMDB lookup.
 - **Bounded provider tail:** once 2 providers have returned sources, remaining stragglers get a 2.5 s grace window (`softGrace`); a 4 s cap from launch (`softDeadline`) still applies. Providers canceled by either budget are not counted as health failures or error events.
 - **Bounded subtitle wait:** external subtitles run from `t=0` (6 s timeout) and are awaited at most 2.5 s after providers finish; a late result is dropped and later requests read the subtitle service cache.
+- **Shared subtitle normalization:** `internal/playback/subtitles.go` turns all provider and external subtitle tracks into one ordered library per plan: canonical language/region labels, duplicate removal across providers and Sub/Dub mirrors (for example Anikoto/AniLight/AniDap English in anime plans), default/SDH/signs/honorific variants, and preserved per-track upstream headers. Anime plans dropped from 54 tracks per source to 12–20 clean tracks; every source still receives the full normalized library so switching transports keeps captions.
 - **Subtitle service caches:** external track lists are cached in memory (30 min for non-empty results, 2 min for empty, 256 entries) with single-flight coalescing; converted WebVTT bodies are cached 6 h (32 MiB / 512 entries) and served with `X-Subtitle-Cache: HIT|MISS`.
 - **Stream proxy manifest cache:** rewritten master playlists are cached 60 s and VOD playlists containing `#EXT-X-ENDLIST` are cached 30 s (4 MiB per entry, 32 MiB / 256 entries total, expired-first eviction). Concurrent identical manifest fetches are coalesced. Live/EVENT/LL-HLS playlists (`#EXT-X-PART`, `#EXT-X-PRELOAD-HINT`) stay uncached. Hits carry `X-Stream-Proxy-Cache: HIT` and `Cache-Control: private, max-age=<ttl>`; misses carry `MISS`; live playlists stay `no-store`.
 
@@ -97,6 +98,10 @@ Measured 2026-12-23 against the local backend (live providers):
 | `/api/playback/events/movie-157336` (Interstellar) | 6.37 s | 2.83 s — 21 sources / 51 subs (48 external) |
 | `/api/playback/events/tv-1396` S1E1 (Breaking Bad) | 9.95 s | 3.08 s — 22 sources / 51 subs |
 | `/api/playback/events/movie-693134` (Dune: Part Two) | — | 2.10 s — 39 sources / 74 subs |
+| `/api/playback/movie-693134` after provider/subtitle updates (2026-12-24) | — | 2.28 s — 38 sources / 71 normalized subs |
+| `/api/playback/tv-1396` S1E1 after updates (2026-12-24) | — | 1.45 s — 27 sources / 49 normalized subs |
+| `/api/playback/anime-171018` Dandadan S1E1 (Anikoto + AniLight + AniDap) | — | 2.88 s cold (later 0.78–1.1 s) — 10 sources / 20 normalized subs / 4 skip segments |
+| `/api/playback/anime-151807` Solo Leveling S1E1 | — | 0.78 s — 7 sources / 12 normalized subs / 1 skip segment |
 | `/api/playback/events/tv-66732` S1E1 (Stranger Things) | — | 2.85 s — 21 sources / 149 subs |
 | First NDJSON event | 0.58–0.90 s | 0.00–0.01 s |
 | Proxy master playlist (3460 B): first → repeat | no cache | 370–630 ms → 0.6–0.8 ms (`HIT`, `max-age=60`) |
@@ -111,9 +116,9 @@ Not live-verified this pass: 2 s remux segments (free disk was below `torrentd`'
 1 GiB startup reserve, so only `go test ./internal/torrentd/...` covers them) and
 browser-side playback of the tuned ABR profiles (static checks only).
 
-**Open items from this pass:** send the merged subtitle library once at plan level
-instead of repeating it on every source (plan JSON is 340 KB–1 MB uncompressed);
-real-browser HLS checks for the tuned ABR profiles; `torrentd` VPN socket binding
+**Open items from this pass:** send the normalized subtitle library once at plan level
+instead of repeating it on every source (plan JSON is 440 KB–930 KB uncompressed for movie/TV
+with many external tracks); real-browser HLS checks for the tuned ABR profiles; `torrentd` VPN socket binding
 (`TORRENTD_INTERFACE`, `/health` currently `vpnBound:false`); disk-backed caches and
 persisted provider health remain on the roadmap above.
 

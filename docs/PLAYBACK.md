@@ -39,9 +39,11 @@ backend (Go + chi)
   subtitle request. This bypasses CORS and player-header restrictions without
   leaking tokens in URLs.
 - Provider priority (source order in plans):
-  VOD: `debrid (optional, when keys configured) → cyneva → punkflix → kaizoku → playapi → movenerds → novahd → movix → rivo → yenime → flikhub`.
-  Anime (`anime-<anilistId>`): `anilight → anidap` (other adapters are skipped for anime
-  and anime-only adapters are skipped for movie/TV).
+  VOD: `debrid (optional, when keys configured) → punkflix → cyneva → kaizoku → playapi → movenerds → novahd → movix → rivo → yenime → flikhub`.
+  Anime (`anime-<anilistId>`): `anilight → anikoto → anidap` (other adapters are skipped for anime
+  and anime-only adapters are skipped for movie/TV). Punkflix moved ahead of the
+  multi-provider aggregators because its direct JSON/CDN path is the most consistent
+  verified 1080p/4K source for movies and episodes.
 - External subtitle lookup (`internal/subtitles`: keyless OpenSubtitles v3 + SubSense) runs in
   parallel with providers (its TMDB IMDb lookup runs concurrently instead of blocking the
   request) and is merged into every source; signed subtitle URLs are converted to WebVTT and
@@ -61,6 +63,7 @@ backend/
     ├── playback/
     │   ├── request.go                    # ParseTitleID (movie-<tmdb>/tv-<tmdb>, title/year/season/episode)
     │   ├── service.go                    # fan-out, merge, dedupe, shared subtitles, live plan cache
+    │   ├── subtitles.go                  # shared subtitle library: language/label normalization, dedupe, ordering
     │   ├── health.go                     # circuit breaker + EWMA latency + health snapshot
     │   └── (Service.Plan / PlanWithProgress)
     ├── providers/
@@ -75,6 +78,7 @@ backend/
     │   ├── rivo.go                       # Rivo (session-gated, fails gracefully)
     │   ├── yenime.go                     # YeniMe + FlikHub (DASH filtered; 4s timeouts)
     │   ├── anilight.go                   # Anime only: AniList id → slug → Sub/Dub MP4 + VTT captions
+    │   ├── anikoto.go                    # Anime only: AniList id → Anikoto → MegaPlay HLS + VTT (AES-CBC enc)
     │   └── anidap.go                     # Anime only: AniList id → GraphQL slug → sub/dub HLS servers + VTT tracks
     ├── subtitles/
     │   ├── service.go                    # External subtitle sources (OpenSubtitles v3 + SubSense) + signed VTT proxy
@@ -140,6 +144,7 @@ decode errors) count toward circuit opening.
 | **Debrid (optional)** | Torrentio `https://torrentio.strem.fun/stream/...json` + Comet `https://comet.feels.legal/stream/...json` + StremThru Torz (`https://stremthru.13377001.xyz/stremio/torz/<b64>/stream/...json`), plus direct ThePirateBay (`apibay.org`, movies) and EZTV (`eztvx.to`, TV episodes) indexers; then TorBox `https://api.torbox.app/v1/api/*` or Real-Debrid `https://api.real-debrid.com/rest/1.0/*` | Provider API key (`TORBOX_API_KEY` or `REALDEBRID_TOKEN`) only needed for debrid playback; TMDB→IMDb lookup via backend | Debrid resolver only active when configured; `Enabled()` false otherwise and skipped silently. Free torrent search (`/api/torrents/search`) always queries the configured Stremio addons + TPB/EZTV without any key. Ranks releases by quality, remux, seeders, then size. Direct MP4 when browser-safe, TorBox `stream/createstream` HLS for remux/HEVC/TrueHD (Pro plan), RD direct MP4. See [`REMUX_STREAMING.md`](REMUX_STREAMING.md). |
 | **AniLight** | `GET https://api.anilight.live/api/anime/check-exists?anilistId=<id>` → `POST /sources/session` → `GET /sources?slug=&episode=&language=sub\|dub` (fallback `/search?q=`) | `Origin/Referer: https://anilight.live` + `x-source-session` | **Anime only**. Returns 1080/720/480/360 MP4 variants per audio mode (Sub preferred, Dub next), VTT caption tracks (`/api/proxy/captions?token=`), direct `media.satella.online/e/<token>` with Range/CORS. Verified Dandadan + 2026 season titles. |
 | **AniDap** | `POST https://graphql.anidap.lol/graphql` (`anime(anilistId:)` → slug) · `GET https://chad.anidap.lol/rest/api/servers?id=&epNum=` · `/sources?id=&epNum=&type=sub\|dub&providerId=<nero\|yuki\|sora…>` | `Origin/Referer: https://anidap.lol/` (API) + per-slot headers (e.g. `Referer: https://animex.one/` for nero) | **Anime only**. Multiple sub/dub server slots per episode; sources can be HLS manifests or progressive; per-track VTT captions. URL transforms ported for shiro/vivibebe/playeng/mochi/beep. Verified DAN DA DAN S2 E1: 5 playable slots (nero/yuki/sora), streams + captions through proxy. |
+| **Anikoto** | `POST https://graphql.anilist.co` (titles + `idMal`) → `GET https://anikototv.bz/ajax/anime/search?keyword=` → watch page `data-id` → `/ajax/episode/list/<animeId>` → `/ajax/server/list?servers=` → `/ajax/server?get=` → MegaPlay page `data-id` → `/stream/getSources?id=` | `X-Requested-With` + `Referer: https://anikototv.bz/` for AJAX; `Origin/Referer: https://megaplay.buzz` for getSources and media | **Anime only**. Verifies the episode list's `data-mal` against AniList `idMal`, resolves Sub/Dub mirrors, decrypts MegaPlay's base64url AES-CBC `enc` payload (fixed key/IV, NUL padded) to the HLS master, and carries VTT tracks (`kind != thumbnails`) plus intro/outro skip segments. Dedupes mirrors by media id/final URL and skips VidPlay/vidtube. 12 s adapter timeout; short show/episode cache to avoid repeating search. Verified 2026-12-24: Dandadan (`171018`), Solo Leveling (`151807`), One Piece (`21`, 1180 episodes), Attack on Titan (`16498`), Your Name. (`21519`) through the signed proxy (manifest, segment, VTT). |
 
 ### Source normalization
 
@@ -183,8 +188,8 @@ decode errors) count toward circuit opening.
 
 After all providers resolve (in parallel with external subtitle lookups keyed by
 the title's IMDb id), the service:
-1. Collects unique subtitle tracks by URL from every provider result, preserving each
-   track's own upstream headers, and unique IDs (provider IDs are only unique per source).
+1. Collects unique provider subtitle tracks by URL, preserving each track's own upstream
+   headers (for example MegaPlay's `Referer`/`Origin`) so the proxy can fetch them.
 2. Adds external tracks from `internal/subtitles`: keyless OpenSubtitles v3
    (`https://opensubtitles-v3.strem.io/subtitles/{movie/<imdb>|series/<imdb>:<s>:<e>}.json`),
    keeping the first (most relevant) track per language, English first, up to 30 languages,
@@ -197,13 +202,35 @@ the title's IMDb id), the service:
    entries, deep-cloned on read) and concurrent identical lookups share one upstream fan-out.
    Converted WebVTT bodies are cached 6 h in a 32 MiB / 512-entry bounded cache; responses
    carry `X-Subtitle-Cache: HIT|MISS` and concurrent identical body fetches are coalesced.
-3. Merges its own provider subtitles first, then every missing shared/external track, into
-   **every** source (not just sources with zero subtitles). Switching source or Sub/Dub keeps
-   the whole caption library; IDs are de-duplicated per source.
+3. Builds one normalized subtitle library (`internal/playback/subtitles.go`) and attaches it
+   to **every** source (not just sources with zero subtitles):
+   - Canonicalizes languages from provider codes/names/native scripts (`eng`/`en`/`English` →
+     `en`, `Português` → `pt`, `spl`/Latin America → `es-419`, `zht`/`繁體中文` → `zh-Hant`,
+     `fil`/Filipino → `fil`, and the other language names/codes used by OpenSubtitles,
+     SubSense, Kaizoku and PlayAPI); unknown labels stay untouched.
+   - Dedupes equivalent tracks (including Sub/Dub/server mirrors such as the same English or
+     Portuguese (Brazil) track returned by Anikoto, AniLight and AniDap) while keeping distinct
+     variants such as `English`, `English (Honorifics)`, `English (Signs & Songs)`,
+     `English (SDH)`, `Spanish (Latin America)` and external sources (`OpenSubtitles · English`,
+     `YTS Subs · English`).
+   - Orders the picker predictably: English first, then a curated language order (Spanish,
+     French, German, Italian, Portuguese and Brazilian Portuguese, Russian, Arabic, Hindi,
+     Japanese, Korean, Chinese variants, Indonesian, Malay, Filipino, Thai, Vietnamese,
+     Turkish, Polish, Dutch, then other languages). Complete/default tracks sort before
+     Signs/Honorifics/Forced/SDH variants, and provider-embedded tracks come before external
+     alternatives of the same language/variant. Every track keeps a unique ID and its own
+     upstream headers.
+   Switching source or Sub/Dub keeps the whole caption library, and IDs are de-duplicated.
+   `apps/web` displays the normalized labels directly (for example `English`,
+   `English (Signs & Songs)`, `OpenSubtitles · English`) without appending raw language
+   codes again; auto-captions still pick the first default English track.
 
 Broken provider subtitle endpoints (Cyneva/Movenerds at probe time) are excluded at the
 adapter level. External lookup failures are ignored and never block playback; anime titles
-keep their AniLight/AniDap caption tracks (no IMDb lookup path).
+keep their AniLight/Anikoto/AniDap caption tracks (no IMDb lookup path). Anime plans with 8
+sources dropped from 54 repeated tracks per source to 12–20 clean tracks (Dandadan: 20,
+Solo Leveling: 12, Attack on Titan: 3, One Piece: 1); movie/TV plans keep provider languages
+plus external `OpenSubtitles`/SubSense alternatives.
 
 ---
 
@@ -409,8 +436,8 @@ changes and `navigator.connection` change events re-apply without recreating the
   (`label · LANGUAGE`), local upload option; drag-drop `.vtt`/`.srt` still
   converts SRT to VTT client-side.
 - Caption dock button toggles captions; when turning on it prefers the last
-  used track, then an English track (`/english/i` label or `en` language),
-  otherwise the first. Source picker shows `CC N`.
+  used track, then the first default English track (normalized label `English`
+  or language `en`), otherwise the first. Source picker shows `CC N`.
 - Until the user touches captions, the player defaults to the first English
   track (provider, OpenSubtitles or anime captions) whenever the source has
   one; the selection is derived (`auto` state), so it never needs a
@@ -422,7 +449,8 @@ changes and `navigator.connection` change events re-apply without recreating the
   provider + OpenSubtitles tracks, so captions work in torrent mode too. For a
   remux that starts at `timelineOffset`, cue times are shifted by that offset
   on track load so captions stay in sync with the full-title timeline.
-- Working subtitle sources at probe: Punkflix and PlayAPI. Shared subtitle list
+- Working subtitle sources at probe: Punkflix, PlayAPI, AniLight, Anikoto and AniDap,
+  plus OpenSubtitles v3/SubSense external lookup. The normalized shared subtitle list
   is attached to every source by the backend (see §3).
 
 ### Resume / continue watching
@@ -537,12 +565,16 @@ in 9–15 ms.
   caption toggle prefers English; selection is remembered by language/label and remapped when
   switching sources (e.g. AniLight Sub → Dub) instead of turning off.
 - **Subtitles (multi-source)**: provider embedded subtitles from every working source plus
-  OpenSubtitles v3 and SubSense external tracks are merged into every source; external tracks
-  are converted SRT→WebVTT by the backend proxy. Local `.vtt`/`.srt` upload still overrides as
-  the custom track.
-- **Anime sources**: AniLight (MP4 variants) and AniDap (multi-server sub/dub HLS with VTT
-  captions) run in parallel for `anime-*` titles; captions from both are shared across every
-  Sub/Dub source.
+  OpenSubtitles v3 and SubSense external tracks are normalized (language/label cleanup,
+  duplicate removal, English-first ordering, regional variants preserved) into one library
+  shared by every source; external tracks are converted SRT→WebVTT by the backend proxy.
+  Local `.vtt`/`.srt` upload still overrides as the custom track.
+- **Anime sources**: AniLight (MP4 variants), Anikoto (MegaPlay HLS masters with decrypted
+  sources and VTT captions, deduped Sub/Dub mirrors) and AniDap (multi-server sub/dub HLS with
+  VTT captions) run in parallel for `anime-*` titles; normalized captions from all three are
+  shared across every Sub/Dub source. Anikoto is prioritized after AniLight and before AniDap,
+  and is the highest-scrape-success external anime adapter in the research sample (ok ≈ 0.89,
+  play ≈ 0.77, 1080p AVC/AAC).
 - **Sports data research (2026-12-22)**: ESPN's keyless scoreboard endpoints
   (`site.api.espn.com/apis/site/v2/sports/<sport>/<league>/scoreboard`) are used for a
   proper scores/fixtures feed (team logos, league names, live state/clock, scores) across
@@ -602,10 +634,15 @@ in 9–15 ms.
 - YeniMe returns DASH; current web player only plays HLS/MP4, so unsupported
   DASH sources are filtered.
 - Provider subtitle endpoints from Cyneva/Movenerds returned 502 at probe and are
-  excluded; working provider tracks (e.g. Punkflix/PlayAPI/AniLight/AniDap) plus
-  OpenSubtitles v3 and SubSense external tracks are shared across sources. External tracks are
-  matched by IMDb id and title release, so timing can vary slightly; pick another
-  track or upload a local corrected subtitle if needed.
+  excluded; working provider tracks (e.g. Punkflix/PlayAPI/AniLight/Anikoto/AniDap) plus
+  OpenSubtitles v3 and SubSense external tracks are normalized and shared across sources.
+  External tracks are matched by IMDb id and title release, so timing can vary slightly; pick
+  another track or upload a local corrected subtitle if needed.
+- Vuflix/CinePro (`chillflix.pw/api/cinepro`) and Vidout (`hdplay4u.net`) were probed on
+  2026-12-24 but not added: Vuflix responses took 12–20 s and its health `play` rate is 0 in
+  the research sample, while Vidout depends on obfuscated JS and low play reliability. Anikoto
+  (Anikoto → MegaPlay) was selected instead as the reliable anime addition alongside
+  Punkflix/AniLight/AniDap and the existing movie/TV providers.
 - Some Nuvio mirrors return `503 {"error":"playback-unavailable","reason":"profile-capacity"}`
   when the free upstream profile is saturated; the player fails over across the
   other resolved mirrors. Nuvio stream ids validate `nuvio_sport_*`; metadata/catalog

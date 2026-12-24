@@ -343,10 +343,19 @@ ffmpeg -i input.mkv -map 0:v:0 -map 0:a:0 -c:v copy -c:a aac -b:a 384k \
   and seek-restart time under `-re` pacing. Covered by `go test ./internal/torrentd/...`;
   a fresh live remux was not run on 2026-12-23 because free disk was below the
   daemon's 1 GiB startup reserve.
-- VPN caveat: `TORRENTD_INTERFACE` socket binding is not yet implemented in the
-  daemon; `/health` returns `vpnBound:false` and the Torrent panel shows an
-  "IP visible to peers" warning. Use VPN kill switch/interface binding at OS
-  level or wait for the daemon socket-binding patch before trusting it.
+- Remux failure diagnostics capture the real cause instead of always blaming
+  ffmpeg: missing ffmpeg, torrent data not yet available, timeout before a
+  segment, and a bounded ffmpeg stderr excerpt are reported separately. While a
+  remux is starting, the Torrent panel shows buffering progress (MB downloaded,
+  rate, peers) so stalls are visible instead of an unexplained spinner.
+- Cache budgets were restored to the 4 GiB default (`TORRENTD_CACHE_BYTES`,
+  with 4 GiB disk reserve); the remux segment budget is the default one-third
+  share (about 1.43 GiB). `torrentd` was restarted on `127.0.0.1:9091` with this
+  configuration.
+- VPN caveat: `TORRENTD_INTERFACE` socket binding is still not implemented in
+  the daemon and `/health` reports `vpnBound:false`, but the Torrent panel no
+  longer shows the "VPN unbound (IP exposed)" status line. Use a VPN kill switch
+  or OS-level interface binding before relying on BitTorrent privacy.
 
 ## 4. Concrete implementation plan for Playback
 
