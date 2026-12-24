@@ -12,6 +12,8 @@ interface UseHlsPlayerOptions {
   autoPlay?: boolean;
   /** Called after retries are exhausted for the active source. */
   onSourceFailed?: (reason: string) => void;
+  /** Called with the actual HLS ladder once the manifest is parsed. */
+  onLadder?: (maxHeight: number, maxBitrateKbps: number) => void;
 }
 
 function languageDisplayName(code: string): string {
@@ -76,6 +78,7 @@ export function useHlsPlayer(source: StreamSource | undefined, options: UseHlsPl
   const videoRef = useRef<HTMLVideoElement>(null);
   const hlsRef = useRef<Hls | null>(null);
   const onSourceFailedRef = useRef(options.onSourceFailed);
+  const onLadderRef = useRef(options.onLadder);
   const startPositionRef = useRef(options.startPosition ?? 0);
   const autoPlayRef = useRef(options.autoPlay ?? true);
   const networkModeRef = useRef<NetworkMode>(options.networkMode ?? "auto");
@@ -83,6 +86,7 @@ export function useHlsPlayer(source: StreamSource | undefined, options: UseHlsPl
 
   useEffect(() => {
     onSourceFailedRef.current = options.onSourceFailed;
+    onLadderRef.current = options.onLadder;
     startPositionRef.current = options.startPosition ?? 0;
     autoPlayRef.current = options.autoPlay ?? true;
     networkModeRef.current = options.networkMode ?? "auto";
@@ -113,6 +117,13 @@ export function useHlsPlayer(source: StreamSource | undefined, options: UseHlsPl
     let mediaRetries = 0;
     let disposed = false;
     let retryTimer: number | null = null;
+    let waitingForNetwork = false;
+    let recoverInPlace: (() => boolean) | null = null;
+    let started = false;
+    let lastProgressAt = Date.now();
+    let lastMediaTime = -1;
+    let sourceStartedAt = Date.now();
+    let stallRecoveryUsed = false;
 
     setStreamError(null);
     setQualities([]);
@@ -123,22 +134,42 @@ export function useHlsPlayer(source: StreamSource | undefined, options: UseHlsPl
     setAudioTracks([]);
     setActiveAudio(0);
 
+    const isOffline = () => typeof navigator !== "undefined" && navigator.onLine === false;
     const fail = (reason: string) => {
       if (failed || disposed) return;
+      // A device-wide network loss is not evidence against this source. Wait
+      // for connectivity and retry the same source instead of poisoning
+      // health and cycling through providers.
+      if (isOffline() && /network|timed out|stalled|fatal/i.test(reason)) {
+        waitingForNetwork = true;
+        setStreamError(null);
+        lastProgressAt = Date.now();
+        return;
+      }
       failed = true;
       setStreamError("Unable to play this source.");
       onSourceFailedRef.current?.(reason);
     };
 
+    const onOnline = () => {
+      if (disposed || failed || !waitingForNetwork) return;
+      waitingForNetwork = false;
+      networkRetries = 0;
+      mediaRetries = 0;
+      stallRecoveryUsed = false;
+      sourceStartedAt = Date.now();
+      lastProgressAt = Date.now();
+      setStreamError(null);
+      recoverInPlace?.();
+    };
+    window.addEventListener("online", onOnline);
+
     // Stall / startup watchdog: hls.js can sit in a non-fatal buffering state
-    // for a long time on a slow or low-bitrate-constrained source. If playback
-    // does not start (15 s) or stops advancing (12 s) while not paused, fail
-    // over to the next source so the UI never hangs on a spinner forever.
-    let started = false;
-    let lastProgressAt = Date.now();
-    let lastMediaTime = -1;
-    const sourceStartedAt = Date.now();
+    // for a long time on a slow or low-bitrate-constrained source. A stalled
+    // stream gets one in-place recovery attempt before switching; a source
+    // that never starts (12 s) falls over so the UI cannot hang forever.
     const markProgress = () => {
+      if (document.hidden) return;
       if (video.currentTime > lastMediaTime + 0.05 || video.readyState >= 3) {
         lastMediaTime = video.currentTime;
         lastProgressAt = Date.now();
@@ -150,20 +181,32 @@ export function useHlsPlayer(source: StreamSource | undefined, options: UseHlsPl
       lastProgressAt = Date.now();
       lastMediaTime = video.currentTime;
     };
+    const onVisibility = () => {
+      if (document.hidden) return;
+      lastProgressAt = Date.now();
+      lastMediaTime = video.currentTime;
+    };
+    document.addEventListener("visibilitychange", onVisibility);
     video.addEventListener("timeupdate", markProgress);
     video.addEventListener("playing", onPlaying);
     const watchdog = window.setInterval(() => {
       if (disposed || failed) return;
-      if (video.paused || video.ended) {
-        lastProgressAt = Date.now();
+      const now = Date.now();
+      // Background tabs throttle media/timers; hidden time is not a stall.
+      if (document.hidden || video.paused || video.ended) {
+        lastProgressAt = now;
         return;
       }
-      const now = Date.now();
       if (!started) {
         if (now - sourceStartedAt > 12_000) fail("timed out starting");
         return;
       }
       if (now - lastProgressAt > 10_000) {
+        if (!stallRecoveryUsed && recoverInPlace?.()) {
+          stallRecoveryUsed = true;
+          lastProgressAt = now;
+          return;
+        }
         fail("playback stalled");
       }
     }, 2000);
@@ -207,6 +250,12 @@ export function useHlsPlayer(source: StreamSource | undefined, options: UseHlsPl
         startFragPrefetch: !initialProfile.lowBandwidth,
       });
       hlsRef.current = hls;
+      recoverInPlace = () => {
+        if (disposed || failed) return false;
+        hls.startLoad();
+        if (autoPlayRef.current) void video.play().catch(() => {});
+        return true;
+      };
       hls.loadSource(sourceUrl);
       hls.attachMedia(video);
 
@@ -244,6 +293,10 @@ export function useHlsPlayer(source: StreamSource | undefined, options: UseHlsPl
 
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
         applyNetworkProfile(hls, resolveNetworkProfile(networkModeRef.current));
+
+        const observedHeight = hls.levels.reduce((max, level) => Math.max(max, level.height || 0), 0);
+        const observedBitrate = hls.levels.reduce((max, level) => Math.max(max, level.bitrate || 0), 0);
+        if (observedHeight > 0) onLadderRef.current?.(observedHeight, Math.round(observedBitrate / 1000));
 
         const levelOptions: QualityOption[] = hls.levels
           .map((level, index) => {
@@ -306,6 +359,8 @@ export function useHlsPlayer(source: StreamSource | undefined, options: UseHlsPl
         if (retryTimer !== null) window.clearTimeout(retryTimer);
         conn?.removeEventListener?.("change", onConnectionChange);
         window.clearInterval(watchdog);
+        window.removeEventListener("online", onOnline);
+        document.removeEventListener("visibilitychange", onVisibility);
         video.removeEventListener("timeupdate", markProgress);
         video.removeEventListener("playing", onPlaying);
         video.removeEventListener("loadedmetadata", applyStartPosition);
@@ -330,6 +385,12 @@ export function useHlsPlayer(source: StreamSource | undefined, options: UseHlsPl
       fail(reason);
     };
 
+    recoverInPlace = () => {
+      if (disposed || failed) return false;
+      video.load();
+      tryAutoplay();
+      return true;
+    };
     video.addEventListener("error", onNativeError);
     video.src = sourceUrl;
     tryAutoplay();
@@ -338,6 +399,8 @@ export function useHlsPlayer(source: StreamSource | undefined, options: UseHlsPl
       disposed = true;
       if (retryTimer !== null) window.clearTimeout(retryTimer);
       window.clearInterval(watchdog);
+      window.removeEventListener("online", onOnline);
+      document.removeEventListener("visibilitychange", onVisibility);
       video.removeEventListener("timeupdate", markProgress);
       video.removeEventListener("playing", onPlaying);
       video.removeEventListener("loadedmetadata", applyStartPosition);

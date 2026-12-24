@@ -52,7 +52,9 @@ import styles from "./custom-player.module.css";
 import { pictureFilter, picturePresets, saveVideoFrame, useAmbientLight, useAudioControls, type PicturePreset } from "./player-tools";
 import { PlayerStats } from "./player-stats";
 import { usePlayerToggle } from "./player-toggle";
-import { rankSources, recordSourceOutcome, sourceHealthLabel } from "./source-health";
+import { clearSourceCooldown, rankSources, recordObservedLadder, recordSourceOutcome, sourceHealthLabel } from "./source-health";
+import { preferenceRank, toSavedSource, type SavedSource } from "./source-quality";
+import { getPreferredSource, rememberPlayedSource } from "./stream-memory";
 import { useSeekPreview } from "./seek-preview";
 import { NextEpisodePrompt } from "./next-episode-prompt";
 import type { NextEpisode } from "./next-episode";
@@ -186,13 +188,29 @@ export function CustomPlayer({
   const savedResume = savedProgress && savedProgress.currentTime > 5 ? savedProgress.currentTime : 0;
   const [resumeAt, setResumeAt] = useState<number | null>(null);
   const startPosition = resumeAt ?? savedResume;
+  const memoryContext = useMemo(
+    () => ({ id: title.id, isSeries, season, episode }),
+    [title.id, isSeries, season, episode],
+  );
+  const [preferredSource] = useState<SavedSource | null>(() =>
+    getPreferredSource(memoryContext, savedProgress?.source ?? null),
+  );
+  const resumeTargetRef = useRef(startPosition);
   const failedIdsRef = useRef<Set<string>>(new Set());
+  const switchTimesRef = useRef<number[]>([]);
+  const rememberedSourceIdsRef = useRef<Set<string>>(new Set());
+  const fullscreenPreserveUntilRef = useRef(0);
+  const fullscreenRetryCleanupRef = useRef<(() => void) | null>(null);
+  const lastProgressBucketRef = useRef("");
   const lastSubtitleIdRef = useRef("off");
   const handleSourceFailedRef = useRef<(reason: string) => void>(() => {});
 
   const { mode: networkMode, setMode: setNetworkMode, profile } = useNetworkMode();
 
-  const planSources = useMemo(() => rankSources(plan?.sources ?? []), [plan]);
+  const planSources = useMemo(
+    () => rankSources(plan?.sources ?? [], { capHeight: profile.maxHeight, preferred: preferredSource }),
+    [plan, profile.maxHeight, preferredSource],
+  );
   const sharedPlanSubtitles = useMemo(() => {
     const out: SubtitleTrack[] = [];
     const seen = new Set<string>();
@@ -211,8 +229,12 @@ export function CustomPlayer({
     [torrentSource, planSources],
   );
   const skipSegments = useMemo(() => plan?.skipSegments ?? [], [plan]);
-  const [sourceIndex, setSourceIndex] = useState(0);
-  const activeSource = sources[sourceIndex];
+  const [activeSourceId, setActiveSourceId] = useState<string | null>(null);
+  const activeSource = useMemo(
+    () => (activeSourceId ? sources.find((source) => source.id === activeSourceId) : undefined) ?? sources[0],
+    [sources, activeSourceId],
+  );
+  const sourceIndex = activeSource ? Math.max(0, sources.findIndex((source) => source.id === activeSource.id)) : 0;
   const isLiveBroadcast = Boolean(activeSource?.live);
   const isRemux = activeSource?.timelineOffsetSeconds !== undefined;
   const timelineOffset = activeSource?.timelineOffsetSeconds ?? 0;
@@ -244,6 +266,9 @@ export function CustomPlayer({
     startPosition: isRemux ? 0 : startPosition,
     autoPlay: resumePlaying,
     onSourceFailed: (reason) => handleSourceFailedRef.current(reason),
+    onLadder: (maxHeight, maxBitrateKbps) => {
+      if (activeSource) recordObservedLadder(activeSource, maxHeight, maxBitrateKbps);
+    },
   });
 
   const [playing, setPlaying] = useState(false);
@@ -287,8 +312,24 @@ export function CustomPlayer({
   const [sdrToneMap, toggleSdrToneMap] = usePlayerToggle("sdr-tone-map", false);
   const toneMapSupported = typeof CSS !== "undefined" && CSS.supports("dynamic-range-limit", "standard");
   const seekThumbnail = useSeekPreview(videoRef, activeSource, hoverTime?.time ?? null, timelineOffset, seekPreviews);
-  const sourceAttempt = useRef({ id: "", start: 0, started: false, waitingSince: 0 });
-  useEffect(() => { sourceAttempt.current = { id: activeSource?.id ?? "", start: performance.now(), started: false, waitingSince: 0 }; }, [activeSource?.id]);
+  const sourceAttempt = useRef({ id: "", start: 0, started: false, waitingSince: 0, resumeAt: 0, failed: false });
+  useEffect(() => {
+    sourceAttempt.current = {
+      id: activeSource?.id ?? "",
+      start: performance.now(),
+      started: false,
+      waitingSince: 0,
+      resumeAt: resumeTargetRef.current,
+      failed: false,
+    };
+  }, [activeSource?.id]);
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.hidden) sourceAttempt.current.waitingSince = 0;
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, []);
   const [dragActive, setDragActive] = useState(false);
   const [customSub, setCustomSub] = useState<SubtitleTrack | null>(null);
   const [selectedSubtitleId, setSelectedSubtitleId] = useState("auto");
@@ -362,28 +403,124 @@ export function CustomPlayer({
     catch { showToast("This video frame could not be captured."); }
   }, [videoRef, title.title, showToast]);
 
+  const markFullscreenPreserve = useCallback(() => {
+    if (typeof document === "undefined" || !containerRef.current) return;
+    if (document.fullscreenElement === containerRef.current) {
+      fullscreenPreserveUntilRef.current = performance.now() + 2500;
+    }
+  }, []);
+
+  const restoreFullscreen = useCallback(() => {
+    if (typeof document === "undefined") return;
+    const el = containerRef.current;
+    if (!el || document.fullscreenElement === el) return;
+    const until = fullscreenPreserveUntilRef.current;
+    if (performance.now() > until || typeof el.requestFullscreen !== "function") return;
+    void el.requestFullscreen().catch(() => {
+      if (performance.now() > until || document.fullscreenElement === el) return;
+      // Re-entering fullscreen needs a user gesture in most browsers. Arm one
+      // retry on the next interaction during the short source-switch window.
+      fullscreenRetryCleanupRef.current?.();
+      const retry = () => {
+        fullscreenRetryCleanupRef.current?.();
+        if (performance.now() <= until && document.fullscreenElement !== el) {
+          void el.requestFullscreen().catch(() => {});
+        }
+      };
+      const onKey = (event: KeyboardEvent) => {
+        if (event.key === "Escape") {
+          fullscreenRetryCleanupRef.current?.();
+          return;
+        }
+        retry();
+      };
+      const timer = window.setTimeout(() => fullscreenRetryCleanupRef.current?.(), Math.max(0, until - performance.now()));
+      const cleanup = () => {
+        window.removeEventListener("pointerdown", retry, true);
+        window.removeEventListener("keydown", onKey, true);
+        window.clearTimeout(timer);
+        if (fullscreenRetryCleanupRef.current === cleanup) fullscreenRetryCleanupRef.current = null;
+      };
+      fullscreenRetryCleanupRef.current = cleanup;
+      window.addEventListener("pointerdown", retry, { capture: true, once: true });
+      window.addEventListener("keydown", onKey, { capture: true, once: true });
+    });
+  }, []);
+
+  useEffect(() => {
+    restoreFullscreen();
+  }, [activeSourceId, restoreFullscreen]);
+
   const handleSourceFailed = useCallback((reason: string) => {
-    const current = sources[sourceIndex];
+    const current = activeSource;
     if (!current) return;
+    const lower = reason.toLowerCase();
+    const contentFailure = lower.includes("runtime mismatch") || lower.includes("stream too short");
+    // Losing connectivity is not evidence that this source is bad. The HLS
+    // hook already waits for the online event; keep this as a guard for native
+    // playback failures that race an offline transition.
+    if (!contentFailure && typeof navigator !== "undefined" && navigator.onLine === false) {
+      showToast("Connection lost. Retrying this source when you're back online…");
+      return;
+    }
+    const attempt = sourceAttempt.current;
+    if (attempt.id === current.id && attempt.failed) return;
+    if (attempt.id === current.id) attempt.failed = true;
+
+    // Preserve the last real playback position. If this source failed before
+    // producing playback (startup error, runtime mismatch), keep the position
+    // we were trying to resume at instead of falling back to zero.
+    const position =
+      attempt.id === current.id && attempt.started && videoRef.current
+        ? (videoRef.current.currentTime ?? 0) + timelineOffset
+        : resumeTargetRef.current;
+    resumeTargetRef.current = position;
+
     failedIdsRef.current.add(current.id);
-    recordSourceOutcome(current, "failure");
-    if (reason.toLowerCase().includes("stall")) recordSourceOutcome(current, "stall");
-    setResumeAt((videoRef.current?.currentTime ?? 0) + timelineOffset);
+    if (!contentFailure) {
+      if (lower.includes("stall")) {
+        // The hook gave the stream one in-place recovery attempt before
+        // reporting a stall, so this is solid evidence plus a cooldown.
+        recordSourceOutcome(current, "stall", { milliseconds: 10_000 });
+        recordSourceOutcome(current, "failure");
+      } else {
+        recordSourceOutcome(current, "failure");
+      }
+    }
+    setResumeAt(position);
     setResumePlaying(true);
 
-    const nextIndex = sources.findIndex(
-      (source, index) => index !== sourceIndex && !failedIdsRef.current.has(source.id),
-    );
-    if (nextIndex === -1) {
+    const now = Date.now();
+    const recentSwitches = switchTimesRef.current.filter((at) => now - at < 10 * 60 * 1000);
+    switchTimesRef.current = recentSwitches;
+    if (recentSwitches.length >= 3) {
+      setAllFailed("Several sources failed");
+      return;
+    }
+
+    const available = sources.filter((source) => !failedIdsRef.current.has(source.id));
+    if (available.length === 0) {
       setAllFailed("No playable sources available");
       return;
     }
 
-    const next = sources[nextIndex];
+    // Re-rank from live evidence and cooldowns. No remembered preference is
+    // applied here so a failed provider is not immediately pulled back in.
+    const ordered = rankSources(available, { capHeight: profile.maxHeight, preferred: null });
+    const next = ordered[0];
+    if (!next) {
+      setAllFailed("No playable sources available");
+      return;
+    }
+
+    recentSwitches.push(now);
+    switchTimesRef.current = recentSwitches;
+    markFullscreenPreserve();
+    lastProgressBucketRef.current = "";
     setAllFailed(null);
-    setSourceIndex(nextIndex);
+    setActiveSourceId(next.id);
     showToast(`"${current.label}" failed (${reason}). Trying "${next.label}"…`);
-  }, [sources, sourceIndex, videoRef, showToast, timelineOffset]);
+  }, [activeSource, sources, profile.maxHeight, videoRef, showToast, timelineOffset, markFullscreenPreserve]);
 
   useEffect(() => {
     handleSourceFailedRef.current = handleSourceFailed;
@@ -547,6 +684,8 @@ export function CustomPlayer({
           subtitles: sharedPlanSubtitles,
         };
       }
+      markFullscreenPreserve();
+      resumeTargetRef.current = switchPosition;
       torrentCleanupRef.current = { sessionId: session.id, remuxId: remux?.id, hevc: release.hevc };
       setTorrentSession(session);
       setTorrentRemux(remux);
@@ -561,8 +700,9 @@ export function CustomPlayer({
       setBuffered(switchPosition);
       setMediaReady(false);
       failedIdsRef.current.clear();
+      switchTimesRef.current = [];
       setAllFailed(null);
-      setSourceIndex(0);
+      setActiveSourceId(source.id);
       setSettingsOpen(false);
       setSettingsPage("root");
       showToast(`Playing local torrent · ${release.filename}`);
@@ -576,7 +716,7 @@ export function CustomPlayer({
       if (remuxRequestRef.current === controller) remuxRequestRef.current = null;
       if (mountedRef.current) setTorrentBusy(false);
     }
-  }, [torrentBusy, videoRef, showToast, mediaReady, savedResume, timelineOffset, expectedDuration]);
+  }, [torrentBusy, videoRef, showToast, mediaReady, savedResume, timelineOffset, expectedDuration, markFullscreenPreserve]);
 
   const torrentFileIndex = torrentSession?.selectedFile;
   const restartRemux = useCallback(async (target: number, playAfterSeek?: boolean) => {
@@ -600,9 +740,13 @@ export function CustomPlayer({
         return;
       }
       torrentCleanupRef.current = { ...previous, remuxId: remux.id };
+      const nextSourceId = `torrent-${remux.torrentId}-${remux.id}`;
+      markFullscreenPreserve();
+      resumeTargetRef.current = remux.startSeconds;
       setTorrentRemux(remux);
       setResumePlaying(playAfterSeek ?? Boolean(wasPlaying));
-      setTorrentSource({ ...torrentSource, id: `torrent-${remux.torrentId}-${remux.id}`, url: remux.url, timelineOffsetSeconds: remux.startSeconds });
+      setTorrentSource({ ...torrentSource, id: nextSourceId, url: remux.url, timelineOffsetSeconds: remux.startSeconds });
+      setActiveSourceId(nextSourceId);
       setResumeAt(remux.startSeconds);
       setCurrentTime(remux.startSeconds);
       setBuffered(remux.startSeconds);
@@ -610,7 +754,6 @@ export function CustomPlayer({
       setBuffering(true);
       pendingSeekRef.current = null;
       setAllFailed(null);
-      setSourceIndex(0);
       void deleteRemux(previous.remuxId);
     } catch (err) {
       if (!controller.signal.aborted) {
@@ -621,23 +764,34 @@ export function CustomPlayer({
       if (remuxRequestRef.current === controller) remuxRequestRef.current = null;
       if (mountedRef.current) setRemuxSeekTarget(null);
     }
-  }, [torrentFileIndex, torrentSource, showToast, videoRef]);
+  }, [torrentFileIndex, torrentSource, showToast, videoRef, markFullscreenPreserve]);
 
   const selectSource = useCallback((index: number) => {
     const source = sources[index];
-    if (!source || index === sourceIndex || remuxRequestRef.current) return;
-    const position = (videoRef.current?.currentTime ?? 0) + timelineOffset;
+    if (!source || source.id === activeSource?.id || remuxRequestRef.current) return;
+    const attempt = sourceAttempt.current;
+    const position =
+      attempt.id === activeSource?.id && attempt.started && videoRef.current
+        ? (videoRef.current.currentTime ?? 0) + timelineOffset
+        : resumeTargetRef.current;
     if (source.timelineOffsetSeconds !== undefined) {
       void restartRemux(position, true);
       return;
     }
+    // An explicit selection is a manual retry: clear its cooldown and give
+    // automatic failover a fresh switch budget.
+    clearSourceCooldown(source);
+    resumeTargetRef.current = position;
+    markFullscreenPreserve();
+    lastProgressBucketRef.current = "";
     setResumeAt(position);
     setResumePlaying(true);
     failedIdsRef.current.delete(source.id);
+    switchTimesRef.current = [];
     setAllFailed(null);
     setMediaReady(false);
-    setSourceIndex(index);
-  }, [sources, sourceIndex, videoRef, timelineOffset, restartRemux]);
+    setActiveSourceId(source.id);
+  }, [sources, activeSource?.id, videoRef, timelineOffset, restartRemux, markFullscreenPreserve]);
 
   const chooseSubtitle = useCallback((id: string) => {
     setSelectedSubtitleId(id);
@@ -822,6 +976,8 @@ export function CustomPlayer({
 
   const toggleFullscreen = useCallback(async () => {
     if (!containerRef.current) return;
+    fullscreenPreserveUntilRef.current = 0;
+    fullscreenRetryCleanupRef.current?.();
     if (!document.fullscreenElement) {
       await containerRef.current.requestFullscreen();
     } else {
@@ -888,10 +1044,31 @@ export function CustomPlayer({
   };
 
   useEffect(() => {
-    const onFsChange = () => setFullscreen(Boolean(document.fullscreenElement));
-    document.addEventListener("fullscreenchange", onFsChange);
-    return () => document.removeEventListener("fullscreenchange", onFsChange);
+    // Escape is an explicit request to leave fullscreen; never re-enter it.
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      fullscreenPreserveUntilRef.current = 0;
+      fullscreenRetryCleanupRef.current?.();
+    };
+    window.addEventListener("keydown", onEscape, true);
+    return () => window.removeEventListener("keydown", onEscape, true);
   }, []);
+
+  useEffect(() => {
+    const onFsChange = () => {
+      const active = Boolean(document.fullscreenElement);
+      setFullscreen(active);
+      // A source switch can make some browsers drop fullscreen while the media
+      // pipeline is replaced. Re-enter on the stable player container if it
+      // happens during the short failover window.
+      if (!active) restoreFullscreen();
+    };
+    document.addEventListener("fullscreenchange", onFsChange);
+    return () => {
+      document.removeEventListener("fullscreenchange", onFsChange);
+      fullscreenRetryCleanupRef.current?.();
+    };
+  }, [restoreFullscreen]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -947,6 +1124,11 @@ export function CustomPlayer({
     if (!artwork || duration <= 0 || currentTime < 10) return;
     const rounded = Math.floor(currentTime / 5) * 5;
     if (rounded <= 0) return;
+    // timeupdate fires several times per second; persist resume state once per
+    // 5-second bucket instead of rewriting localStorage on every tick.
+    const bucketKey = `${progressId}:${episodeKey}:${Math.round(duration)}:${rounded}`;
+    if (lastProgressBucketRef.current === bucketKey) return;
+    lastProgressBucketRef.current = bucketKey;
     saveWatchProgress({
       id: progressId,
       title: title.title,
@@ -957,8 +1139,9 @@ export function CustomPlayer({
       episodeKey,
       season: isSeries ? season : undefined,
       episode: isSeries ? episode : undefined,
+      source: activeSource && !activeSource.id.startsWith("torrent-") ? toSavedSource(activeSource) : undefined,
     });
-  }, [currentTime, duration, title.id, title.title, title.kind, title.artwork, title.poster, title.images, progressId, episodeKey, isSeries, season, episode]);
+  }, [currentTime, duration, title.id, title.title, title.kind, title.artwork, title.poster, title.images, progressId, episodeKey, isSeries, season, episode, activeSource]);
 
   useEffect(() => {
     return () => {
@@ -1043,13 +1226,34 @@ export function CustomPlayer({
             else if (videoRef.current) { videoRef.current.currentTime = 0; void videoRef.current.play().catch(() => {}); }
           } else if (autoNext && nextEpisode && onPlayNext && !isLiveBroadcast) setNextPrompt(true);
         }}
-        onWaiting={() => { setBuffering(true); if (sourceAttempt.current.started && !sourceAttempt.current.waitingSince && !videoRef.current?.seeking) sourceAttempt.current.waitingSince = performance.now(); }}
+        onWaiting={() => {
+          setBuffering(true);
+          if (
+            sourceAttempt.current.started &&
+            !sourceAttempt.current.waitingSince &&
+            !videoRef.current?.seeking &&
+            !document.hidden
+          ) {
+            sourceAttempt.current.waitingSince = performance.now();
+          }
+        }}
         onPlaying={() => {
           setBuffering(false);
           const attempt = sourceAttempt.current;
           if (!activeSource || attempt.id !== activeSource.id) return;
-          if (!attempt.started) { attempt.started = true; recordSourceOutcome(activeSource, "start", performance.now() - attempt.start); }
-          else if (attempt.waitingSince && performance.now() - attempt.waitingSince > 2000) recordSourceOutcome(activeSource, "stall");
+          if (!attempt.started) {
+            attempt.started = true;
+            // Pin the source once it actually reached playback so later plan
+            // refreshes or re-ranking cannot change what is on screen.
+            setActiveSourceId(activeSource.id);
+            recordSourceOutcome(activeSource, "start", { milliseconds: performance.now() - attempt.start });
+            if (!rememberedSourceIdsRef.current.has(activeSource.id)) {
+              rememberedSourceIdsRef.current.add(activeSource.id);
+              rememberPlayedSource(activeSource, memoryContext);
+            }
+          } else if (attempt.waitingSince && performance.now() - attempt.waitingSince > 2000 && !document.hidden) {
+            recordSourceOutcome(activeSource, "stall", { milliseconds: performance.now() - attempt.waitingSince });
+          }
           attempt.waitingSince = 0;
         }}
         onCanPlay={() => setBuffering(false)}
@@ -1605,6 +1809,7 @@ export function CustomPlayer({
                   >
                     <span>
                       {src.label}{src.quality ? ` · ${src.quality}` : ""}<small className={styles.sourceHealth}>{sourceHealthLabel(src)}</small>
+                      {preferredSource && preferenceRank(src, preferredSource) >= 2 ? <span className={styles.optionMeta}> · Last used</span> : null}
                       {src.subtitles && src.subtitles.length > 0 ? <span className={styles.optionMeta}> · CC {src.subtitles.length}</span> : null}
                     </span>
                     {idx === sourceIndex && <Check size={15} aria-hidden />}
