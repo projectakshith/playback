@@ -90,7 +90,7 @@ export function HubView({ section, label, initialHub }: HubViewProps) {
           )}
           <div className={styles.vignette} aria-hidden="true" />
 
-          <div className={`page-shell ${styles.heroInner}`}>
+          <div className={`${styles.container} ${styles.heroInner}`}>
             <div className={styles.heroCopy} key={`copy-${active.id}`}>
               <span className={styles.eyebrow}>
                 {label}
@@ -151,7 +151,7 @@ export function HubView({ section, label, initialHub }: HubViewProps) {
       )}
 
       <nav className={styles.genreBar} aria-label={`${label} genres`}>
-        <div className={`page-shell ${styles.genreInner}`} data-lenis-prevent-horizontal>
+        <div className={`${styles.container} ${styles.genreInner}`} data-lenis-prevent-horizontal>
           {allGenres.map((item) => {
             const selected = item === genre;
             return (
@@ -169,7 +169,7 @@ export function HubView({ section, label, initialHub }: HubViewProps) {
         </div>
       </nav>
 
-      <div className={`page-shell ${styles.shelves} ${loading ? styles.shelvesLoading : ""}`}>
+      <div className={`${styles.container} ${styles.shelves} ${loading ? styles.shelvesLoading : ""}`}>
         {loading && (
           <div className={styles.loadingBar} aria-live="polite">
             <SegmentLoader size="sm" variant="whip" label={`Loading ${genre}`} />

@@ -3,6 +3,13 @@
   padding-bottom: 64px;
 }
 
+.container {
+  width: 100%;
+  max-width: 1680px;
+  margin: 0 auto;
+  padding-inline: var(--gutter);
+}
+
 .hero {
   position: relative;
   min-height: clamp(500px, 68vh, 720px);
