@@ -361,7 +361,7 @@ export function CustomPlayer({
   const mountedRef = useRef(false);
 
   // Until the user touches captions, prefer English when the source provides
-  // one (provider tracks, OpenSubtitles, or AniLight/AniDap captions).
+  // one (provider tracks, OpenSubtitles, or AniLight/Anikoto/AniDap captions).
   const autoSubtitleId = useMemo(() => {
     const english = embeddedSubs.find((sub) => {
       const lang = (sub.language || "").trim();
@@ -1211,7 +1211,10 @@ export function CustomPlayer({
   const subtitleOptions = [
     ...embeddedSubs.map((sub, index) => ({
       id: `embedded:${sub.id}`,
-      label: `${sub.label || `Subtitle ${index + 1}`}${sub.language ? ` · ${sub.language.toUpperCase()}` : ""}`,
+      // Backend labels are normalized (for example "English",
+      // "English (Signs & Songs)", "OpenSubtitles · English"); do not append
+      // the raw language code again.
+      label: sub.label || sub.language || `Subtitle ${index + 1}`,
       kind: "embedded" as const,
     })),
     ...(customSub ? [{ id: "custom", label: `Local file · ${customSub.label}`, kind: "custom" as const }] : []),

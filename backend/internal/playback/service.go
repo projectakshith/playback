@@ -3,7 +3,6 @@ package playback
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"strings"
 	"sync"
@@ -451,9 +450,8 @@ func (s *Service) resolveAll(ctx context.Context, req ResolveRequest, emit func(
 	// full caption library. Each track carries the headers its own CDN needs
 	// (wrapped by the proxy later), except external tracks which already use
 	// the local WebVTT proxy URL.
-	allSubs := make([]model.SubtitleTrack, 0)
+	providerSubs := make([]model.SubtitleTrack, 0)
 	seenSubURLs := make(map[string]bool)
-	seenSubIDs := make(map[string]bool)
 	addShared := func(sub model.SubtitleTrack, sourceHeaders map[string]string) {
 		if sub.URL == "" || seenSubURLs[sub.URL] {
 			return
@@ -462,17 +460,7 @@ func (s *Service) resolveAll(ctx context.Context, req ResolveRequest, emit func(
 		if len(sub.Headers) == 0 && len(sourceHeaders) > 0 {
 			sub.Headers = copyHeaderMap(sourceHeaders)
 		}
-		baseID := sub.ID
-		if baseID == "" {
-			baseID = "subtitle"
-		}
-		id := baseID
-		for suffix := 2; seenSubIDs[id]; suffix++ {
-			id = fmt.Sprintf("%s-%d", baseID, suffix)
-		}
-		seenSubIDs[id] = true
-		sub.ID = id
-		allSubs = append(allSubs, sub)
+		providerSubs = append(providerSubs, sub)
 	}
 	for _, result := range ordered {
 		for _, source := range result.sources {
@@ -481,40 +469,19 @@ func (s *Service) resolveAll(ctx context.Context, req ResolveRequest, emit func(
 			}
 		}
 	}
-	for _, sub := range externalSubs {
-		addShared(sub, nil)
-	}
-	if len(allSubs) > 0 {
+	// Build one normalized, deduplicated subtitle library and attach it to
+	// every source. Normalizing removes Sub/Dub/server duplicates, canonicalizes
+	// languages/labels, and puts English first while preserving each track's
+	// own upstream headers.
+	sharedSubs := normalizeSubtitleLibrary(providerSubs, externalSubs)
+	if len(sharedSubs) > 0 {
 		for i := range merged {
-			own := merged[i].Subtitles
-			combined := make([]model.SubtitleTrack, 0, len(own)+len(allSubs))
-			seenInSource := make(map[string]bool, len(own)+len(allSubs))
-			idsInSource := make(map[string]bool, len(own)+len(allSubs))
-			appendOne := func(sub model.SubtitleTrack) {
-				if sub.URL == "" || seenInSource[sub.URL] {
-					return
-				}
-				baseID := sub.ID
-				if baseID == "" {
-					baseID = "subtitle"
-				}
-				id := baseID
-				for suffix := 2; idsInSource[id]; suffix++ {
-					id = fmt.Sprintf("%s-%d", baseID, suffix)
-				}
-				seenInSource[sub.URL] = true
-				idsInSource[id] = true
-				sub.ID = id
-				combined = append(combined, sub)
-			}
-			for _, sub := range own {
-				appendOne(sub)
-			}
-			for _, sub := range allSubs {
+			combined := make([]model.SubtitleTrack, len(sharedSubs))
+			for j, sub := range sharedSubs {
 				if sub.Headers != nil {
 					sub.Headers = copyHeaderMap(sub.Headers)
 				}
-				appendOne(sub)
+				combined[j] = sub
 			}
 			merged[i].Subtitles = combined
 		}
