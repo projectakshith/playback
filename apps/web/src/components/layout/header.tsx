@@ -21,7 +21,13 @@ export function Header() {
   const indicatorRef = useRef<HTMLSpanElement>(null);
   const isFirst = useRef(true);
 
-  const isOverlay = pathname === "/" || pathname.startsWith("/title/") || pathname.startsWith("/watch/");
+  const isOverlay =
+    pathname === "/" ||
+    pathname === "/movies" ||
+    pathname === "/shows" ||
+    pathname === "/anime" ||
+    pathname.startsWith("/title/") ||
+    pathname.startsWith("/watch/");
 
   // Slide the hairline underline smoothly to the active desktop nav link.
   useEffect(() => {
