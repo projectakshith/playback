@@ -251,7 +251,7 @@ func (a *api) remuxCreate(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, ErrFFmpegMissing):
 			respondError(w, http.StatusServiceUnavailable, "ffmpeg is not installed or not on PATH")
 		case errors.Is(err, ErrRemuxTimeout):
-			respondError(w, http.StatusGatewayTimeout, "ffmpeg did not produce a playable stream")
+			respondError(w, http.StatusGatewayTimeout, err.Error())
 		default:
 			a.failure(w, err)
 		}

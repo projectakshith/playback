@@ -639,6 +639,7 @@ export function CustomPlayer({
     const controller = new AbortController();
     remuxRequestRef.current = controller;
     let openedSession: string | undefined;
+    let progressTimer: number | null = null;
     try {
       const trackers = Array.from(new Set([
         ...(release.trackers ?? []),
@@ -670,12 +671,29 @@ export function CustomPlayer({
       } else {
         setTorrentBusyLabel("Starting local ffmpeg remux");
         showToast("Preparing browser remux with local ffmpeg…");
+        progressTimer = window.setInterval(() => {
+          void fetchTorrent(session.id).then((latest) => {
+            if (controller.signal.aborted || !mountedRef.current) return;
+            setTorrentSession(latest);
+            const mb = (latest.status.bytesCompleted / 1e6).toFixed(1);
+            const speed = (latest.status.downloadRate / 1e6).toFixed(2);
+            setTorrentBusyLabel(
+              latest.status.peers > 0
+                ? `Buffering torrent for remux · ${mb} MB · ${speed} MB/s · ${latest.status.peers} peers`
+                : `Looking for torrent peers · ${mb} MB downloaded`,
+            );
+          }).catch(() => {});
+        }, 1200);
         remux = await createRemux({
           torrentId: session.id,
           fileIdx: session.selectedFile,
           hevc: release.hevc,
           startSeconds: switchPosition,
         }, undefined, controller.signal);
+        if (progressTimer !== null) {
+          window.clearInterval(progressTimer);
+          progressTimer = null;
+        }
         if (controller.signal.aborted || !mountedRef.current) {
           void deleteRemux(remux.id);
           return;
@@ -719,6 +737,7 @@ export function CustomPlayer({
       setTorrentError(message);
       showToast(`Torrent failed · ${message}`);
     } finally {
+      if (progressTimer !== null) window.clearInterval(progressTimer);
       if (openedSession && openedSession !== torrentCleanupRef.current.sessionId) void deleteTorrent(openedSession);
       if (remuxRequestRef.current === controller) remuxRequestRef.current = null;
       if (mountedRef.current) setTorrentBusy(false);
@@ -1946,14 +1965,7 @@ export function CustomPlayer({
                     {torrentd && (
                       <>
                         <div className={styles.torrentStatus}>
-                          <span className={torrentd.vpnBound ? styles.torrentDotGood : styles.torrentDotWarn} aria-hidden />
-                          <span className={styles.torrentStatusText}>
-                            torrentd {torrentd.version}
-                            <span className={styles.torrentStatusSep}>·</span>
-                            {torrentd.vpnBound
-                              ? `VPN ${torrentd.interface || "bound"}`
-                              : "VPN unbound (IP exposed)"}
-                          </span>
+                          <span className={styles.torrentStatusText}>torrentd {torrentd.version}</span>
                         </div>
                         {torrentSession && (
                           <div className={styles.torrentSession}>

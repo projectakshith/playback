@@ -1,10 +1,12 @@
 package torrentd
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"math"
@@ -22,7 +24,7 @@ import (
 
 var (
 	ErrFFmpegMissing = errors.New("ffmpeg is not installed")
-	ErrRemuxTimeout  = errors.New("remux did not produce a playable stream")
+	ErrRemuxTimeout  = errors.New("remux did not start")
 	remuxFilePattern = regexp.MustCompile(`^(master\.m3u8|init\.mp4|seg_[0-9]{6}\.m4s)$`)
 )
 
@@ -43,9 +45,56 @@ type remuxSession struct {
 	info       RemuxInfo
 	dir        string
 	cmd        *exec.Cmd
+	stderr     *tailBuffer
 	done       chan struct{}
 	startedAt  time.Time
 	lastAccess time.Time
+}
+
+// tailBuffer keeps only the last few KiB of a process's stderr so errors stay
+// diagnosable without growing an unbounded log file during long playback.
+type tailBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+const tailBufferLimit = 4096
+
+func (b *tailBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	_, _ = b.buf.Write(p)
+	if b.buf.Len() > tailBufferLimit {
+		data := b.buf.Bytes()
+		trimmed := append([]byte(nil), data[len(data)-tailBufferLimit:]...)
+		b.buf.Reset()
+		_, _ = b.buf.Write(trimmed)
+	}
+	return len(p), nil
+}
+
+func (b *tailBuffer) summary(maxLines int) string {
+	if b == nil {
+		return ""
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	raw := strings.TrimSpace(b.buf.String())
+	if raw == "" {
+		return ""
+	}
+	lines := strings.Split(raw, "\n")
+	kept := make([]string, 0, maxLines)
+	for i := len(lines) - 1; i >= 0 && len(kept) < maxLines; i-- {
+		if line := strings.TrimSpace(lines[i]); line != "" {
+			kept = append([]string{line}, kept...)
+		}
+	}
+	summary := strings.Join(kept, " | ")
+	if len(summary) > 240 {
+		summary = summary[len(summary)-240:]
+	}
+	return summary
 }
 
 type remuxManager struct {
@@ -153,12 +202,14 @@ func (m *remuxManager) Start(ctx context.Context, torrentID string, fileIdx *int
 		"-hls_segment_filename", filepath.Join(dir, "seg_%06d.m4s"),
 		playlistPath,
 	)
-	// The process is paced at playback speed and its diagnostics do not grow a
-	// second, unbounded log file. Session readiness is checked from HLS output.
+	// The process is paced at playback speed and its diagnostics are kept in a
+	// small tail buffer instead of an unbounded log file. Session readiness is
+	// checked from HLS output.
+	stderr := &tailBuffer{}
 	cmd := exec.Command(ffmpegPath, args...)
 	cmd.Dir = dir
 	cmd.Stdout = io.Discard
-	cmd.Stderr = io.Discard
+	cmd.Stderr = stderr
 	if err := cmd.Start(); err != nil {
 		_ = os.RemoveAll(dir)
 		if errors.Is(err, exec.ErrNotFound) {
@@ -177,6 +228,7 @@ func (m *remuxManager) Start(ctx context.Context, torrentID string, fileIdx *int
 		},
 		dir:        dir,
 		cmd:        cmd,
+		stderr:     stderr,
 		done:       make(chan struct{}),
 		startedAt:  time.Now(),
 		lastAccess: time.Now(),
@@ -200,6 +252,7 @@ func (m *remuxManager) Start(ctx context.Context, torrentID string, fileIdx *int
 
 	ready, err := m.waitReady(ctx, session, playlistPath)
 	if err != nil {
+		m.logger.Warn("remux start failed", "session", id, "torrent", torrentID, "error", err)
 		m.Stop(id)
 		return RemuxInfo{}, err
 	}
@@ -215,8 +268,28 @@ func (m *remuxManager) remuxURL(id, file, token string) string {
 	return raw
 }
 
+const remuxStartTimeout = 45 * time.Second
+
+func (m *remuxManager) torrentSnapshot(torrentID string) string {
+	torrent, err := m.engine.Get(torrentID)
+	if err != nil {
+		return ""
+	}
+	status := torrent.Status
+	parts := []string{fmt.Sprintf("%.1f MB downloaded", float64(status.BytesCompleted)/(1<<20))}
+	if status.DownloadRate > 0 {
+		parts = append(parts, fmt.Sprintf("%.2f MB/s", float64(status.DownloadRate)/(1<<20)))
+	}
+	if status.Peers > 0 {
+		parts = append(parts, fmt.Sprintf("%d peers", status.Peers))
+	} else {
+		parts = append(parts, "no peers")
+	}
+	return strings.Join(parts, ", ")
+}
+
 func (m *remuxManager) waitReady(ctx context.Context, session *remuxSession, playlistPath string) (bool, error) {
-	timer := time.NewTimer(45 * time.Second)
+	timer := time.NewTimer(remuxStartTimeout)
 	defer timer.Stop()
 	ticker := time.NewTicker(150 * time.Millisecond)
 	defer ticker.Stop()
@@ -231,12 +304,24 @@ func (m *remuxManager) waitReady(ctx context.Context, session *remuxSession, pla
 			if ready, _ := remuxReady(session.dir, playlistPath); ready {
 				return true, nil
 			}
-			m.logger.Warn("remux ffmpeg exited before producing a playlist")
-			return false, ErrRemuxTimeout
+			if detail := session.stderr.summary(3); detail != "" {
+				return false, fmt.Errorf("%w: ffmpeg exited before producing a segment (%s)", ErrRemuxTimeout, detail)
+			}
+			if snapshot := m.torrentSnapshot(session.info.TorrentID); snapshot != "" {
+				return false, fmt.Errorf("%w: ffmpeg exited before receiving torrent data (%s)", ErrRemuxTimeout, snapshot)
+			}
+			return false, fmt.Errorf("%w: ffmpeg exited before producing a segment", ErrRemuxTimeout)
 		case <-ctx.Done():
 			return false, ctx.Err()
 		case <-timer.C:
-			return false, ErrRemuxTimeout
+			detail := fmt.Sprintf("timed out after %s waiting for the first 2s segment", remuxStartTimeout)
+			if snapshot := m.torrentSnapshot(session.info.TorrentID); snapshot != "" {
+				detail += " (" + snapshot + ")"
+			}
+			if ffmpegDetail := session.stderr.summary(1); ffmpegDetail != "" {
+				detail += " [ffmpeg: " + ffmpegDetail + "]"
+			}
+			return false, fmt.Errorf("%w: %s", ErrRemuxTimeout, detail)
 		case <-ticker.C:
 		}
 	}
