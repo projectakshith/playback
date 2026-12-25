@@ -15,6 +15,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/playback/backend/internal/playback"
 )
 
 const userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
@@ -61,6 +63,13 @@ func getJSON(ctx context.Context, client *http.Client, rawURL string, headers ma
 	}
 	if len(body) > maxAPIResponseBytes {
 		return fmt.Errorf("response too large")
+	}
+	if resp.StatusCode == http.StatusNotFound {
+		// Provider JSON APIs use 404 for "title/episode not in this catalogue"
+		// (for example punkflix's "movie not found"). That is a normal miss:
+		// report ErrNoSources so the circuit breaker is not opened and healthy
+		// providers are not skipped for other titles during a cooldown.
+		return fmt.Errorf("%w: upstream HTTP 404", playback.ErrNoSources)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return fmt.Errorf("upstream HTTP %d", resp.StatusCode)
