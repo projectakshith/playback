@@ -130,9 +130,10 @@ function runtimeMismatchReason(
   if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) return null;
   const actualMinutes = durationSeconds / 60;
   if (actualMinutes < 3) return `stream too short (${Math.round(durationSeconds)}s)`;
-  // Movies usually match TMDB runtime within a few minutes; episodes vary more.
-  const tolerance = isSeries ? Math.max(10, expectedMinutes * 0.2) : Math.max(6, expectedMinutes * 0.08);
-  if (Math.abs(actualMinutes - expectedMinutes) > tolerance) {
+  const diff = actualMinutes - expectedMinutes;
+  const shorterLimit = isSeries ? Math.max(12, expectedMinutes * 0.25) : Math.max(10, expectedMinutes * 0.12);
+  const longerLimit = Math.max(25, expectedMinutes * 0.35);
+  if ((diff < 0 && -diff > shorterLimit) || (diff > 0 && diff > longerLimit)) {
     return `runtime mismatch (${Math.round(actualMinutes)} min vs ${expectedMinutes} min)`;
   }
   return null;

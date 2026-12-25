@@ -31,6 +31,7 @@ export function StreamingInIndia({ heading = "Streaming in India", platforms }: 
     if (!sectionRef.current || !railRef.current || prefersReducedMotion()) return;
     const head = sectionRef.current.querySelector("[data-platform-head]");
     const tiles = Array.from(railRef.current.children).slice(0, 12);
+    const labels = Array.from(railRef.current.querySelectorAll("[data-platform-label]")).slice(0, 12);
     const tl = gsap.timeline({
       scrollTrigger: { trigger: sectionRef.current, start: "top 92%", once: true },
     });
@@ -39,6 +40,9 @@ export function StreamingInIndia({ heading = "Streaming in India", platforms }: 
     }
     if (tiles.length) {
       tl.fromTo(tiles, { opacity: 0, y: 16, scale: 0.94 }, { opacity: 1, y: 0, scale: 1, duration: 0.72, stagger: 0.032, ease: motionEase, clearProps: "opacity,transform" }, 0.06);
+    }
+    if (labels.length) {
+      tl.fromTo(labels, { opacity: 0 }, { opacity: 1, duration: 0.62, stagger: 0.032, ease: motionEase, clearProps: "opacity" }, 0.16);
     }
   }, { scope: sectionRef });
 
@@ -95,7 +99,7 @@ export function StreamingInIndia({ heading = "Streaming in India", platforms }: 
                   <span className={styles.fallbackLogo}>{platform.name.slice(0, 2)}</span>
                 )}
               </span>
-              <span className={styles.label}>{platform.name}</span>
+              <span className={styles.label} data-platform-label>{platform.name}</span>
             </button>
           );
         })}
