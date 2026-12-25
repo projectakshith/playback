@@ -120,11 +120,17 @@ export function useHlsPlayer(source: StreamSource | undefined, options: UseHlsPl
     let retryTimer: number | null = null;
     let waitingForNetwork = false;
     let recoverInPlace: (() => boolean) | null = null;
-    let started = false;
+    const started = { value: false };
     let lastProgressAt = Date.now();
     let lastMediaTime = -1;
     let sourceStartedAt = Date.now();
-    let stallRecoveryUsed = false;
+    let stallRecoveryStage = 0;
+    let startupFallbackUsed = false;
+    let steppedDown = false;
+    let stableSince = 0;
+    let restoreLadder: (() => void) | null = null;
+    let stepDownQuality: (() => boolean) | null = null;
+    let reloadAtCurrent: (() => boolean) | null = null;
 
     setStreamError(null);
     setQualities([]);
@@ -157,7 +163,8 @@ export function useHlsPlayer(source: StreamSource | undefined, options: UseHlsPl
       waitingForNetwork = false;
       networkRetries = 0;
       mediaRetries = 0;
-      stallRecoveryUsed = false;
+      stallRecoveryStage = 0;
+      startupFallbackUsed = false;
       sourceStartedAt = Date.now();
       lastProgressAt = Date.now();
       setStreamError(null);
@@ -174,11 +181,20 @@ export function useHlsPlayer(source: StreamSource | undefined, options: UseHlsPl
       if (video.currentTime > lastMediaTime + 0.05 || video.readyState >= 3) {
         lastMediaTime = video.currentTime;
         lastProgressAt = Date.now();
-        if (video.currentTime > 0.2) started = true;
+        if (video.currentTime > 0.2) started.value = true;
+        if (stallRecoveryStage > 0) stallRecoveryStage = 0;
+        if (steppedDown) {
+          if (stableSince === 0) stableSince = Date.now();
+          else if (Date.now() - stableSince > 20_000) {
+            steppedDown = false;
+            stableSince = 0;
+            restoreLadder?.();
+          }
+        }
       }
     };
     const onPlaying = () => {
-      started = true;
+      started.value = true;
       lastProgressAt = Date.now();
       lastMediaTime = video.currentTime;
     };
@@ -193,21 +209,44 @@ export function useHlsPlayer(source: StreamSource | undefined, options: UseHlsPl
     const watchdog = window.setInterval(() => {
       if (disposed || failed) return;
       const now = Date.now();
-      // Background tabs throttle media/timers; hidden time is not a stall.
       if (document.hidden || video.paused || video.ended) {
         lastProgressAt = now;
         return;
       }
-      if (!started) {
-        if (now - sourceStartedAt > 12_000) fail("timed out starting");
-        return;
-      }
-      if (now - lastProgressAt > 10_000) {
-        if (!stallRecoveryUsed && recoverInPlace?.()) {
-          stallRecoveryUsed = true;
-          lastProgressAt = now;
+      if (!started.value) {
+        const elapsed = now - sourceStartedAt;
+        if (elapsed > 12_000 && !startupFallbackUsed) {
+          startupFallbackUsed = true;
+          steppedDown = true;
+          stableSince = 0;
+          if (!stepDownQuality?.()) recoverInPlace?.();
           return;
         }
+        if (elapsed > 28_000) fail("timed out starting");
+        return;
+      }
+      const stalledMs = now - lastProgressAt;
+      if (stalledMs > 10_000 && stallRecoveryStage === 0) {
+        stallRecoveryStage = 1;
+        lastProgressAt = now;
+        recoverInPlace?.();
+        return;
+      }
+      if (stalledMs > 12_000 && stallRecoveryStage === 1) {
+        stallRecoveryStage = 2;
+        lastProgressAt = now;
+        steppedDown = true;
+        stableSince = 0;
+        if (!stepDownQuality?.()) recoverInPlace?.();
+        return;
+      }
+      if (stalledMs > 14_000 && stallRecoveryStage === 2) {
+        stallRecoveryStage = 3;
+        lastProgressAt = now;
+        reloadAtCurrent?.();
+        return;
+      }
+      if (stalledMs > 16_000 && stallRecoveryStage >= 3) {
         fail("playback stalled");
       }
     }, 2000);
@@ -254,6 +293,39 @@ export function useHlsPlayer(source: StreamSource | undefined, options: UseHlsPl
       recoverInPlace = () => {
         if (disposed || failed) return false;
         hls.startLoad();
+        if (autoPlayRef.current) void video.play().catch(() => {});
+        return true;
+      };
+      stepDownQuality = () => {
+        if (disposed || failed || hls.levels.length < 2) return false;
+        let lowestIndex = 0;
+        let lowestBitrate = Number.POSITIVE_INFINITY;
+        hls.levels.forEach((level, idx) => {
+          const bitrate = level.bitrate || Number.MAX_SAFE_INTEGER;
+          if (bitrate < lowestBitrate) {
+            lowestBitrate = bitrate;
+            lowestIndex = idx;
+          }
+        });
+        hls.autoLevelCapping = lowestIndex;
+        hls.nextLoadLevel = lowestIndex;
+        hls.currentLevel = lowestIndex;
+        const pos = Number.isFinite(video.currentTime) && video.currentTime > 0 ? video.currentTime : -1;
+        hls.startLoad(pos);
+        if (autoPlayRef.current) void video.play().catch(() => {});
+        return true;
+      };
+      restoreLadder = () => {
+        if (disposed || failed) return;
+        applyNetworkProfile(hls, resolveNetworkProfile(networkModeRef.current));
+        hls.currentLevel = -1;
+      };
+      reloadAtCurrent = () => {
+        if (disposed || failed) return false;
+        const pos = Number.isFinite(video.currentTime) && video.currentTime > 0 ? video.currentTime : -1;
+        hls.stopLoad();
+        hls.recoverMediaError();
+        hls.startLoad(pos);
         if (autoPlayRef.current) void video.play().catch(() => {});
         return true;
       };
@@ -329,19 +401,29 @@ export function useHlsPlayer(source: StreamSource | undefined, options: UseHlsPl
         if (!data.fatal || disposed) return;
 
         if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-          if (networkRetries < 2) {
+          if (networkRetries < 3) {
             networkRetries += 1;
+            if (networkRetries === 2) {
+              steppedDown = true;
+              stableSince = 0;
+              stepDownQuality?.();
+            }
+            const delay = [600, 1400, 2600][networkRetries - 1] ?? 1500;
             retryTimer = window.setTimeout(() => {
-              if (!disposed) hls.startLoad();
-            }, 500 * networkRetries);
+              if (!disposed) {
+                const pos = Number.isFinite(video.currentTime) && video.currentTime > 0 ? video.currentTime : -1;
+                hls.startLoad(pos);
+              }
+            }, delay);
           } else {
             fail("network error");
           }
           return;
         }
         if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
-          if (mediaRetries < 1) {
+          if (mediaRetries < 2) {
             mediaRetries += 1;
+            if (mediaRetries === 2) hls.swapAudioCodec();
             hls.recoverMediaError();
           } else {
             fail("media error");
