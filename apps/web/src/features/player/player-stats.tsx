@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type RefObject } from "react";
 import styles from "./custom-player.module.css";
-import { aspectRatioLabel, formatBarsSummary, hasBakedBars, type VideoBars } from "./video-fit";
+import { aspectRatioLabel, hasBakedBars, type VideoBars } from "./video-fit";
 
 export function PlayerStats({
   videoRef,
@@ -56,7 +56,6 @@ export function PlayerStats({
     ["Source", source ?? "—"],
     ["Resolution", stats.resolution],
     ["Aspect ratio", aspectValue],
-    ["Black bars", formatBarsSummary(bakedBars)],
     ["Picture fit", fitValue],
     ["Media bitrate", bitrate > 0 ? `${(bitrate / 1000).toFixed(1)} Mb/s` : "—"],
     ["Buffered ahead", `${stats.buffer.toFixed(1)} s`],
