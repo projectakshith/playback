@@ -339,6 +339,7 @@ least one provider returned a source, otherwise `"unavailable"` with an empty
 | `stream-memory.ts` | Per-title/episode and series source-profile memory (`playback:stream-memory:v1`, 30-day TTL, no URLs). |
 | `source-health.ts` | Provider/source playback health (`playback:source-health:v2`), observed ladder, decayed reliability scoring, cooldowns, quality/reliability ranking, probe cache. |
 | `source-preflight.ts` | Non-blocking background source probes and single-candidate media warmup after a plan resolves or loads from cache. |
+| `video-fit.ts` | Samples frames for baked-in black bars (RGBA edge detection, dark-scene guard, min-across-samples merge), computes bar-aware zoom-to-fill transforms, and formats aspect/bar details for Settings → Picture and Stats. |
 | `types.ts` | `StreamSource`, `SubtitleTrack`, `PlaybackPlan`, `QualityOption`, `AudioOption`. |
 
 ### Bandwidth modes

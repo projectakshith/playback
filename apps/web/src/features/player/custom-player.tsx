@@ -63,6 +63,16 @@ import {
 import styles from "./custom-player.module.css";
 import { pictureFilter, picturePresets, saveVideoFrame, useAmbientLight, useAudioControls, type PicturePreset } from "./player-tools";
 import { PlayerStats } from "./player-stats";
+import {
+  aspectRatioLabel,
+  barsAreEqual,
+  computeZoomFillTransform,
+  formatBarsSummary,
+  hasBakedBars,
+  mergeVideoBars,
+  sampleVideoBars,
+  type VideoBars,
+} from "./video-fit";
 import { usePlayerToggle } from "./player-toggle";
 import { SOURCE_HEALTH_EVENT, clearSourceCooldown, rankSources, recordObservedLadder, recordSourceOutcome, sourceHealthLabel } from "./source-health";
 import { preferenceRank, toSavedSource, type SavedSource } from "./source-quality";
@@ -290,6 +300,91 @@ export function CustomPlayer({
     },
   });
 
+  const sourceKey = activeSource?.id ?? "";
+  const [zoomToFill, setZoomToFill] = useState(false);
+  const [bakedBarsState, setBakedBarsState] = useState<{ sourceId: string; bars: VideoBars } | null>(null);
+  const bakedBars = bakedBarsState && bakedBarsState.sourceId === sourceKey ? bakedBarsState.bars : null;
+  const bakedBarsRef = useRef<VideoBars | null>(null);
+  const [videoFrame, setVideoFrame] = useState({ width: 0, height: 0 });
+  const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
+
+  // Detect black bars baked into the source frame (for example a 2.39:1
+  // picture letterboxed inside a 1920x1080 encode) so zoom-to-fill can crop
+  // them and the stats page can report the actual picture aspect.
+  useEffect(() => {
+    const updateViewport = () => setViewportSize({ width: window.innerWidth, height: window.innerHeight });
+    updateViewport();
+    window.addEventListener("resize", updateViewport);
+    window.addEventListener("orientationchange", updateViewport);
+    return () => {
+      window.removeEventListener("resize", updateViewport);
+      window.removeEventListener("orientationchange", updateViewport);
+    };
+  }, []);
+
+  useEffect(() => {
+    bakedBarsRef.current = null;
+    const video = videoRef.current;
+    if (!video) return;
+    let samples = 0;
+    let timer = 0;
+    const updateFrame = () => {
+      if (!video.videoWidth || !video.videoHeight) return;
+      setVideoFrame((prev) => (
+        prev.width === video.videoWidth && prev.height === video.videoHeight
+          ? prev
+          : { width: video.videoWidth, height: video.videoHeight }
+      ));
+    };
+    const sample = () => {
+      if (samples >= 14 || !video.videoWidth) return;
+      updateFrame();
+      const detected = sampleVideoBars(video);
+      if (!detected) return;
+      samples += 1;
+      const merged = mergeVideoBars(bakedBarsRef.current, detected);
+      if (barsAreEqual(bakedBarsRef.current, merged)) {
+        if (samples >= 14 && timer) {
+          window.clearInterval(timer);
+          timer = 0;
+        }
+        return;
+      }
+      bakedBarsRef.current = merged;
+      setBakedBarsState({ sourceId: sourceKey, bars: merged });
+      if (samples >= 14 && timer) {
+        window.clearInterval(timer);
+        timer = 0;
+      }
+    };
+    video.addEventListener("loadedmetadata", updateFrame);
+    video.addEventListener("resize", updateFrame);
+    video.addEventListener("loadeddata", sample);
+    video.addEventListener("seeked", sample);
+    timer = window.setInterval(sample, 2500);
+    updateFrame();
+    sample();
+    return () => {
+      if (timer) window.clearInterval(timer);
+      video.removeEventListener("loadedmetadata", updateFrame);
+      video.removeEventListener("resize", updateFrame);
+      video.removeEventListener("loadeddata", sample);
+      video.removeEventListener("seeked", sample);
+    };
+  }, [sourceKey, activeSource?.url, videoRef]);
+
+  const zoomFillTransform = useMemo(() => {
+    if (!zoomToFill || !bakedBars || !hasBakedBars(bakedBars)) return null;
+    if (videoFrame.width <= 0 || videoFrame.height <= 0 || viewportSize.width <= 0 || viewportSize.height <= 0) return null;
+    return computeZoomFillTransform(
+      videoFrame.width,
+      videoFrame.height,
+      viewportSize.width,
+      viewportSize.height,
+      bakedBars,
+    );
+  }, [zoomToFill, bakedBars, videoFrame, viewportSize]);
+
   const [playing, setPlaying] = useState(false);
   const [buffering, setBuffering] = useState(false);
   const [mediaReady, setMediaReady] = useState(false);
@@ -305,7 +400,6 @@ export function CustomPlayer({
   const [brightness, setBrightness] = useState(100);
   const [picturePreset, setPicturePreset] = useState<PicturePreset>("standard");
   const [ambientLight, setAmbientLight] = useState(false);
-  const [zoomToFill, setZoomToFill] = useState(false);
   const [loop, setLoop] = useState(false);
   const [customSpeed, setCustomSpeed] = useState(1);
   const [customSleep, setCustomSleep] = useState(45);
@@ -1248,7 +1342,14 @@ export function CustomPlayer({
       <video
         ref={videoRef}
         className={`${styles.video} ${ambientLight ? styles.ambientVideo : ""} ${sdrToneMap ? styles.toneMapSDR : ""}`}
-        style={{ filter: pictureFilter(picturePreset, brightness), objectFit: zoomToFill ? "cover" : "contain" }}
+        style={{
+          filter: pictureFilter(picturePreset, brightness),
+          objectFit: zoomToFill ? "cover" : "contain",
+          transform: zoomFillTransform
+            ? `translate(${zoomFillTransform.translateX.toFixed(2)}px, ${zoomFillTransform.translateY.toFixed(2)}px) scale(${zoomFillTransform.scale.toFixed(4)})`
+            : undefined,
+          transformOrigin: "center center",
+        }}
         playsInline
         crossOrigin="anonymous"
         preload="auto"
@@ -1502,7 +1603,7 @@ export function CustomPlayer({
             <button
               type="button"
               className={`${styles.statusChip} ${styles.sourceChip}`}
-              title={activeSource.label}
+              title={videoFrame.width > 0 ? `${activeSource.label} · ${videoFrame.width}×${videoFrame.height} · ${aspectRatioLabel(videoFrame.width, videoFrame.height)}` : activeSource.label}
               onClick={() => {
                 if (sources.length <= 1) return;
                 setSettingsOpen(true);
@@ -1763,8 +1864,27 @@ export function CustomPlayer({
                   <div className={styles.sliderRow}><div className={styles.sliderHead}><span>Exposure</span><em>{brightness}%</em></div><input type="range" min={60} max={160} step={5} value={brightness} style={{ ["--pct" as string]: `${((brightness - 60) / 100) * 100}%` }} aria-label="Exposure" onChange={(e) => setBrightness(Number(e.target.value))} /></div>
                   <button type="button" className={styles.menuRow} aria-pressed={ambientLight} onClick={() => setAmbientLight((value) => !value)}><span>Ambient glow</span><span className={styles.menuValue}>{ambientLight ? "On" : "Off"}</span></button>
                   <button type="button" className={styles.menuRow} aria-pressed={zoomToFill} onClick={() => setZoomToFill((value) => !value)}><span>Zoom to fill</span><span className={styles.menuValue}>{zoomToFill ? "On" : "Off"}</span></button>
+                  <div className={styles.pictureHint}>
+                    <span>
+                      {videoFrame.width > 0
+                        ? `${videoFrame.width} × ${videoFrame.height} · ${aspectRatioLabel(videoFrame.width, videoFrame.height)}`
+                        : "Picture details appear when playback starts"}
+                    </span>
+                    <span>{formatBarsSummary(bakedBars)}</span>
+                    {hasBakedBars(bakedBars) && (
+                      <span>{zoomToFill ? "Zoom to fill crops the baked-in bars" : "Zoom to fill removes the baked-in bars"}</span>
+                    )}
+                  </div>
                 </>}
-                {settingsPage === "stats" && <PlayerStats videoRef={videoRef} bitrate={currentBitrateKbps} source={activeSource?.label} />}
+                {settingsPage === "stats" && (
+                  <PlayerStats
+                    videoRef={videoRef}
+                    bitrate={currentBitrateKbps}
+                    source={activeSource?.label}
+                    zoomToFill={zoomToFill}
+                    bakedBars={bakedBars}
+                  />
+                )}
                 {settingsPage === "quality" && qualities.map((q) => (
                   <button
                     key={q.index}
