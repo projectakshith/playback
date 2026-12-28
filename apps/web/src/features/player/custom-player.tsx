@@ -113,6 +113,7 @@ const shortcuts = [
   { key: "Space / K", action: "Play or pause" },
   { key: "← / J", action: "Back 10 seconds" },
   { key: "→ / L", action: "Forward 10 seconds" },
+  { key: "↑ / ↓", action: "Volume up / down" },
   { key: "M", action: "Mute / unmute" },
   { key: "F", action: "Fullscreen" },
   { key: "C", action: "Toggle captions" },
@@ -1226,6 +1227,23 @@ export function CustomPlayer({
           event.preventDefault();
           seekBy(10);
           break;
+        case "arrowup":
+        case "arrowdown": {
+          event.preventDefault();
+          const video = videoRef.current;
+          const delta = event.key.toLowerCase() === "arrowup" ? 0.05 : -0.05;
+          const current = video ? video.volume : volume;
+          const next = Math.min(1, Math.max(0, Math.round((current + delta) * 100) / 100));
+          setVolume(next);
+          setMuted(next === 0);
+          if (video) {
+            video.volume = next;
+            video.muted = next === 0;
+          }
+          showToast(`Volume ${Math.round(next * 100)}%`);
+          wakeControls();
+          break;
+        }
         case "m":
           toggleMute();
           break;
@@ -1252,7 +1270,7 @@ export function CustomPlayer({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [togglePlay, seekBy, toggleMute, toggleFullscreen, toggleCaptions, captureFrame]);
+  }, [togglePlay, seekBy, toggleMute, toggleFullscreen, toggleCaptions, captureFrame, volume, showToast, wakeControls, videoRef]);
 
   useEffect(() => {
     const artwork = title.images?.backdrop || title.artwork || title.poster || "";
