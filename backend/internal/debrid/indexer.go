@@ -188,26 +188,11 @@ func parseRelease(stream indexerStream, indexerName string, req playback.Resolve
 		release.Filename = strings.TrimSpace(stream.Title)
 	}
 
-	if match := resolutionPattern.FindStringSubmatch(lower); len(match) > 1 {
-		release.Resolution, _ = strconv.Atoi(match[1])
-	}
-	if release.Resolution == 0 {
-		if match := resolutionDim.FindStringSubmatch(lower); len(match) > 1 {
-			switch match[1] {
-			case "3840x2160":
-				release.Resolution = 2160
-			case "1920x1080":
-				release.Resolution = 1080
-			case "1280x720":
-				release.Resolution = 720
-			case "854x480":
-				release.Resolution = 480
-			}
-		}
-	}
-	if release.Resolution == 0 && uhdPattern.MatchString(lower) {
-		release.Resolution = 2160
-	}
+	// Prefer the actual file/title/description resolution over the addon's
+	// display name (Comet labels every UHD result "2160p" even when the
+	// release filename is [1440p], which used to outrank Torrentio metadata
+	// and attribute a duplicate hash to Comet).
+	release.Resolution = parseReleaseResolution(filename, stream.Title, stream.Description, stream.Name)
 
 	release.Remux = remuxPattern.MatchString(lower)
 	release.Bluray = blurayPattern.MatchString(lower)
@@ -233,6 +218,36 @@ func parseRelease(stream indexerStream, indexerName string, req playback.Resolve
 		release.Seeders, _ = strconv.Atoi(match[1])
 	}
 	return release, true
+}
+
+func parseReleaseResolution(texts ...string) int {
+	for _, raw := range texts {
+		text := strings.ToLower(raw)
+		if text == "" {
+			continue
+		}
+		if match := resolutionPattern.FindStringSubmatch(text); len(match) > 1 {
+			if value, err := strconv.Atoi(match[1]); err == nil && value > 0 {
+				return value
+			}
+		}
+		if match := resolutionDim.FindStringSubmatch(text); len(match) > 1 {
+			switch match[1] {
+			case "3840x2160":
+				return 2160
+			case "1920x1080":
+				return 1080
+			case "1280x720":
+				return 720
+			case "854x480":
+				return 480
+			}
+		}
+		if uhdPattern.MatchString(text) {
+			return 2160
+		}
+	}
+	return 0
 }
 
 func scoreRelease(release *Release, targetQuality int, preferRemux bool) {

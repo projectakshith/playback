@@ -210,3 +210,19 @@ func TestParseReleaseSeeders(t *testing.T) {
 		t.Fatalf("expected seed bonus: %d <= %d", release.Score, low.Score)
 	}
 }
+
+func TestParseReleaseResolutionPrefersFilenameOverIndexerName(t *testing.T) {
+	stream := indexerStream{
+		Name:        "[TORRENT🧲] Comet 2160p",
+		Description: "📄 Avengers Doomsday (2026) [1440p] WEB-DL 4K [Latino-Inglés] vip.hdlatino.us.mkv\n⭐ WEB-DL\n👤 0 💾 9.5 GB",
+		InfoHash:    "d859c744bba79c5a6b94b73ec2d7f571966db5b6",
+	}
+	stream.BehaviorHints.Filename = "Avengers Doomsday (2026) [1440p] WEB-DL 4K [Latino-Inglés] vip.hdlatino.us.mkv"
+	release, ok := parseRelease(stream, "Comet", playback.ResolveRequest{Kind: "movie"})
+	if !ok {
+		t.Fatal("expected release to parse")
+	}
+	if release.Resolution != 1440 {
+		t.Fatalf("resolution = %d, want 1440 from filename/title instead of Comet display name", release.Resolution)
+	}
+}
