@@ -1,3 +1,4 @@
+import { DOOMSDAY_DETAIL, DOOMSDAY_ID } from "@/features/catalog/doomsday";
 import type { EpisodeSummary, FeedPageResponse, HomeFeedResponse, HubResponse, MediaKind, MediaTitle, PersonDetail, TitleDetailResponse } from "./types";
 
 const API_BASE = (
@@ -84,6 +85,7 @@ export async function fetchFeedPage(cursor: number, seed?: string, seen: string[
 }
 
 export async function fetchTitleDetail(id: string): Promise<TitleDetailResponse | null> {
+  if (id === DOOMSDAY_ID) return DOOMSDAY_DETAIL;
   try {
     const response = await fetch(`${API_BASE}/api/titles/${encodeURIComponent(id)}`, {
       next: { revalidate: 300 },

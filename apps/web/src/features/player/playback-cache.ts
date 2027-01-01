@@ -127,8 +127,9 @@ export function getOrStartPlaybackSession(target: PrefetchTarget): ActiveSession
   activeSessions.set(key, session);
 
   const queryString = buildPlanQuery(target);
-  const eventsURL = `${API_BASE}/api/playback/events/${encodeURIComponent(target.id)}?${queryString}`;
-  const planURL = `${API_BASE}/api/playback/${encodeURIComponent(target.id)}?${queryString}`;
+  const apiBase = target.id === "movie-1003596" ? "" : API_BASE;
+  const eventsURL = `${apiBase}/api/playback/events/${encodeURIComponent(target.id)}?${queryString}`;
+  const planURL = `${apiBase}/api/playback/${encodeURIComponent(target.id)}?${queryString}`;
 
   const finish = (plan: PlaybackPlan) => {
     session.plan = plan;
