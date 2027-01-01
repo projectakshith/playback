@@ -66,20 +66,11 @@ export async function buildDoomsdayPlan(origin: string): Promise<PlaybackPlan> {
     const result = await fetchDoomsdaySources();
     if (!result.success) throw new Error("No Movenerds sources available");
 
-    const directSources = result.sources.filter((source) => {
-      try {
-        return new URL(source.url ?? "").hostname !== "api.movenerds.space";
-      } catch {
-        return false;
-      }
-    });
-    const picked = directSources.length > 0 ? directSources : result.sources;
-    const sources: StreamSource[] = picked.slice(0, 4).map((source, index) => ({
+    const sources: StreamSource[] = result.sources.slice(0, 8).map((source, index) => ({
       id: `movenerds-${source.id ?? index}`,
       label: `Movenerds · ${source.name ?? `Source ${index + 1}`}`,
       type: source.type === "mp4" ? "mp4" : "hls",
-      // Play browser-safe CDN streams directly so video bytes never spend Worker CPU.
-      url: source.url ?? "",
+      url: `${base}/api/doomsday/stream?u=${encodeURIComponent(source.url ?? "")}`,
       quality: source.quality ?? (source.is4K ? "2160p" : ""),
       subtitles,
     }));
