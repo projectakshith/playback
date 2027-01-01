@@ -8,7 +8,13 @@ export default defineConfig({
     assets: {
       htmlHandling: "none",
       notFoundHandling: "none",
-      runWorkerFirst: ["/*", "!/_next/static/*", "!/*/_next/static/*"],
+      runWorkerFirst: [
+        "/*",
+        "!/_next/static/*",
+        "!/*/_next/static/*",
+        "!/doomsday-media/*",
+        "!/doomsday-en.vtt",
+      ],
     },
     env: {
       ASSETS: bindings.assets(),
