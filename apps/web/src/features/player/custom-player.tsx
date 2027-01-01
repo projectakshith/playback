@@ -854,6 +854,24 @@ export function CustomPlayer({
     }
   }, [torrentBusy, videoRef, showToast, mediaReady, savedResume, timelineOffset, expectedDuration, markFullscreenPreserve]);
 
+  const stopTorrent = useCallback(() => {
+    remuxRequestRef.current?.abort();
+    remuxRequestRef.current = null;
+    const cleanup = torrentCleanupRef.current;
+    torrentCleanupRef.current = {};
+    if (cleanup.remuxId) void deleteRemux(cleanup.remuxId);
+    if (cleanup.sessionId) void deleteTorrent(cleanup.sessionId);
+    setTorrentBusy(false);
+    setTorrentError(null);
+    setTorrentRemux(null);
+    setTorrentSession(null);
+    if (torrentSource) {
+      setTorrentSource(null);
+      setActiveSourceId(planSources[0]?.id ?? null);
+    }
+    showToast("Torrent stopped");
+  }, [torrentSource, planSources, showToast]);
+
   const torrentFileIndex = torrentSession?.selectedFile;
   const restartRemux = useCallback(async (target: number, playAfterSeek?: boolean) => {
     const previous = torrentCleanupRef.current;
@@ -2200,6 +2218,16 @@ export function CustomPlayer({
                                 ))}
                             </div>
                           </>
+                        )}
+                        {(torrentBusy || torrentSession || torrentRemux || torrentSource) && (
+                          <button
+                            type="button"
+                            className={styles.torrentAction}
+                            onClick={stopTorrent}
+                          >
+                            <X size={13} aria-hidden />
+                            <span>Stop torrent</span>
+                          </button>
                         )}
                         <button
                           type="button"
